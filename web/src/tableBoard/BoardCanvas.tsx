@@ -1,19 +1,21 @@
 import { useRef, useState, type CSSProperties } from 'react'
-import { ArrowDown, ArrowUp, GalleryVerticalEnd, PanelTop, Plus, Settings2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, GalleryVerticalEnd, PanelTop, Pencil, Plus, Settings2 } from 'lucide-react'
 import { Button } from '../ui'
 import controls from '../ui/Controls/Controls.module.css'
 import type { ReportCenterClient } from '../reportCenter/api'
 import { MetricManager } from './MetricManager'
 import { MatrixEditor } from './MatrixEditor'
 import { addressOf, withPeriod } from './formula'
+import { ColorControl } from './ColorControl'
 import { CellEditor } from './CellEditor'
 import { SectionEditor } from './SectionEditor'
 import { SectionIndex } from './SectionIndex'
 import { moveSection, orderedSections, removeSection } from './sections'
+import { paintSelection, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
 import { SectionGrid } from './SectionGrid'
 import { parseClipboardTable } from './clipboard'
 import { gridWidth, maxSections, pasteRange, writeBlock, type CopiedRange } from './grid'
-import type { BoardCell, BoardLayout, BoardSection, BoardValues, DisplayCell } from './types'
+import type { BoardCell, BoardLayout, BoardSection, BoardValues, CellStyle, DisplayCell } from './types'
 import styles from './BoardCanvas.module.css'
 
 type Props = { asOf?: string; client: ReportCenterClient; display?: Map<string, DisplayCell>; layout: BoardLayout; onChange: (layout: BoardLayout) => void; values: BoardValues; editing: boolean }
@@ -21,6 +23,9 @@ type Cursor = { formula?:boolean; id: string; row: number; column: number }
 
 export function BoardCanvas({ client, asOf, layout, onChange, values, display, editing }: Props) {
   const [single, setSingle] = useState(false)
+  const [zoom, setZoom] = useState<Zoom>('100')
+  const [selection, setSelection] = useState<BoardSelection | null>(null)
+  const [colorScope, setColorScope] = useState<'selection' | 'board'>('selection')
   const [activeId, setActiveId] = useState('')
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const [sectionDraft, setSectionDraft] = useState<{ id?: string } | null>(null)
@@ -35,7 +40,29 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
   const ordered = orderedSections(layout.sections)
   const visible = single && active ? [active] : ordered
 
+  const target = visible.find(s => s.id === selection?.id)
+  const focus = selection?.focus
+  const validSelection = target && selection && target.cells[selection.anchor.row]?.[selection.anchor.column] &&
+    focus && target.cells[focus.row]?.[focus.column] ? selection : undefined
+  const range = validSelection && selectionBounds(validSelection)
+  const focusStyle = validSelection && target?.cells[validSelection.focus.row]?.[validSelection.focus.column]?.style
+  const paletteDisabled = colorScope === 'selection' && !range
+
+  function selectCell(id: string, point: Point, extend: boolean, origin?: Point) {
+    setActiveId(id)
+    setSelection(previous => ({
+      id, focus: point, anchor: extend && previous?.id === id ? previous.anchor : extend && origin ? origin : point,
+    }))
+  }
+  function color(patch?: CellStyle) {
+    if (colorScope === 'board') {
+      onChange({ ...layout, ...(patch ?? { foreground: '#171717', background: '#ffffff' }) })
+    } else if (target && range) {
+      replace(paintSelection(target, range, patch))
+    }
+  }
   function select(id: string) {
+    if (selection?.id !== id) setSelection(null)
     setActiveId(id)
     if (!single) nodes.current.get(id)?.scrollIntoView({ block: 'start', behavior: 'auto' })
   }
@@ -68,14 +95,27 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
         <button type="button" aria-pressed={!single} onClick={() => setSingle(false)}><GalleryVerticalEnd />纵向排列</button>
         <button type="button" aria-pressed={single} onClick={() => setSingle(true)}><PanelTop />单块展示</button>
       </div>
-      {editing && <div className={styles.palette}>
-        <Button onClick={()=>setManage(true)}>指标管理</Button>
-        {undo && layout.sections.includes(undo.applied) && <Button onClick={()=>{replace(undo.previous);setUndo(null)}}>撤销批量操作</Button>}
-        <label>文字<input type="color" value={layout.foreground} onChange={event => onChange({ ...layout, foreground: event.target.value })} /></label>
-        <label>底色<input type="color" value={layout.background} onChange={event => onChange({ ...layout, background: event.target.value })} /></label>
-        <Button onClick={() => onChange({ ...layout, foreground: '#171717', background: '#ffffff' })}>恢复黑白</Button>
-      </div>}
+      <label>缩放<select value={zoom} onChange={event => setZoom(event.target.value as Zoom)}>
+        <option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="fit">适合宽度</option>
+      </select></label>
+      {editing && <Button onClick={() => setManage(true)}>指标管理</Button>}
+      {editing && undo && layout.sections.includes(undo.applied) && <Button onClick={() => { replace(undo.previous); setUndo(null) }}>撤销批量操作</Button>}
     </div>
+    {editing && <div className={styles.palette} role="group" aria-label="单元格编辑与配色">
+      <output className={styles.rangeLabel}>{range ? addressOf(range.top, range.left) +
+        (range.top !== range.bottom || range.left !== range.right ? '–' + addressOf(range.bottom,range.right) : '') : '请选择单元格'}</output>
+      <Button disabled={!validSelection} onClick={() => {
+        if (validSelection) setCursor({ id: validSelection.id, ...validSelection.focus })
+      }}><Pencil/>编辑所选格</Button>
+      <label>配色范围<select value={colorScope} onChange={event => setColorScope(event.target.value === 'board' ? 'board' : 'selection')}>
+        <option value="selection">当前选区</option><option value="board">全看板</option>
+      </select></label>
+      <ColorControl label="文字颜色" disabled={paletteDisabled} value={(colorScope === 'selection' && focusStyle?.foreground) || layout.foreground}
+        onColor={foreground => color({ foreground })} />
+      <ColorControl label="底色" disabled={paletteDisabled} value={(colorScope === 'selection' && focusStyle?.background) || layout.background}
+        onColor={background => color({ background })} />
+      <Button disabled={paletteDisabled} onClick={() => color()}>{colorScope === 'board' ? '恢复黑白' : '恢复继承'}</Button>
+    </div>}
     <div className={styles.indexBar}>
       <SectionIndex sections={ordered} activeId={active?.id} onSelect={select}/>
       {editing && <Button disabled={layout.sections.length >= maxSections} onClick={() => setSectionDraft({})}><Plus />添加区块</Button>}
@@ -97,7 +137,8 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
             <Button onClick={() => setSectionDraft({ id: section.id })}><Settings2 />区块设置</Button>
           </div>}
         </header>
-        <SectionGrid display={display} editing={editing} section={section} values={values}
+        <SectionGrid zoom={zoom} selection={validSelection?.id === section.id ? validSelection : undefined}
+          onSelect={(point, extend, origin) => selectCell(section.id, point, extend, origin)} display={display} editing={editing} section={section} values={values}
           onPaste={(r, c, text, token) => paste(section, r, c, text, token)}
           onCopy={(cells,row,column)=>{
             const token=globalThis.crypto?.randomUUID?.() ?? String(Date.now())
