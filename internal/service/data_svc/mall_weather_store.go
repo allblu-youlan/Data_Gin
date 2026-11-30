@@ -29,6 +29,8 @@ type gormMallWeatherTaskStore struct {
 	alertMissingGrace time.Duration
 }
 
+const defaultMallWeatherFailureFinalizeTimeout = 10 * time.Second
+
 type mallWeatherAlertRelationStore interface {
 	FindAlertsByProviderIDs(context.Context, string, []string) ([]model.MallWeatherAlert, error)
 	UpsertAlertRelations(context.Context, []model.MallWeatherAlertRelation) (data_dao.UpsertResult, error)
@@ -117,7 +119,7 @@ func NewMallWeatherProcessor() (*MallWeatherProcessor, error) {
 		FullDailySteps:  config.GetInt("cfg.mall_weather.daily_steps"),
 		LifeIndexDays:   config.GetInt("cfg.mall_weather.daily_steps"),
 		Unit:            config.GetString("cfg.mall_weather.unit"), AlertEnabled: config.GetBool("cfg.mall_weather.alert_enabled"),
-		AttemptStaleAfter: staleAfter, FailureFinalizeTimeout: 3 * time.Second,
+		AttemptStaleAfter: staleAfter, FailureFinalizeTimeout: defaultMallWeatherFailureFinalizeTimeout,
 		LockReleaseTimeout: time.Duration(config.GetInt("cfg.mall_weather.lock_release_timeout_seconds")) * time.Second,
 		TaskLockTTL:        lockTTL,
 		CircuitOpenTimeout: circuitOpenTimeout,

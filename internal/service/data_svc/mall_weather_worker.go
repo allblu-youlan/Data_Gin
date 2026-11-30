@@ -41,10 +41,11 @@ var partialWeatherWarningCodes = map[string]struct{}{
 }
 
 type MallWeatherProcessError struct {
-	Retryable  bool
-	Code       string
-	cause      error
-	retryDelay time.Duration
+	Retryable           bool
+	Code                string
+	cause               error
+	retryDelay          time.Duration
+	originalFailureCode string
 }
 
 func (processError *MallWeatherProcessError) Error() string {
@@ -54,6 +55,9 @@ func (processError *MallWeatherProcessError) Error() string {
 	}
 	if processError.Code != "" {
 		message += " code=" + processError.Code
+	}
+	if processError.originalFailureCode != "" {
+		message += " original_failure_code=" + processError.originalFailureCode
 	}
 	var providerError *caiyun.ProviderError
 	if errors.As(processError.cause, &providerError) && providerError != nil {
@@ -456,17 +460,18 @@ func (processor *MallWeatherProcessor) snapshotBuilder(endpointKind string) *wea
 }
 
 func (processor *MallWeatherProcessor) finishFailure(ctx context.Context, execution *mallWeatherExecution, failure mallWeatherFailure, cause error, retryable bool) error {
-	failureParent := ctx
-	if ctx.Err() != nil {
-		failureParent = context.WithoutCancel(ctx)
-	}
-	failureCtx, cancel := context.WithTimeout(failureParent, processor.config.FailureFinalizeTimeout)
+	// Failure state must survive cancellation even when the parent expires after
+	// finalization starts. Keep the database transaction bounded by its own budget.
+	failureCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), processor.config.FailureFinalizeTimeout)
 	defer cancel()
 	if err := processor.store.Fail(failureCtx, execution, failure); err != nil {
 		if errors.Is(err, ErrMallWeatherAttemptSuperseded) {
 			return nil
 		}
-		return &MallWeatherProcessError{Retryable: true, Code: "FAILURE_AUDIT_FAILED", cause: err}
+		return &MallWeatherProcessError{
+			Retryable: true, Code: "FAILURE_AUDIT_FAILED", originalFailureCode: failure.ErrorCode,
+			cause: errors.Join(err, cause),
+		}
 	}
 	recordMallWeatherFetch(processor.metrics, execution.Run.TaskKind, mallWeatherMetricStatusFailed)
 	if errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) {
