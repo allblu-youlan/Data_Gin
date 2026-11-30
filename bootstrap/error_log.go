@@ -2,12 +2,15 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
 	appConfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/reportoracle"
+	"gin-biz-web-api/job"
 	"gin-biz-web-api/pkg/logger"
 
 	"go.uber.org/zap"
@@ -48,6 +51,18 @@ func newOracleErrorLogWriter(configured appConfig.ErrorLogConfig) func(context.C
 }
 
 func (writer *oracleErrorLogWriter) write(ctx context.Context, record logger.ErrorRecord) error {
+	// YL_ERROR_LOG can itself be the source of a table-email rule. Keep SMTP
+	// failures in the worker log and delivery history without feeding that rule.
+	if record.Message == "Asynq task failed" {
+		var task struct {
+			Type  string `json:"task_type"`
+			Error string `json:"error"`
+		}
+		if json.Unmarshal([]byte(record.Details), &task) == nil && task.Type == job.TypeTableEmailDelivery &&
+			strings.Contains(task.Error, "table email: SMTP delivery failed") {
+			return nil
+		}
+	}
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	if err := ctx.Err(); err != nil {

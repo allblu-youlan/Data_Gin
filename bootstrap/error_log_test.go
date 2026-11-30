@@ -89,6 +89,29 @@ func TestOracleErrorLogWriterReconnectsAfterFailure(t *testing.T) {
 	}
 }
 
+func TestOracleErrorLogWriterSkipsSMTPFeedback(t *testing.T) {
+	connection := &errorLogTestOracle{}
+	writer := &oracleErrorLogWriter{connection: connection}
+	for _, test := range []struct {
+		details string
+		store   bool
+	}{
+		{`{"task_type":"table-email:deliver","error":"table email: SMTP delivery failed"}`, false},
+		{`{"task_type":"table-email:deliver","error":"skip retry for the task: table email: SMTP delivery failed: SMTP 535"}`, false},
+		{`{"task_type":"table-email:deliver","error":"table email: update delivery: database unavailable"}`, true},
+		{`{"task_type":"report:run","error":"table email: SMTP delivery failed"}`, true},
+	} {
+		before := len(connection.entries)
+		record := logger.ErrorRecord{Message: "Asynq task failed", Details: test.details}
+		if err := writer.write(t.Context(), record); err != nil {
+			t.Fatal(err)
+		}
+		if stored := len(connection.entries) > before; stored != test.store {
+			t.Errorf("stored = %v for %s", stored, test.details)
+		}
+	}
+}
+
 func TestOracleErrorLogSummariesFitByteLimitedColumns(t *testing.T) {
 	connection := &errorLogTestOracle{}
 	writer := &oracleErrorLogWriter{connection: connection}
