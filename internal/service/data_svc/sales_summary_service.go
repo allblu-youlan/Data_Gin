@@ -116,7 +116,7 @@ func (service *SalesSummaryService) Query(
 		return nil, ErrSalesSummaryForbidden
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: constrain mall: %v", ErrSalesSummaryUnavailable, err)
+		return nil, fmt.Errorf("%w: constrain mall: %w", ErrSalesSummaryUnavailable, err)
 	}
 	if len(allowed) != 1 || allowed[0] != mallCode {
 		return nil, ErrSalesSummaryForbidden
@@ -126,7 +126,7 @@ func (service *SalesSummaryService) Query(
 		return nil, ErrSalesSummaryInvalid
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: find mall: %v", ErrSalesSummaryUnavailable, err)
+		return nil, fmt.Errorf("%w: find mall: %w", ErrSalesSummaryUnavailable, err)
 	}
 	result := &SalesSummaryResult{
 		StartDate: startDate, EndDate: endDate,
@@ -135,7 +135,7 @@ func (service *SalesSummaryService) Query(
 	key := salesSummaryCacheKey{MallCode: mallCode, Start: statusTimeBillDate(start), End: statusTimeBillDate(end)}
 	result.Metrics, err = service.readMetrics(queryCtx, key)
 	if err != nil {
-		return nil, fmt.Errorf("%w: summarize orders: %v", ErrSalesSummaryUnavailable, err)
+		return nil, fmt.Errorf("%w: summarize orders: %w", ErrSalesSummaryUnavailable, err)
 	}
 	finishSalesSummaryMetrics(&result.Metrics)
 	result.Weather = service.todayWeather(queryCtx, mall)
@@ -303,10 +303,15 @@ func (store *salesSummaryDBStore) ReadPushedOrders(
 	end int,
 	visit func(model.BojunRetailOrder) error,
 ) error {
+	processedRows := 0
+	queryError := func(stage string, err error) error {
+		return fmt.Errorf("read pushed orders: mall_code=%q start=%d end=%d stage=%s processed_rows=%d: %w",
+			mallCode, start, end, stage, processedRows, err)
+	}
 	rows, err := salesSummaryPushedOrdersQuery(store.db.WithContext(ctx), mallCode, start, end).
 		Select("docno", "oracle_retail_id", "order_type_code", "push_amount", "tot_amt_actual", "tot_qty", "items_json").Rows()
 	if err != nil {
-		return err
+		return queryError("query", err)
 	}
 	defer rows.Close()
 	var docNo, orderTypeCode, itemsJSON sql.NullString
@@ -315,7 +320,7 @@ func (store *salesSummaryDBStore) ReadPushedOrders(
 	var oracleRetailID *uint64
 	for rows.Next() {
 		if err := rows.Scan(&docNo, &oracleRetailID, &orderTypeCode, &pushAmount, &totalAmount, &totalQuantity, &itemsJSON); err != nil {
-			return err
+			return queryError("scan", err)
 		}
 		order := model.BojunRetailOrder{
 			DocNo: docNo.String, OracleRetailID: oracleRetailID, OrderTypeCode: orderTypeCode.String,
@@ -323,10 +328,14 @@ func (store *salesSummaryDBStore) ReadPushedOrders(
 			TotalQty: totalQuantity.V, ItemsJSON: itemsJSON.String,
 		}
 		if err := visit(order); err != nil {
-			return err
+			return queryError("aggregate", err)
 		}
+		processedRows++
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return queryError("iterate", err)
+	}
+	return nil
 }
 
 func (store *salesSummaryDBStore) ReadDailyWeather(
