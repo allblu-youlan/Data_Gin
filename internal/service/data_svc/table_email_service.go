@@ -208,6 +208,9 @@ func newTableEmailDelivery(rule model.TableEmailRule, row map[string]any) (model
 		return model.TableEmailDelivery{}, fmt.Errorf("table email: encode record: %w", err)
 	}
 	delivery := model.TableEmailDelivery{RuleID: rule.ID, Generation: rule.Generation, SourceValue: cursor, RecipientsJSON: "[]", SnapshotJSON: model.JSONText(snapshot), Status: "queued"}
+	if cancelTableEmailFeedback(rule.TableNameValue, &delivery) {
+		return delivery, nil
+	}
 	preview, renderErr := renderTableEmail(tableEmailInput(rule), row)
 	if renderErr != nil {
 		delivery.Status = "failed"
@@ -329,6 +332,9 @@ func (service *TableEmailService) Deliver(ctx context.Context, payload job.Table
 		}
 		if err != nil {
 			return err
+		}
+		if cancelTableEmailFeedback(rule.TableNameValue, &delivery) {
+			return tx.Save(&delivery).Error
 		}
 		var recipients []string
 		if err := json.Unmarshal([]byte(delivery.RecipientsJSON), &recipients); err != nil {
