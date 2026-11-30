@@ -45,7 +45,7 @@ func VerifyRuntimeMetadata(specJSON []byte, contractHash, procedureHash, resultH
 	if err != nil {
 		return err
 	}
-	actualResultHash, err := resultSchemaHash(result)
+	actualResultHash, err := resultSchemaHash(result, spec.Result)
 	if err != nil {
 		return err
 	}
@@ -106,7 +106,7 @@ func VerifyRuntimeResultMetadata(specJSON []byte, contractHash, resultHash strin
 	if err != nil {
 		return err
 	}
-	actualResultHash, err := resultSchemaHash(result)
+	actualResultHash, err := resultSchemaHash(result, spec.Result)
 	if err != nil {
 		return err
 	}
@@ -176,14 +176,20 @@ func canonicalRawJSON(value json.RawMessage) json.RawMessage {
 	return canonicalJSON(model.JSONText(value))
 }
 
-func resultSchemaHash(result []reportoracle.ResultColumn) (string, error) {
+func resultSchemaHash(result []reportoracle.ResultColumn, published []resultColumnSpec) (string, error) {
 	normalized := append([]reportoracle.ResultColumn(nil), result...)
 	sort.Slice(normalized, func(i, j int) bool { return normalized[i].Position < normalized[j].Position })
 	for index := range normalized {
 		normalized[index].Name = strings.ToUpper(strings.TrimSpace(normalized[index].Name))
 		normalized[index].DataType = normalizeOracleType(normalized[index].DataType)
 	}
-	return hashJSON(normalized)
+	columns := contractResultColumns(normalized)
+	for index := range columns {
+		if index < len(published) {
+			columns[index].retainPublishedMetadata(published[index])
+		}
+	}
+	return hashJSON(columns)
 }
 
 type contractSpec struct {
@@ -191,7 +197,7 @@ type contractSpec struct {
 	Parameters []parameterSpec                  `json:"parameters"`
 	Procedure  []reportoracle.ProcedureArgument `json:"procedure"`
 	Columns    []columnSpec                     `json:"columns"`
-	Result     []reportoracle.ResultColumn      `json:"result"`
+	Result     []resultColumnSpec               `json:"result"`
 	Grants     []grantSpec                      `json:"grants"`
 }
 
@@ -336,7 +342,7 @@ func Compile(
 			CallStatement:     callPlan.Statement(),
 		},
 		Parameters: parameterSpecs, Procedure: normalizeProcedureArguments(procedureArguments),
-		Columns: columnSpecs, Result: normalizedResult, Grants: grantSpecs,
+		Columns: columnSpecs, Result: contractResultColumns(normalizedResult), Grants: grantSpecs,
 	}
 	parameterHash, err := hashJSON(spec.Parameters)
 	if err != nil {
@@ -425,7 +431,7 @@ func compileJSONTableSnapshot(
 			CallStatement: plan.Statement(),
 		},
 		Parameters: []parameterSpec{}, Procedure: normalizeProcedureArguments(procedureArguments),
-		Columns: columnSpecs, Result: normalizedResult, Grants: grantSpecs,
+		Columns: columnSpecs, Result: contractResultColumns(normalizedResult), Grants: grantSpecs,
 	}
 	parameterHash, err := hashJSON(spec.Version.InputSchema)
 	if err != nil {
@@ -494,7 +500,7 @@ func compileRefCursor(
 			InputSchema: inputSchema, CallStatement: plan.Statement(),
 		},
 		Parameters: []parameterSpec{}, Procedure: normalizeProcedureArguments(procedureArguments),
-		Columns: columnSpecs, Result: []reportoracle.ResultColumn{}, Grants: grantSpecs,
+		Columns: columnSpecs, Result: []resultColumnSpec{}, Grants: grantSpecs,
 	}
 	parameterHash, err := hashJSON(spec.Version.InputSchema)
 	if err != nil {
