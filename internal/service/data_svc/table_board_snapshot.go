@@ -72,6 +72,28 @@ func boardDisplay(result BoardCellResult, format string) string {
 	return display.String()
 }
 
+// Preserve the relative order of roots and of each root's children, even
+// when a saved layout places a child before its parent in the JSON array.
+func orderedBoardSections(sections []tableboard.Section) ([]tableboard.Section, error) {
+	children := map[string][]tableboard.Section{}
+	for _, s := range sections {
+		if s.ParentID != "" {
+			children[s.ParentID] = append(children[s.ParentID], s)
+		}
+	}
+	ordered := make([]tableboard.Section, 0, len(sections))
+	for _, s := range sections {
+		if s.ParentID == "" {
+			ordered = append(ordered, s)
+			ordered = append(ordered, children[s.ID]...)
+		}
+	}
+	if len(ordered) != len(sections) {
+		return nil, errors.New("看板区块缺少有效的一级上级")
+	}
+	return ordered, nil
+}
+
 // Assemble the downloadable rows and the API display values together. Legacy
 // text and field cells retain their string type, including leading zeroes.
 func BuildBoardSnapshot(layout tableboard.Layout, results []BoardCellResult) (BoardExport, error) {
@@ -84,16 +106,36 @@ func BuildBoardSnapshot(layout tableboard.Layout, results []BoardCellResult) (Bo
 		indices[[2]string{r.SectionID, r.Address}] = i
 	}
 	out := BoardExport{Foreground: layout.Foreground, Background: layout.Background}
-	for _, section := range layout.Sections {
+	sections, err := orderedBoardSections(layout.Sections)
+	if err != nil {
+		return BoardExport{}, err
+	}
+	for _, section := range sections {
 		sheet := BoardExportSheet{Title: section.Title, Numbers: map[string]boardNumber{}}
 		for row, cells := range section.Cells {
 			values := make([]string, len(cells))
 			for col, cell := range cells {
+				address := tableboard.Address(row, col)
+				if cell.Style != nil {
+					if err := cell.Style.Validate(); err != nil {
+						return BoardExport{}, err
+					}
+					palette := boardPalette{Foreground: layout.Foreground, Background: layout.Background}
+					if cell.Style.Foreground != nil {
+						palette.Foreground = *cell.Style.Foreground
+					}
+					if cell.Style.Background != nil {
+						palette.Background = *cell.Style.Background
+					}
+					if sheet.Colors == nil {
+						sheet.Colors = map[string]boardPalette{}
+					}
+					sheet.Colors[address] = palette
+				}
 				if cell.Kind == "text" {
 					values[col] = cell.Text
 					continue
 				}
-				address := tableboard.Address(row, col)
 				i, ok := indices[[2]string{section.ID, address}]
 				if !ok {
 					return BoardExport{}, errors.New("单元格计算结果缺失")
