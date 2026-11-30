@@ -34,12 +34,26 @@ type Source struct {
 }
 
 type Section struct {
-	ID    string   `json:"id"`
-	Title string   `json:"title"`
-	Cells [][]Cell `json:"cells"`
+	ParentID string   `json:"parentId,omitempty"`
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Cells    [][]Cell `json:"cells"`
+}
+
+type CellStyle struct {
+	Foreground *string `json:"foreground,omitempty"`
+	Background *string `json:"background,omitempty"`
+}
+
+func (s CellStyle) Validate() error {
+	if (s.Foreground != nil && !color.MatchString(*s.Foreground)) || (s.Background != nil && !color.MatchString(*s.Background)) {
+		return errors.New("单元格颜色需要使用六位十六进制色值")
+	}
+	return nil
 }
 
 type Cell struct {
+	Style      *CellStyle                 `json:"style,omitempty"`
 	Expression string                     `json:"expression,omitempty"`
 	YearOffset int                        `json:"yearOffset,omitempty"`
 	MetricID   string                     `json:"metricId,omitempty"`
@@ -123,17 +137,24 @@ func (l Layout) Validate() error {
 		}
 		metrics[m.ID] = m
 	}
-	ids := make(map[string]bool, len(l.Sections))
+	parents := make(map[string]string, len(l.Sections))
 	total := 0
 	for _, section := range l.Sections {
-		if ids[section.ID] || !id.MatchString(section.ID) || !validName(section.Title) {
+		if _, exists := parents[section.ID]; exists || !id.MatchString(section.ID) || !validName(section.Title) {
 			return errors.New("区块标识重复或区块名称无效")
 		}
-		ids[section.ID] = true
+		parents[section.ID] = section.ParentID
 		if err := section.validateGrid(sources, metrics); err != nil {
 			return fmt.Errorf("%s：%w", section.Title, err)
 		}
 		total += len(section.Cells) * len(section.Cells[0])
+	}
+	for _, section := range l.Sections {
+		if section.ParentID != "" {
+			if parent, exists := parents[section.ParentID]; !exists || parent != "" {
+				return fmt.Errorf("%s：上级必须是已有的一级区块", section.Title)
+			}
+		}
 	}
 	if total > 10000 {
 		return errors.New("每个看板最多容纳 10000 个单元格")
@@ -150,6 +171,11 @@ func (s Section) validateGrid(sources map[string]Source, metrics map[string]Metr
 			return errors.New("同一区块各行的列数需要一致")
 		}
 		for c, cell := range row {
+			if cell.Style != nil {
+				if err := cell.Style.Validate(); err != nil {
+					return fmt.Errorf("%s：%w", Address(r, c), err)
+				}
+			}
 			switch cell.Kind {
 			case "text":
 				if utf8.RuneCountInString(cell.Text) > 2000 {

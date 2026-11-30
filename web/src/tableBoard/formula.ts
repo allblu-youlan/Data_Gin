@@ -42,7 +42,7 @@ export function matrix(layout: BoardLayout, section: BoardSection, row: number, 
   function add(r: number, c: number, cell: BoardCell) {
     const previous = section.cells[r]?.[c]
     const occupied = !!previous && (previous.kind !== 'text' || !!previous.text)
-    changes.push({ r, c, cell, previous, occupied, apply: !occupied || replace })
+    changes.push({ r, c, cell:previous?.style ? {...cell,style:previous.style} : cell, previous, occupied, apply: !occupied || replace })
   }
   if (headers) ranges.forEach((range, c) => add(row - 1, col + c, { kind: 'text', text: periods[range] }))
   stores.forEach((store, r) => {
@@ -56,20 +56,41 @@ export function matrix(layout: BoardLayout, section: BoardSection, row: number, 
 }
 
 
+function sameCellContent(current: BoardCell, previous?: BoardCell) {
+  if (current === previous) return true
+  if (!previous || current.kind !== previous.kind) return false
+  // Painting creates a new cell while retaining each calculation field by reference.
+  const keys = new Set([...Object.keys(current), ...Object.keys(previous)])
+  return [...keys].every(key => key === 'style' || Reflect.get(current, key) === Reflect.get(previous, key))
+}
+
 export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayout, snapshot: Snapshot | null) {
   const values = new Map<string, DisplayCell>()
   if (!snapshot || !saved || draft.reportDate !== saved.reportDate) return values
   for (const cell of snapshot.cells) values.set(cell.sectionId + '/' + cell.address, cell)
   if (saved === draft) return values
-  const savedSections = new Map(saved.sections.map(s => [s.id,s]))
-  const changedMetrics = new Set((draft.metrics ?? []).filter(m => !(saved.metrics ?? []).includes(m)).map(m=>m.id))
-  const changedSources = new Set(draft.sources.filter(s => !saved.sources.includes(s)).map(s=>s.id))
+  const savedSections = new Map(saved.sections.map(s => [s.id, s]))
+  const changedMetrics = new Set((draft.metrics ?? []).filter(m => !(saved.metrics ?? []).includes(m)).map(m => m.id))
+  const changedSources = new Set(draft.sources.filter(s => !saved.sources.includes(s)).map(s => s.id))
   for (const section of draft.sections) {
     const original = savedSections.get(section.id)
-    section.cells.forEach((line,r) => line.forEach((cell,c) => {
-      if ((cell.kind === 'expression' && (section !== original || changedMetrics.size || changedSources.size)) || cell !== original?.cells[r]?.[c] || (cell.kind === 'formula' && changedMetrics.has(cell.metricId)) ||
-        (cell.kind === 'field' && changedSources.has(cell.sourceId))) values.delete(section.id + '/' + addressOf(r,c))
-    }))
+    let dependenciesChanged = !original || section.cells.length !== original.cells.length
+    const expressions: string[] = []
+    section.cells.forEach((line, row) => {
+      if (line.length !== original?.cells[row]?.length) dependenciesChanged = true
+      line.forEach((cell, column) => {
+        const changed = !sameCellContent(cell, original?.cells[row]?.[column]) ||
+          (cell.kind === 'formula' && changedMetrics.has(cell.metricId)) ||
+          (cell.kind === 'field' && changedSources.has(cell.sourceId))
+        const key = section.id + '/' + addressOf(row, column)
+        if (cell.kind === 'expression') expressions.push(key)
+        if (changed) {
+          values.delete(key)
+          dependenciesChanged = true
+        }
+      })
+    })
+    if (dependenciesChanged) expressions.forEach(key => values.delete(key))
   }
   return values
 }

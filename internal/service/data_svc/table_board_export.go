@@ -9,10 +9,15 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+type boardPalette struct {
+	Foreground string `json:"foreground"`
+	Background string `json:"background"`
+}
 type BoardExportSheet struct {
-	Title   string                 `json:"title"`
-	Rows    [][]string             `json:"rows"`
-	Numbers map[string]boardNumber `json:"numbers,omitempty"`
+	Colors  map[string]boardPalette `json:"colors,omitempty"`
+	Title   string                  `json:"title"`
+	Rows    [][]string              `json:"rows"`
+	Numbers map[string]boardNumber  `json:"numbers,omitempty"`
 }
 type BoardExport struct {
 	Foreground string             `json:"foreground"`
@@ -30,6 +35,12 @@ func (input BoardExport) Validate() error {
 	for _, section := range input.Sections {
 		if len(section.Rows) < 1 || len(section.Rows) > 100 || utf8.RuneCountInString(section.Title) > 100 {
 			return fmt.Errorf("区块名称或行数超出限制")
+		}
+		for address, colors := range section.Colors {
+			col, row, err := excelize.CellNameToCoordinates(address)
+			if err != nil || row < 1 || row > len(section.Rows) || col < 1 || col > len(section.Rows[row-1]) || !boardExportColor.MatchString(colors.Foreground) || !boardExportColor.MatchString(colors.Background) {
+				return fmt.Errorf("单元格 %s 的导出配色无效", address)
+			}
 		}
 		for _, row := range section.Rows {
 			count += len(row)
@@ -52,20 +63,35 @@ func RenderBoardXLSX(input BoardExport) ([]byte, error) {
 	}
 	book := excelize.NewFile()
 	defer book.Close()
-	baseStyle := excelize.Style{Font: &excelize.Font{Color: input.Foreground[1:]}, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{input.Background[1:]}}, Alignment: &excelize.Alignment{WrapText: true}}
-	style, err := book.NewStyle(&baseStyle)
+	type styleKey struct {
+		palette      boardPalette
+		numberFormat string
+	}
+	styles := map[styleKey]int{}
+	numberFormats := map[string]string{"money_2": "#,##0.00", "integer": "#,##0", "percent_2": "0.00%"}
+	getStyle := func(palette boardPalette, format string) (int, error) {
+		key := styleKey{palette, numberFormats[format]}
+		if id, ok := styles[key]; ok {
+			return id, nil
+		}
+		style := excelize.Style{
+			Font:      &excelize.Font{Color: palette.Foreground[1:]},
+			Fill:      excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{palette.Background[1:]}},
+			Alignment: &excelize.Alignment{WrapText: true},
+		}
+		if key.numberFormat != "" {
+			style.CustomNumFmt = &key.numberFormat
+		}
+		id, err := book.NewStyle(&style)
+		if err == nil {
+			styles[key] = id
+		}
+		return id, err
+	}
+	defaults := boardPalette{input.Foreground, input.Background}
+	baseID, err := getStyle(defaults, "")
 	if err != nil {
 		return nil, err
-	}
-	styles := map[string]int{"": style}
-	for format, code := range map[string]string{"money_2": "#,##0.00", "integer": "#,##0", "percent_2": "0.00%"} {
-		numberStyle := baseStyle
-		numberStyle.CustomNumFmt = &code
-		numberID, err := book.NewStyle(&numberStyle)
-		if err != nil {
-			return nil, err
-		}
-		styles[format] = numberID
 	}
 	for i, section := range input.Sections {
 		// The numeric prefix disambiguates repeated titles even after sanitizing.
@@ -79,31 +105,41 @@ func RenderBoardXLSX(input BoardExport) ([]byte, error) {
 			return nil, err
 		}
 		width := 1
-		for r, row := range section.Rows {
-			if len(row) > width {
-				width = len(row)
-			}
-			for c, value := range row {
-				pos, _ := excelize.CoordinatesToCellName(c+1, r+1)
-				if err := book.SetCellStr(name, pos, value); err != nil {
-					return nil, err
-				}
-			}
+		for _, row := range section.Rows {
+			width = max(width, len(row))
 		}
 		end, _ := excelize.CoordinatesToCellName(width, len(section.Rows))
 		last, _ := excelize.ColumnNumberToName(width)
 		if err := book.SetColWidth(name, "A", last, 20); err != nil {
 			return nil, err
 		}
-		if err := book.SetCellStyle(name, "A1", end, style); err != nil {
+		if err := book.SetCellStyle(name, "A1", end, baseID); err != nil {
 			return nil, err
 		}
-		for pos, number := range section.Numbers {
-			if err := book.SetCellDefault(name, pos, number.Raw); err != nil {
-				return nil, err
-			}
-			if id := styles[number.Format]; id != 0 {
-				if err := book.SetCellStyle(name, pos, pos, id); err != nil {
+		for r, row := range section.Rows {
+			for c, display := range row {
+				pos, _ := excelize.CoordinatesToCellName(c+1, r+1)
+				number, numeric := section.Numbers[pos]
+				if numeric {
+					err = book.SetCellDefault(name, pos, number.Raw)
+				} else {
+					err = book.SetCellStr(name, pos, display)
+				}
+				if err != nil {
+					return nil, err
+				}
+				palette, custom := section.Colors[pos]
+				if !custom {
+					palette = defaults
+				}
+				if !custom && numberFormats[number.Format] == "" {
+					continue
+				}
+				id, err := getStyle(palette, number.Format)
+				if err != nil {
+					return nil, err
+				}
+				if err = book.SetCellStyle(name, pos, pos, id); err != nil {
 					return nil, err
 				}
 			}

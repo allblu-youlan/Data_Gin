@@ -81,3 +81,27 @@ test('导入时按服务端白名单及类型校验单格覆盖',()=>{
   cell.overrides={timeField:'CREATED_AT',bojunTableId:0,aggregate:'SUM'}
   assert.deepEqual(parseBoardConfig(JSON.stringify({layout})).layout.sections[0].cells[1][1].overrides,cell.overrides)
 })
+
+test('导入层级以一级标题为父，排列时保留同级顺序', () => {
+  const {layout} = newBoard()
+  const section = layout.sections[0]
+  layout.sections = [
+    {...section, id:'one'}, {...section,id:'two-a',parentId:'two'}, {...section,id:'two'}, {...section,id:'two-b',parentId:'two'},
+  ]
+  const parse = () => parseBoardConfig(JSON.stringify({layout})).layout.sections
+  assert.deepEqual(parse().map(s=>s.id), ['one','two','two-a','two-b'])
+  layout.sections[3].parentId = 'two-a'
+  assert.throws(parse, /一级/)
+  layout.sections[3].parentId = 'missing'
+  assert.throws(parse, /一级/)
+})
+
+test('导入单元格颜色仅接受六位色值', () => {
+  const {layout}=newBoard()
+  const cell=layout.sections[0].cells[0][0]
+  cell.style={foreground:'#001122',background:'#FAFAFA'}
+  const parse=()=>parseBoardConfig(JSON.stringify({layout}))
+  assert.deepEqual(parse().layout.sections[0].cells[0][0].style,cell.style)
+  cell.style={foreground:'red'}
+  assert.throws(parse,/色值/)
+})
