@@ -28,7 +28,7 @@ export function checkGridSize(layout: BoardLayout, sectionId: string, rows: numb
 }
 
 // Growing the block preserves all surrounding cells. Validation precedes mutation.
-export function writeBlock(layout: BoardLayout, section: BoardSection, row: number, column: number, block: BoardCell[][]): BoardSection {
+export function writeBlock(layout: BoardLayout, section: BoardSection, row: number, column: number, block: BoardCell[][], copyStyle = false): BoardSection {
   if (!block.length || !block.some(line => line.length)) throw new Error('请先输入单元格内容。')
   const rows = Math.max(section.cells.length, row + block.length)
   const columns = block.reduce((max, line) => Math.max(max, column + line.length), gridWidth(section))
@@ -37,7 +37,10 @@ export function writeBlock(layout: BoardLayout, section: BoardSection, row: numb
     throw new Error(`每格文本最多 ${maxTextLength} 个字符。`)
   }
   const cells = resizedCells(section, rows, columns)
-  block.forEach((line, r) => line.forEach((cell, c) => { cells[row + r][column + c] = cell }))
+  block.forEach((line, r) => line.forEach((cell, c) => {
+    const style=cells[row+r][column+c].style
+    cells[row+r][column+c] = !copyStyle && style && !cell.style ? {...cell,style} : cell
+  }))
   return { ...section, cells }
 }
 
@@ -66,5 +69,5 @@ export function pasteRange(layout: BoardLayout, section: BoardSection, row: numb
       })
     return { ...cell, expression }
   }))
-  return writeBlock(layout, section, row, column, block)
+  return writeBlock(layout, section, row, column, block, true)
 }

@@ -1,3 +1,4 @@
+import { orderedSections } from './sections.js'
 import { maxCells, maxColumns, maxRows, maxSections } from './grid.js'
 import { periods } from './formula.js'
 import type { BoardFilter, BoardLayout, BoardSource, Mapping, Metric } from './types'
@@ -71,6 +72,7 @@ export function parseBoardConfig(text:string):ImportedConfig {
   let count=0
   for(const s of layout.sections) {
     check(object(s) && typeof s.id==='string' && s.id && typeof s.title==='string' && s.title,'区块缺少标识或标题。')
+    check(s.parentId===undefined || typeof s.parentId==='string','所属一级标题标识无效。')
     check(Array.isArray(s.cells) && s.cells.length && s.cells.length<=maxRows && Array.isArray(s.cells[0]),'区块行数无效。')
     const width=s.cells[0].length
     check(width>0 && width<=maxColumns,'区块列数无效。')
@@ -80,6 +82,10 @@ export function parseBoardConfig(text:string):ImportedConfig {
       check(Array.isArray(row) && row.length===width,'同一区块每一行的列数须一致。')
       for(const c of row) {
         check(object(c),'单元格格式无效。')
+        if (c.style!==undefined) {
+          check(object(c.style) && Object.entries(c.style).every(([k,v])=>
+            (k==='foreground' || k==='background') && typeof v==='string' && /^#[0-9a-f]{6}$/i.test(v)), '单元格样式需要六位十六进制色值。')
+        }
         switch(c.kind) {
           case 'text': check(typeof c.text==='string','文本格内容无效。');break
           case 'field': check(sourceIds.has(c.sourceId) && typeof c.field==='string' && Number.isInteger(c.row),'明细格绑定无效。');break
@@ -99,7 +105,7 @@ export function parseBoardConfig(text:string):ImportedConfig {
       }
     }
   }
-  return {name:typeof input.name==='string' ? input.name.trim() : undefined,layout:layout as BoardLayout}
+  return {name:typeof input.name==='string' ? input.name.trim() : undefined,layout:{...layout as BoardLayout,sections:orderedSections((layout as BoardLayout).sections)}}
 }
 
 export const tableIdentity = ({owner,tableName}:Binding) => owner.toUpperCase()+'.'+tableName.toUpperCase()

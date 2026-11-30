@@ -42,7 +42,7 @@ export function matrix(layout: BoardLayout, section: BoardSection, row: number, 
   function add(r: number, c: number, cell: BoardCell) {
     const previous = section.cells[r]?.[c]
     const occupied = !!previous && (previous.kind !== 'text' || !!previous.text)
-    changes.push({ r, c, cell, previous, occupied, apply: !occupied || replace })
+    changes.push({ r, c, cell:previous?.style ? {...cell,style:previous.style} : cell, previous, occupied, apply: !occupied || replace })
   }
   if (headers) ranges.forEach((range, c) => add(row - 1, col + c, { kind: 'text', text: periods[range] }))
   stores.forEach((store, r) => {

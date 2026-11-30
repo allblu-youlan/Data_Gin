@@ -66,3 +66,14 @@ test('引用偏移越界时整块保持原状',()=>{
   assert.throws(()=>pasteRange(layout,section,0,0,source),/引用 A1 超出目标区块/)
   assert.deepEqual(section.cells[0][0],{kind:'text',text:''})
 })
+
+test('编辑内容与粘贴纯文本保留目标色，内部复制带走源格的继承设置', async () => {
+  const {writeBlock,pasteRange}=await import('../.test-dist/tableBoard/grid.js')
+  const {layout}=newBoard(), section=layout.sections[0]
+  const style={foreground:'#335577'}
+  section.cells[0][0]={kind:'text',text:'旧',style}
+  const written=writeBlock(layout,section,0,0,[[{kind:'text',text:'新'}]])
+  assert.deepEqual(written.cells[0][0].style,style)
+  assert.equal(pasteRange(layout,section,0,0,{cells:[[{kind:'text',text:'继承'}]],row:2,column:2}).cells[0][0].style,undefined)
+  assert.deepEqual(pasteRange(layout,section,1,1,{cells:[[section.cells[0][0]]],row:0,column:0}).cells[1][1].style,style)
+})
