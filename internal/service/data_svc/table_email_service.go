@@ -14,6 +14,7 @@ import (
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/database"
 	"gin-biz-web-api/pkg/email"
+	"github.com/hibiken/asynq"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -337,13 +338,16 @@ func (service *TableEmailService) Deliver(ctx context.Context, payload job.Table
 			return err
 		}
 		delivery.Attempts++
-		sendErr = service.send(recipients, delivery.Subject, tableEmailHTML(delivery.Body))
-		if sendErr != nil {
+		if err := service.send(recipients, delivery.Subject, tableEmailHTML(delivery.Body)); err != nil {
+			detail, permanent := tableEmailSMTPFailure(err)
+			delivery.LastError = detail
+			sendErr = fmt.Errorf("table email: SMTP delivery failed: %s", detail)
 			delivery.Status = "failed"
-			if retryAllowed {
+			if permanent {
+				sendErr = fmt.Errorf("%w: %v", asynq.SkipRetry, sendErr)
+			} else if retryAllowed {
 				delivery.Status = "retrying"
 			}
-			delivery.LastError = "邮件发送失败，请检查 SMTP 配置和收件地址"
 		} else {
 			now := service.now()
 			delivery.Status = "sent"
@@ -355,10 +359,7 @@ func (service *TableEmailService) Deliver(ctx context.Context, payload job.Table
 	if err != nil {
 		return fmt.Errorf("table email: update delivery: %w", err)
 	}
-	if sendErr != nil {
-		return fmt.Errorf("table email: SMTP delivery failed")
-	}
-	return nil
+	return sendErr
 }
 
 func (service *TableEmailService) Retry(ctx context.Context, id uint) error {
