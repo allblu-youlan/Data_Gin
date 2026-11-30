@@ -1,11 +1,7 @@
 // smtp 邮件发送驱动
 package email
 
-import (
-	"crypto/tls"
-
-	"gopkg.in/gomail.v2"
-)
+import "gopkg.in/gomail.v2"
 
 // SMTP smtp 驱动服务器发送邮件
 type SMTP struct {
@@ -27,7 +23,5 @@ func (s *SMTP) Send(to []string, subject, body string) error {
 	// m.SetBody("text/plain", body)       // 邮件正文
 
 	dialer := gomail.NewDialer(s.Host, s.Port, s.Username, s.Password) // 创建一个新的 SMTP 拨号实例
-	dialer.TLSConfig = &tls.Config{InsecureSkipVerify: "ssl" == s.Encryption}
-
-	return dialer.DialAndSend(m) // 打开与 SMTP 服务器的连接并发送电子邮件
+	return dialer.DialAndSend(m)                                       // 打开与 SMTP 服务器的连接并发送电子邮件
 }
