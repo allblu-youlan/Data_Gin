@@ -26,6 +26,7 @@ import (
 
 	"github.com/hibiken/asynq"
 	"github.com/xuri/excelize/v2"
+	"go.uber.org/zap"
 )
 
 const (
@@ -1724,14 +1725,18 @@ func (s *ExcelMatchJobService) logJob(ctx context.Context, jobID uint, level, me
 	if detail != nil {
 		if data, err := json.Marshal(detail); err == nil {
 			detailJSON = string(data)
+		} else {
+			zap.L().Warn("Excel job log details could not be encoded", zap.Uint("job_id", jobID), zap.Error(err))
 		}
 	}
-	_ = s.jobDAO.CreateLog(ctx, &model.ExcelMatchJobLog{
+	if err := s.jobDAO.CreateLog(ctx, &model.ExcelMatchJobLog{
 		JobID:      jobID,
 		Level:      level,
-		Message:    message,
+		Message:    safeExcelDiagnosticText(message, 255),
 		DetailJSON: detailJSON,
-	})
+	}); err != nil {
+		zap.L().Warn("Excel job log could not be recorded", zap.Uint("job_id", jobID), zap.String("log_level", level), zap.Error(err))
+	}
 }
 
 func (s *ExcelMatchJobService) uploadExcelResultToOSS(ctx context.Context, matchJob *model.ExcelMatchJob, objectKey string, uploadTimeout time.Duration) (storage.UploadResult, error) {

@@ -28,7 +28,7 @@ func runExcelWorkflowFiles(ctx context.Context, config ExcelWorkflowConfig, uplo
 		}
 		next, err := execute(ctx, index, step, sources)
 		if err != nil {
-			return result, fmt.Errorf("第 %d 步「%s」失败: %w", index+1, step.Name, err)
+			return result, withExcelFailureContext(fmt.Errorf("第 %d 步「%s」失败: %w", index+1, step.Name, err), "", map[string]interface{}{"step_index": index + 1, "step_name": step.Name, "operation": step.Operation})
 		}
 		if len(next) > 0 {
 			result = next

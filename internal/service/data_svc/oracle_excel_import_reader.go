@@ -17,7 +17,7 @@ func countOracleExcelImportLocated(ctx context.Context, path string, config Orac
 	}
 	file, err := excelize.OpenFile(path)
 	if err != nil {
-		return 0, fmt.Errorf("打开 Excel 文件 %s 失败: %w", filepath.Base(path), err)
+		return 0, withExcelFailureContext(fmt.Errorf("打开 Excel 文件 %s 失败: %w", filepath.Base(path), err), "无法打开 Excel 文件，请检查文件是否存在或损坏", map[string]interface{}{"stage": "open_file", "file": filepath.Base(path)})
 	}
 	defer file.Close()
 	sheets := []string{config.SheetName}
@@ -33,7 +33,7 @@ func countOracleExcelImportLocated(ctx context.Context, path string, config Orac
 			return visit(oracleExcelImportLocation{file: filepath.Base(path), sheet: sheet, row: row})
 		})
 		if err != nil {
-			return 0, fmt.Errorf("文件 %s，工作表 %s: %w", filepath.Base(path), sheet, err)
+			return 0, withExcelFailureContext(fmt.Errorf("文件 %s，工作表 %s: %w", filepath.Base(path), sheet, err), "", map[string]interface{}{"file": filepath.Base(path), "sheet": sheet})
 		}
 		count += read
 	}
@@ -68,14 +68,14 @@ func countOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet
 					continue
 				}
 				if _, duplicate := byHeader[header]; duplicate {
-					return 0, fmt.Errorf("Excel 表头重复: %s", header)
+					return 0, withExcelFailureContext(fmt.Errorf("Excel 表头重复: %s", header), "Excel 表头重复", map[string]interface{}{"stage": "header", "header": header, "row": rowNumber})
 				}
 				byHeader[header] = index
 			}
 			for index, mapping := range config.Mappings {
 				columnIndex, exists := byHeader[mapping.ExcelColumn]
 				if !exists {
-					return 0, fmt.Errorf("Excel 缺少表头: %s", mapping.ExcelColumn)
+					return 0, withExcelFailureContext(fmt.Errorf("Excel 缺少表头: %s", mapping.ExcelColumn), "Excel 缺少表头", map[string]interface{}{"stage": "header", "header": mapping.ExcelColumn, "row": rowNumber})
 				}
 				indexes[index] = columnIndex
 			}
@@ -103,7 +103,7 @@ func countOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet
 		return 0, err
 	}
 	if !headerFound {
-		return 0, errors.New("Excel 缺少配置的表头行")
+		return 0, withExcelFailureContext(errors.New("Excel 缺少配置的表头行"), "Excel 缺少配置的表头行", map[string]interface{}{"stage": "header", "row": config.HeaderRow})
 	}
 	return count, nil
 }

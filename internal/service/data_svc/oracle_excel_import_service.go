@@ -126,7 +126,7 @@ func buildOracleExcelImport(input OracleExcelImportConfig, schema []reportoracle
 		}
 	}
 	if len(missing) > 0 {
-		return input, "", nil, fmt.Errorf("缺少 Oracle 必填字段映射（无数据库生成来源）: %s", strings.Join(missing, ", "))
+		return input, "", nil, withExcelFailureContext(fmt.Errorf("缺少 Oracle 必填字段映射（无数据库生成来源）: %s", strings.Join(missing, ", ")), "缺少 Oracle 必填字段映射（无数据库生成来源）", map[string]interface{}{"stage": "mapping", "field": strings.Join(missing, ", ")})
 	}
 	statement := `INSERT INTO "` + table.Owner + `"."` + table.Name + `" (` + strings.Join(fields, ", ") + ") VALUES (" + strings.Join(binds, ", ") + ")"
 	return input, statement, columns, nil
@@ -167,8 +167,10 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	}
 	reporter := oracleExcelImportProgressReporter{callback: progress, started: time.Now(), state: OracleExcelImportProgress{Stage: "counting", FileCount: len(paths), BatchRows: oracleExcelImportBatchRows}}
 	reporter.emit(true)
+	failureStage := "inspect_table"
 	defer func() {
 		if importErr != nil {
+			importErr = withExcelFailureContext(importErr, "", map[string]interface{}{"stage": failureStage})
 			reporter.state.Stage = "failed"
 			reporter.emit(true)
 		}
@@ -177,11 +179,13 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	if err != nil {
 		return 0, err
 	}
+	failureStage = "mapping"
 	normalized, statement, columns, err := buildOracleExcelImport(config, schema)
 	if err != nil {
 		return 0, err
 	}
 	if progress != nil {
+		failureStage = "counting"
 		countStarted := time.Now()
 		// Counting needs mapped nonempty cells, not display formatting or
 		// conversion of every value into an Oracle binding a second time.
@@ -208,6 +212,7 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	if fixed := normalized.FixedIdentifier; fixed != nil && fixed.Enabled {
 		// Allocate once per execution, before any Oracle insert. All files,
 		// sheets and rows in this execution receive this same new number.
+		failureStage = "identifier"
 		fixed.Value, err = nextIdentifier(ctx)
 		if err != nil {
 			return 0, fmt.Errorf("生成导入标号失败: %w", err)
@@ -218,16 +223,19 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	reporter.state.FileIndex, reporter.state.FileName = 1, filepath.Base(paths[0])
 	reporter.state.SheetName, reporter.state.RowNumber = "", 0
 	reporter.emit(true)
+	failureStage = "begin_transaction"
 	tx, err := connection.BeginTx(ctx, &sql.TxOptions{})
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
+	failureStage = "prepare"
 	prepared, err := tx.PrepareContext(ctx, statement)
 	if err != nil {
 		return 0, fmt.Errorf("prepare Oracle Excel import: %w", err)
 	}
 	defer prepared.Close()
+	failureStage = "read"
 	batches, stopReading := streamOracleExcelImportBatches(ctx, paths, normalized, columns, oracleExcelImportBatchRows)
 	defer stopReading()
 	var writeDuration time.Duration
@@ -254,7 +262,7 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 		writeDuration += time.Since(writeStarted)
 		reporter.state.WriteMillis = writeDuration.Milliseconds()
 		if err != nil {
-			return 0, fmt.Errorf("批量写入失败（%s 至 %s）: %w", batch.First, batch.Last, err)
+			return 0, withExcelFailureContext(fmt.Errorf("批量写入失败（%s 至 %s）: %w", batch.First, batch.Last, err), "", map[string]interface{}{"stage": "write_batch", "file": batch.First.file, "sheet": batch.First.sheet, "row": batch.First.row, "end_file": batch.Last.file, "end_sheet": batch.Last.sheet, "end_row": batch.Last.row})
 		}
 		count += len(batch.Values)
 		reporter.state.ProcessedRows, reporter.state.Batches = count, reporter.state.Batches+1
@@ -275,6 +283,7 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+	failureStage = "commit"
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit Oracle Excel import: %w", err)
 	}
@@ -300,7 +309,7 @@ func (location oracleExcelImportLocation) String() string {
 func readOracleExcelImportLocated(ctx context.Context, path string, config OracleExcelImportConfig, columns []reportoracle.ResultColumn, write func([]interface{}, oracleExcelImportLocation) error) (int, error) {
 	file, err := excelize.OpenFile(path)
 	if err != nil {
-		return 0, fmt.Errorf("打开 Excel 文件 %s 失败: %w", filepath.Base(path), err)
+		return 0, withExcelFailureContext(fmt.Errorf("打开 Excel 文件 %s 失败: %w", filepath.Base(path), err), "无法打开 Excel 文件，请检查文件是否存在或损坏", map[string]interface{}{"stage": "open_file", "file": filepath.Base(path)})
 	}
 	defer file.Close()
 	sheets := []string{config.SheetName}
@@ -313,7 +322,7 @@ func readOracleExcelImportLocated(ctx context.Context, path string, config Oracl
 			return write(values, oracleExcelImportLocation{file: filepath.Base(path), sheet: sheet, row: row})
 		})
 		if err != nil {
-			return 0, fmt.Errorf("文件 %s，工作表 %s: %w", filepath.Base(path), sheet, err)
+			return 0, withExcelFailureContext(fmt.Errorf("文件 %s，工作表 %s: %w", filepath.Base(path), sheet, err), "", map[string]interface{}{"file": filepath.Base(path), "sheet": sheet})
 		}
 		count += read
 	}
@@ -355,14 +364,14 @@ func readOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet 
 					continue
 				}
 				if _, duplicate := byHeader[header]; duplicate {
-					return 0, fmt.Errorf("Excel 表头重复: %s", header)
+					return 0, withExcelFailureContext(fmt.Errorf("Excel 表头重复: %s", header), "Excel 表头重复", map[string]interface{}{"stage": "header", "header": header, "row": rowNumber})
 				}
 				byHeader[header] = index
 			}
 			for index, mapping := range config.Mappings {
 				columnIndex, exists := byHeader[mapping.ExcelColumn]
 				if !exists {
-					return 0, fmt.Errorf("Excel 缺少表头: %s", mapping.ExcelColumn)
+					return 0, withExcelFailureContext(fmt.Errorf("Excel 缺少表头: %s", mapping.ExcelColumn), "Excel 缺少表头", map[string]interface{}{"stage": "header", "header": mapping.ExcelColumn, "row": rowNumber})
 				}
 				indexes[index] = columnIndex
 			}
@@ -395,7 +404,7 @@ func readOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet 
 				}
 			}
 			if err != nil {
-				return 0, fmt.Errorf("Excel 第 %d 行，字段 %s: %w", rowNumber, columns[index].Name, err)
+				return 0, withExcelFailureContext(fmt.Errorf("Excel 第 %d 行，字段 %s: %w", rowNumber, columns[index].Name, err), "单元格格式与目标字段类型不符", map[string]interface{}{"stage": "convert", "row": rowNumber, "field": columns[index].Name})
 			}
 			values[index] = value
 		}
@@ -412,7 +421,7 @@ func readOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet 
 		for index, value := range values {
 			column := columns[index]
 			if value == nil && !column.Nullable && !column.DefaultOnNull && !column.HasInsertTrigger {
-				return 0, fmt.Errorf("Excel 第 %d 行，Oracle 必填字段 %s 不能为空", rowNumber, column.Name)
+				return 0, withExcelFailureContext(fmt.Errorf("Excel 第 %d 行，Oracle 必填字段 %s 不能为空", rowNumber, column.Name), "Oracle 必填字段为空", map[string]interface{}{"stage": "validate", "row": rowNumber, "field": column.Name})
 			}
 		}
 		if err := write(values, rowNumber); err != nil {
@@ -424,7 +433,7 @@ func readOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet 
 		return 0, err
 	}
 	if !headerFound {
-		return 0, errors.New("Excel 缺少配置的表头行")
+		return 0, withExcelFailureContext(errors.New("Excel 缺少配置的表头行"), "Excel 缺少配置的表头行", map[string]interface{}{"stage": "header", "row": config.HeaderRow})
 	}
 	return count, nil
 }

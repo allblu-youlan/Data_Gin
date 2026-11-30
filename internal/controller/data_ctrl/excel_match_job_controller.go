@@ -62,6 +62,7 @@ type excelMatchJobLogResponse struct {
 	Message        string                             `json:"message"`
 	CreatedAt      int                                `json:"created_at"`
 	ImportProgress *oracleExcelImportProgressResponse `json:"import_progress,omitempty"`
+	Failure        *excelJobFailureResponse           `json:"failure,omitempty"`
 }
 
 // Keep the response allowlist separate from stored details and service types.
@@ -401,6 +402,7 @@ func safeExcelMatchJobLogs(logs []model.ExcelMatchJobLog) []excelMatchJobLogResp
 			ID: log.ID, JobID: log.JobID, Level: log.Level,
 			Message: safeExcelMatchJobLogMessage(log.Message), CreatedAt: log.CreatedAt,
 			ImportProgress: safeOracleExcelImportProgress(log.DetailJSON),
+			Failure:        safeExcelJobFailure(log.DetailJSON),
 		})
 	}
 	return result

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Download, RefreshCcw } from 'lucide-react'
 import { DataTable, StatusTag } from '../ui'
 import { OracleImportProgressPanel } from './OracleImportProgressPanel'
+import { latestExcelJobFailureMessage } from './excelJobFailure'
 import { excelFieldSelectOptions, excelModelSelectOptions, type ExcelMatchModel, type ExcelMatchModelField, type ExcelMatchStepConfig } from '../excelMatchConfig'
 import {
   canDownloadExcelJob,
@@ -61,9 +62,11 @@ export function ExcelJobHistoryTable({ jobs, loading, downloadingJobID, selected
 export function ExcelJobDetailContent({ job, logs, progress, autoRefreshText, loading, downloading, onRefresh, onDownload }: { job: ExcelMatchJob; logs: ExcelMatchJobLog[]; progress: number; autoRefreshText: string; loading: boolean; downloading: boolean; onRefresh: () => void; onDownload: () => void }) {
   const oracleExport = excelJobOperation(job) === 'oracle_export'
   const streaming = isOracleExportStreaming(job)
+  const failure = job.status === 'failed' ? latestExcelJobFailureMessage(logs, job.id) : null
   return (
     <section className={styles.jobDetailPanel} aria-label={`Excel 任务 ${job.id} 执行详情`}>
       {autoRefreshText && <p className={styles.modeNote} role="status">{autoRefreshText}</p>}
+      {job.status === 'failed' && <div className={styles.errorBanner} role="alert">{failure || `任务 #${job.id} 执行失败，尚无可展示的原因，请凭任务编号查询服务端日志。`}</div>}
       <dl className={styles.jobDetailMeta}><div><dt>{oracleExport ? 'Oracle 数据表' : '源文件'}</dt><dd>{job.source_file_name || '-'}</dd></div><div><dt>类型</dt><dd>{excelJobOperationLabel(excelJobOperation(job))}</dd></div></dl>
       <div className={styles.jobDetailCounts}>{oracleExport ? <Metric label="已导出行" value={job.processed_rows.toLocaleString('en-US')} /> : <><Metric label="匹配行" value={job.matched_rows.toLocaleString('en-US')} /><Metric label="未匹配行" value={job.unmatched_rows.toLocaleString('en-US')} /></>}</div>
       {oracleExport && <p className={styles.modeNote}>所有数据导出为同一个 XLSX。每张表超过 100 万行时，按向上取整后的 Sheet 数均分，余数分配给前几个 Sheet；小表仅保留一个 Sheet。例如 120 万行分为 2 个各 60 万行的 Sheet。</p>}
@@ -73,7 +76,6 @@ export function ExcelJobDetailContent({ job, logs, progress, autoRefreshText, lo
       <div className={styles.jobLogHeading}>实时日志</div><ExcelJobLogList logs={logs} />
       <div className={styles.jobActionHeading}>操作</div>
       <div className={styles.detailActions}><button type="button" onClick={onRefresh} disabled={loading}><RefreshCcw aria-hidden="true" />刷新状态</button><button type="button" onClick={onDownload} disabled={loading || downloading || !canDownloadExcelJob(job)}><Download aria-hidden="true" />{downloading ? '下载中' : '下载结果'}</button>{!canDownloadExcelJob(job) && <span>{job.download_message || '任务完成并生成结果后可下载。'}</span>}</div>
-      {job.status === 'failed' && <div className={styles.errorBanner} role="alert">任务执行失败，请查看受控服务日志。</div>}
     </section>
   )
 }
