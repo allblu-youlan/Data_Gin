@@ -2,16 +2,21 @@ package data_svc
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"database/sql/driver"
 	"errors"
 	"io"
+	"net"
+	"net/textproto"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/job"
+	"github.com/hibiken/asynq"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -152,6 +157,49 @@ func TestTableEmailFailurePersistsBeforeQueueRetry(t *testing.T) {
 	err := service.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, true)
 	if err == nil || strings.Contains(err.Error(), "private") || fixture.commits != 1 || fixture.rollbacks != 0 || !fixture.wroteValue("retrying") {
 		t.Fatalf("failure state lost: %+v, %v", fixture, err)
+	}
+}
+
+func TestTableEmailSMTPFailureDetailsAndRetry(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		cause        error
+		retryAllowed bool
+		status       string
+		detail       string
+		skipRetry    bool
+	}{
+		{"authentication", &textproto.Error{Code: 535, Msg: "private"}, true, "failed", "535", true},
+		{"rejected envelope", errors.New("gomail: could not send email 1: 550 5.1.1 private"), true, "failed", "550", true},
+		{"unspecified 550", errors.New("gomail: could not send email 1: 550 private"), true, "retrying", "550", false},
+		{"temporary", errors.New("gomail: could not send email 1: 451 private"), true, "retrying", "451", false},
+		{"exhausted", &textproto.Error{Code: 421, Msg: "private"}, false, "failed", "421", false},
+		{"dns", &net.DNSError{Name: "private"}, true, "retrying", "DNS", false},
+		{"quota", errors.New("gomail: could not send email 1: 550 5.4.5 private"), true, "retrying", "550", false},
+		{"other refusal", &textproto.Error{Code: 554, Msg: "private"}, true, "retrying", "554", false},
+		{"certificate", &tls.CertificateVerificationError{Err: errors.New("private")}, true, "retrying", "证书", false},
+		{"connection", &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}, true, "retrying", "连接", false},
+		{"unknown", errors.New("private 535 @example.org"), true, "retrying", "邮件发送失败", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := &tableEmailSQLFixture{deliveryStatus: "queued", ruleEnabled: true}
+			service := &TableEmailService{db: tableEmailTestDB(t, fixture), send: func([]string, string, string) error { return test.cause }}
+			err := service.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, test.retryAllowed)
+			if err == nil || !strings.Contains(err.Error(), test.detail) || strings.Contains(err.Error(), "private") || errors.Is(err, asynq.SkipRetry) != test.skipRetry {
+				t.Fatalf("unexpected task error: %v", err)
+			}
+			if fixture.commits != 1 || !fixture.wroteValue(test.status) {
+				t.Fatalf("delivery status %q was not committed", test.status)
+			}
+			for _, args := range fixture.values {
+				for _, arg := range args {
+					if value, ok := arg.Value.(string); ok && strings.Contains(value, test.detail) && !strings.Contains(value, "private") {
+						return
+					}
+				}
+			}
+			t.Fatalf("delivery record has no safe detail containing %q", test.detail)
+		})
 	}
 }
 func TestTableEmailPausedRuleCancelsQueuedMail(t *testing.T) {
