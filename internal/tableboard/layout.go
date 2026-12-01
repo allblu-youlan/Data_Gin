@@ -34,10 +34,11 @@ type Source struct {
 }
 
 type Section struct {
-	ParentID string   `json:"parentId,omitempty"`
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Cells    [][]Cell `json:"cells"`
+	HiddenRows []int    `json:"hiddenRows,omitempty"`
+	ParentID   string   `json:"parentId,omitempty"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Cells      [][]Cell `json:"cells"`
 }
 
 type CellStyle struct {
@@ -162,9 +163,27 @@ func (l Layout) Validate() error {
 	return nil
 }
 
+// ValidateHiddenRows checks the one-based row numbers used by layouts and export snapshots.
+func ValidateHiddenRows(hidden []int, rowCount int) error {
+	seen := make(map[int]bool)
+	for _, row := range hidden {
+		if row < 1 || row > rowCount {
+			return fmt.Errorf("隐藏行号 %d 超出区块行数范围", row)
+		}
+		if seen[row] {
+			return fmt.Errorf("隐藏行号 %d 重复", row)
+		}
+		seen[row] = true
+	}
+	return nil
+}
+
 func (s Section) validateGrid(sources map[string]Source, metrics map[string]Metric) error {
 	if len(s.Cells) < 1 || len(s.Cells) > 100 || len(s.Cells[0]) < 1 || len(s.Cells[0]) > 32 {
 		return errors.New("区块需要 1 至 100 行、1 至 32 列")
+	}
+	if err := ValidateHiddenRows(s.HiddenRows, len(s.Cells)); err != nil {
+		return err
 	}
 	for r, row := range s.Cells {
 		if len(row) != len(s.Cells[0]) {
