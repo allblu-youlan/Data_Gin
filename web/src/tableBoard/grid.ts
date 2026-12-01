@@ -102,17 +102,17 @@ export function writeBlock(layout: BoardLayout, section: BoardSection, row: numb
   return { ...section, cells }
 }
 
-export type CopiedRange = { cells: BoardCell[][]; row: number; column: number }
+export type CopiedRange = { cells: BoardCell[][]; row: number; column: number; sourceRows?: number[] }
 
 // Shift Excel-style relative coordinates before writing any part of the copied range.
 export function pasteRange(layout: BoardLayout, section: BoardSection, row: number, column: number, source: CopiedRange) {
   const rows = Math.max(section.cells.length, row + source.cells.length)
   const columns = Math.max(gridWidth(section), ...source.cells.map(line => column + line.length))
   checkGridSize(layout, section.id, rows, columns)
-  const rowDelta = row - source.row
   const columnDelta = column - source.column
   const block = source.cells.map((line, r) => line.map((cell, c) => {
     if (cell.kind !== 'expression') return cell
+    const rowDelta = row + r - (source.sourceRows?.[r] ?? source.row + r)
     const expression = cell.expression.replace(/"[^"]*"|(?<![A-Z0-9_])(\$?)([A-Z]+)(\$?)(\d+)/gi,
       (reference: string, fixedColumn: string, letters: string, fixedRow: string, digits: string) => {
         if (reference.startsWith('"')) return reference

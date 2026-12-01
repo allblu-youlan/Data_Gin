@@ -11,10 +11,10 @@ import { CellEditor } from './CellEditor'
 import { SectionEditor } from './SectionEditor'
 import { SectionIndex } from './SectionIndex'
 import { moveSection, orderedSections, removeSection } from './sections'
-import { paintSelection, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
+import { paintSelection, selectBoardRow, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
 import { SectionGrid } from './SectionGrid'
 import { parseClipboardTable } from './clipboard'
-import { gridWidth, maxSections, pasteRange, setRowsHidden, writeBlock, type CopiedRange } from './grid'
+import { gridWidth, maxSections, pasteRange, rowRanges, setRowsHidden, writeBlock, type CopiedRange } from './grid'
 import type { BoardCell, BoardLayout, BoardSection, BoardValues, CellStyle, DisplayCell } from './types'
 import styles from './BoardCanvas.module.css'
 
@@ -43,22 +43,25 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
   const target = visible.find(s => s.id === selection?.id)
   const focus = selection?.focus
   const validSelection = target && selection && target.cells[selection.anchor.row]?.[selection.anchor.column] &&
-    focus && target.cells[focus.row]?.[focus.column] ? selection : undefined
+    focus && target.cells[focus.row]?.[focus.column] && selection.rows?.some(n => n > target.cells.length || target.hiddenRows?.includes(n)) !== true ? selection : undefined
   const range = validSelection && selectionBounds(validSelection)
+  const rowSelection = validSelection?.rows
+  const selectedGroups = rowSelection ? rowRanges(rowSelection) : range ? [{ first: range.top + 1, last: range.bottom + 1 }] : []
+  const rowLabel = selectedGroups.map(group => group.first === group.last ? group.first : group.first + '–' + group.last).join('、')
   const focusStyle = validSelection && target?.cells[validSelection.focus.row]?.[validSelection.focus.column]?.style
   const paletteDisabled = colorScope === 'selection' && !range
 
   function selectCell(id: string, point: Point, extend: boolean, origin?: Point) {
     setActiveId(id)
     setSelection(previous => ({
-      id, focus: point, anchor: extend && previous?.id === id ? previous.anchor : extend && origin ? origin : point,
+      id, focus: point, anchor: extend && previous?.id === id && !previous.rows ? previous.anchor : extend && origin ? origin : point,
     }))
   }
   function color(patch?: CellStyle) {
     if (colorScope === 'board') {
       onChange({ ...layout, ...(patch ?? { foreground: '#171717', background: '#ffffff' }) })
     } else if (target && range) {
-      replace(paintSelection(target, range, patch))
+      replace(paintSelection(target, range, patch, rowSelection))
     }
   }
   function select(id: string) {
@@ -99,17 +102,18 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
         <option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="fit">适合宽度</option>
       </select></label>
       {editing && <Button onClick={() => setManage(true)}>指标管理</Button>}
+      {editing && <small className={styles.gestureHint}>拖动框选单元格 · 点击行号选行，Shift 连选，Ctrl / ⌘ 加选</small>}
       {editing && undo && layout.sections.includes(undo.applied) && <Button onClick={() => { replace(undo.previous); setUndo(null) }}>撤销批量操作</Button>}
     </div>
     {editing && <div className={styles.palette} role="group" aria-label="单元格编辑与配色">
-      <output className={styles.rangeLabel}>{range ? addressOf(range.top, range.left) +
+      <output className={styles.rangeLabel}>{rowSelection ? `第${rowLabel}行` : range ? addressOf(range.top, range.left) +
         (range.top !== range.bottom || range.left !== range.right ? '–' + addressOf(range.bottom,range.right) : '') : '请选择单元格'}</output>
-      <Button disabled={!validSelection} onClick={() => {
+      <Button disabled={!validSelection || !!rowSelection} onClick={() => {
         if (validSelection) setCursor({ id: validSelection.id, ...validSelection.focus })
       }}><Pencil/>编辑所选格</Button>
       <Button disabled={!range} onClick={() => {
         if (!target || !range) return
-        replace(setRowsHidden(target, range.top + 1, range.bottom + 1, true))
+        replace(selectedGroups.reduce((section, group) => setRowsHidden(section, group.first, group.last, true), target))
         setSelection(null)
       }}>隐藏所选行</Button>
       {layout.sections.some(section => section.hiddenRows?.length) && <Button onClick={() => {
@@ -147,7 +151,13 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
             <Button onClick={() => setSectionDraft({ id: section.id })}><Settings2 />区块设置</Button>
           </div>}
         </header>
-        <SectionGrid onShowRows={(first, last) => {
+        <SectionGrid onSelectRows={(number, extend, toggle) => {
+          setActiveId(section.id)
+          setSelection(previous => selectBoardRow(section, number, previous, extend, toggle))
+        }} onCollapseRows={(first, last) => {
+          replace(setRowsHidden(section, first, last, true))
+          setSelection(null)
+        }} onShowRows={(first, last) => {
           replace(setRowsHidden(section, first, last, false))
           setActiveId(section.id)
           setSelection({ id: section.id, anchor: { row: last - 1, column: 0 }, focus: { row: first - 1, column: 0 } })
@@ -155,14 +165,14 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
           zoom={zoom} selection={validSelection?.id === section.id ? validSelection : undefined}
           onSelect={(point, extend, origin) => selectCell(section.id, point, extend, origin)} display={display} editing={editing} section={section} values={values}
           onPaste={(r, c, text, token) => paste(section, r, c, text, token)}
-          onCopy={(cells,row,column)=>{
+          onCopy={(cells,row,column,sourceRows)=>{
             const token=globalThis.crypto?.randomUUID?.() ?? String(Date.now())
-            copiedBlock.current={token,cells,row,column}
+            copiedBlock.current={token,cells,row,column,sourceRows}
             return token
           }}
-          onChangePeriods={(top,left,bottom,right,period)=>{
+          onChangePeriods={(top,left,bottom,right,period,rows)=>{
             const cells=section.cells.map((line,r)=>line.map((cell,c)=>
-              r>=top && r<=bottom && c>=left && c<=right && cell.kind==='formula' ? withPeriod(cell,period) : cell))
+              r>=top && r<=bottom && (!rows || rows.includes(r+1)) && c>=left && c<=right && cell.kind==='formula' ? withPeriod(cell,period) : cell))
             const applied={...section,cells}
             setUndo({previous:section,applied});replace(applied)
           }}

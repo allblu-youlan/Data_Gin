@@ -80,3 +80,19 @@ test('保存返回的新布局对象复用同口径结果，改指标或报告�
   assert.equal(snapshotValues(saved,next,result).size,0)
   assert.equal(snapshotValues(saved,{...saved,reportDate:'2026-01-01'},result).size,0)
 })
+
+test('行号支持以最近锚点连续选择、组合键加减不连续行，配色只改选中行', async () => {
+  const { selectBoardRow }=await import('../.test-dist/tableBoard/selection.js')
+  const section=newBoard().layout.sections[0]
+  let selection=selectBoardRow(section,2,null,false,false)
+  selection=selectBoardRow(section,4,selection,true,false)
+  assert.deepEqual(selection.rows,[2,3,4])
+  selection=selectBoardRow(section,3,selection,false,true)
+  assert.deepEqual(selection.rows,[2,4])
+  selection=selectBoardRow(section,5,selection,false,true)
+  assert.deepEqual(selection.rows,[2,4,5])
+  const painted=paintSelection(section,selectionBounds(selection),{background:'#123456'},selection.rows)
+  assert.equal(painted.cells[1][4].style.background,'#123456')
+  assert.equal(painted.cells[2][0].style,undefined)
+  assert.equal(painted.cells[4][2].style.background,'#123456')
+})
