@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"gin-biz-web-api/internal/tableboard"
+
 	"github.com/xuri/excelize/v2"
 )
 
@@ -14,10 +16,11 @@ type boardPalette struct {
 	Background string `json:"background"`
 }
 type BoardExportSheet struct {
-	Colors  map[string]boardPalette `json:"colors,omitempty"`
-	Title   string                  `json:"title"`
-	Rows    [][]string              `json:"rows"`
-	Numbers map[string]boardNumber  `json:"numbers,omitempty"`
+	HiddenRows []int                   `json:"hiddenRows,omitempty"`
+	Colors     map[string]boardPalette `json:"colors,omitempty"`
+	Title      string                  `json:"title"`
+	Rows       [][]string              `json:"rows"`
+	Numbers    map[string]boardNumber  `json:"numbers,omitempty"`
 }
 type BoardExport struct {
 	Foreground string             `json:"foreground"`
@@ -35,6 +38,9 @@ func (input BoardExport) Validate() error {
 	for _, section := range input.Sections {
 		if len(section.Rows) < 1 || len(section.Rows) > 100 || utf8.RuneCountInString(section.Title) > 100 {
 			return fmt.Errorf("区块名称或行数超出限制")
+		}
+		if err := tableboard.ValidateHiddenRows(section.HiddenRows, len(section.Rows)); err != nil {
+			return err
 		}
 		for address, colors := range section.Colors {
 			col, row, err := excelize.CellNameToCoordinates(address)
@@ -115,6 +121,11 @@ func RenderBoardXLSX(input BoardExport) ([]byte, error) {
 		}
 		if err := book.SetCellStyle(name, "A1", end, baseID); err != nil {
 			return nil, err
+		}
+		for _, row := range section.HiddenRows {
+			if err := book.SetRowVisible(name, row, false); err != nil {
+				return nil, err
+			}
 		}
 		for r, row := range section.Rows {
 			for c, display := range row {

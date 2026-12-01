@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -131,6 +132,7 @@ func TestRedisBoardSnapshotScopeAndExpiration(t *testing.T) {
 	ctx := t.Context()
 	id := uuid.NewString()
 	snapshot := BoardCalculation{CalculationID: id, Revision: 3, AsOf: time.Now(), Cells: []BoardCellResult{}, Export: BoardExport{Foreground: "#000000", Background: "#ffffff", Sections: []BoardExportSheet{{Title: "GMV", Rows: [][]string{{"6,120.00"}}, Numbers: map[string]boardNumber{"A1": {Raw: "6120", Format: "money_2"}}}}}}
+	snapshot.Export.Sections[0].HiddenRows = []int{1}
 	if err = StoreBoardCalculation(ctx, 41, 7, "policy-v1", snapshot); err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +141,9 @@ func TestRedisBoardSnapshotScopeAndExpiration(t *testing.T) {
 	got, stamp, err := LoadBoardCalculation(ctx, 41, 7, id)
 	if err != nil || stamp != "policy-v1" || got.Revision != 3 || got.Export.Sections[0].Numbers["A1"].Raw != "6120" {
 		t.Fatal(got, stamp, err)
+	}
+	if !slices.Equal(got.Export.Sections[0].HiddenRows, []int{1}) {
+		t.Fatalf("cached hidden rows = %v", got.Export.Sections[0].HiddenRows)
 	}
 	if _, _, err = LoadBoardCalculation(ctx, 42, 7, id); err != ErrBoardSnapshotExpired {
 		t.Fatal("foreign account read accepted", err)

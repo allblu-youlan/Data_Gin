@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"gin-biz-web-api/internal/tableboard"
 
@@ -93,5 +94,91 @@ func TestBoardSnapshotUsesHierarchyAndCellColorsAfterReload(t *testing.T) {
 	idC, _ := book.GetCellStyle(sheet, "C1")
 	if idA != idC {
 		t.Fatal("identical styles did not reuse a workbook style")
+	}
+}
+
+func TestBoardHiddenRowsInSnapshotDownloads(t *testing.T) {
+	expr := func(formula string) []tableboard.Cell {
+		return []tableboard.Cell{{Kind: "expression", Expression: formula, Format: "percent_2"}}
+	}
+	layout := tableboard.Layout{
+		Foreground: "#000000", Background: "#ffffff", Sources: []tableboard.Source{},
+		Sections: []tableboard.Section{
+			{ID: "child", ParentID: "root", Title: "明细", HiddenRows: []int{2},
+				Cells: [][]tableboard.Cell{expr("=1/4"), expr("=1/2"), expr("=SUM(A1:A2)")}},
+			{ID: "root", Title: "汇总", HiddenRows: []int{1},
+				Cells: [][]tableboard.Cell{{{Kind: "text", Text: "隐藏标题行"}}}},
+		},
+	}
+	if err := layout.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	results := EvaluateBoard(t.Context(), 1, layout, time.Now())
+	snapshot, err := BuildBoardSnapshot(layout, results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout.Sections[0].HiddenRows[0] = 3
+	stored, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reopened BoardExport
+	if err := json.Unmarshal(stored, &reopened); err != nil {
+		t.Fatal(err)
+	}
+	data, err := RenderBoardCSV(reopened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(data), "\ufeff汇总\n明细\n25.00%\n75.00%\n"; got != want {
+		t.Errorf("CSV rows or total = %q, want %q", got, want)
+	}
+	data, err = RenderBoardXLSX(reopened)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	for _, item := range []struct {
+		sheet                 string
+		row                   int
+		visible               bool
+		address, display, raw string
+	}{
+		{"1 汇总", 1, false, "A1", "隐藏标题行", "隐藏标题行"},
+		{"2 明细", 1, true, "A1", "25.00%", "0.25"},
+		{"2 明细", 2, false, "A2", "50.00%", "0.5"},
+		{"2 明细", 3, true, "A3", "75.00%", "0.75"},
+	} {
+		visible, err := book.GetRowVisible(item.sheet, item.row)
+		if err != nil || visible != item.visible {
+			t.Errorf("%s row %d visible = %t, error %v", item.sheet, item.row, visible, err)
+		}
+		display, err := book.GetCellValue(item.sheet, item.address)
+		if err != nil || display != item.display {
+			t.Errorf("%s %s display = %q, error %v", item.sheet, item.address, display, err)
+		}
+		raw, err := book.GetCellValue(item.sheet, item.address, excelize.Options{RawCellValue: true})
+		if err != nil || raw != item.raw {
+			t.Errorf("%s %s raw = %q, error %v", item.sheet, item.address, raw, err)
+		}
+	}
+}
+
+func TestBoardExportRejectsInvalidHiddenRows(t *testing.T) {
+	for _, hidden := range []string{"[0]", "[2]", "[1,1]"} {
+		input := `{"foreground":"#000000","background":"#ffffff","sections":[{
+			"title":"区块","rows":[["内容"]],"hiddenRows":` + hidden + `}]} `
+		var snapshot BoardExport
+		if err := json.Unmarshal([]byte(input), &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		if err := snapshot.Validate(); err == nil {
+			t.Errorf("accepted hiddenRows=%s", hidden)
+		}
 	}
 }
