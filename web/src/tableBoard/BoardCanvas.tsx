@@ -14,7 +14,7 @@ import { moveSection, orderedSections, removeSection } from './sections'
 import { paintSelection, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
 import { SectionGrid } from './SectionGrid'
 import { parseClipboardTable } from './clipboard'
-import { gridWidth, maxSections, pasteRange, writeBlock, type CopiedRange } from './grid'
+import { gridWidth, maxSections, pasteRange, setRowsHidden, writeBlock, type CopiedRange } from './grid'
 import type { BoardCell, BoardLayout, BoardSection, BoardValues, CellStyle, DisplayCell } from './types'
 import styles from './BoardCanvas.module.css'
 
@@ -107,6 +107,16 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
       <Button disabled={!validSelection} onClick={() => {
         if (validSelection) setCursor({ id: validSelection.id, ...validSelection.focus })
       }}><Pencil/>编辑所选格</Button>
+      <Button disabled={!range} onClick={() => {
+        if (!target || !range) return
+        replace(setRowsHidden(target, range.top + 1, range.bottom + 1, true))
+        setSelection(null)
+      }}>隐藏所选行</Button>
+      {layout.sections.some(section => section.hiddenRows?.length) && <Button onClick={() => {
+        const sections = layout.sections.map(section => section.hiddenRows?.length
+          ? setRowsHidden(section, 1, section.cells.length, false) : section)
+        onChange({ ...layout, sections })
+      }}>显示全部隐藏行</Button>}
       <label>配色范围<select value={colorScope} onChange={event => setColorScope(event.target.value === 'board' ? 'board' : 'selection')}>
         <option value="selection">当前选区</option><option value="board">全看板</option>
       </select></label>
@@ -137,7 +147,12 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
             <Button onClick={() => setSectionDraft({ id: section.id })}><Settings2 />区块设置</Button>
           </div>}
         </header>
-        <SectionGrid zoom={zoom} selection={validSelection?.id === section.id ? validSelection : undefined}
+        <SectionGrid onShowRows={(first, last) => {
+          replace(setRowsHidden(section, first, last, false))
+          setActiveId(section.id)
+          setSelection({ id: section.id, anchor: { row: last - 1, column: 0 }, focus: { row: first - 1, column: 0 } })
+        }}
+          zoom={zoom} selection={validSelection?.id === section.id ? validSelection : undefined}
           onSelect={(point, extend, origin) => selectCell(section.id, point, extend, origin)} display={display} editing={editing} section={section} values={values}
           onPaste={(r, c, text, token) => paste(section, r, c, text, token)}
           onCopy={(cells,row,column)=>{

@@ -3,7 +3,7 @@ import { Link2 } from 'lucide-react'
 import { Button } from '../ui'
 import { addressOf, periods } from './formula'
 import { columnName } from './clipboard'
-import { gridWidth } from './grid'
+import { gridRows, gridWidth } from './grid'
 import { fitScale, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
 import { resolveCell, type BoardCell, type Period, type BoardSection, type BoardValues, type DisplayCell } from './types'
 import styles from './BoardCanvas.module.css'
@@ -15,6 +15,7 @@ type Props = {
   editing: boolean
   zoom: Zoom
   selection?: BoardSelection
+  onShowRows: (first: number, last: number) => void
   onSelect: (point: Point, extend: boolean, origin?: Point) => void
   onEdit: (row: number, column: number) => void
   onPaste: (row: number, column: number, text: string, token?: string) => void
@@ -22,15 +23,18 @@ type Props = {
   onChangePeriods: (top: number, left: number, bottom: number, right: number, period: Period) => void
 }
 
-export function SectionGrid({ section, values, display, editing, zoom, selection, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
+export function SectionGrid({ section, values, display, editing, zoom, selection, onShowRows, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
   const width = gridWidth(section)
+  const rows = gridRows(section)
+  const visibleRows = rows.filter((item): item is number => typeof item === 'number')
   const viewport = useRef<HTMLDivElement>(null)
   const table = useRef<HTMLTableElement>(null)
   const [fit, setFit] = useState(1)
   const [lastFocus, setLastFocus] = useState<Point>({ row: 0, column: 0 })
   const [period, setPeriod] = useState<Period>('MONTH_TO_DATE')
   const focus = selection?.focus ?? lastFocus
-  const row = Math.min(focus.row, section.cells.length - 1)
+  const tabRowNumber = visibleRows.find(number => number >= focus.row + 1) ?? visibleRows[visibleRows.length - 1] ?? 0
+  const row = tabRowNumber - 1
   const column = Math.min(focus.column, width - 1)
   const { top, bottom, left, right } = selection ? selectionBounds(selection) : { top: row, bottom: row, left: column, right: column }
 
@@ -62,6 +66,11 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
     event.clipboardData.setData('text/plain', text)
   }
 
+  function cellButton(number: number, column: number) {
+    const line = table.current?.querySelector<HTMLTableRowElement>(`tbody tr[data-row-number="${number}"]`)
+    return line?.cells[column + 1]?.querySelector('button')
+  }
+
   function navigate(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
     let r = row
     let c = column
@@ -71,8 +80,15 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
         onSelect({ row, column }, false)
         onEdit(row, column)
         return
-      case 'ArrowUp': r -= 1; break
-      case 'ArrowDown': r += 1; break
+      case 'ArrowUp':
+      case 'ArrowDown': {
+        const index = visibleRows.indexOf(row + 1)
+        const neighbor = visibleRows[index + (event.key === 'ArrowUp' ? -1 : 1)]
+        event.preventDefault()
+        if (neighbor === undefined) return
+        r = neighbor - 1
+        break
+      }
       case 'ArrowLeft': c -= 1; break
       case 'ArrowRight': c += 1; break
       case 'Home': c = 0; break
@@ -80,7 +96,7 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
       default: return
     }
     event.preventDefault()
-    const next = event.currentTarget.closest('tbody')?.rows[r]?.cells[c + 1]?.querySelector('button')
+    const next = cellButton(r + 1, c)
     if (!next) return
     onSelect({ row: r, column: c }, event.shiftKey, { row, column })
     next.focus()
@@ -105,29 +121,44 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
         style={{ zoom: zoom === 'fit' ? fit : Number(zoom) / 100 }}>
         {editing && <thead><tr><th aria-label="行号" />{Array.from({ length: width }, (_, c) =>
           <th scope="col" key={c}>{columnName(c)}</th>)}</tr></thead>}
-        <tbody>{section.cells.map((line, r) => <tr key={r}>
-          {editing && <th scope="row">{r + 1}</th>}
-          {line.map((cell, c) => {
-            const address = addressOf(r, c)
-            const result = display?.get(section.id + '/' + address)
-            const value = (cell.kind !== 'text' ? result?.display : undefined) ?? ((cell.kind === 'formula' || cell.kind === 'expression') ? '待计算' : resolveCell(cell, values))
-            const selected = selection && r >= top && r <= bottom && c >= left && c <= right
-            const numeric = cell.kind === 'formula' || cell.kind === 'expression' || /^[+-]?[\d,]+(?:\.\d+)?%?$/.test(value)
-            return <td key={c} title={result?.message}
-              style={{ color: cell.style?.foreground, backgroundColor: cell.style?.background }}
-              data-numeric={numeric || undefined} data-range={editing && selected || undefined}>
-              {editing ? <button type="button" className={styles.cell}
-                aria-label={`${address}，${value || (cell.kind === 'field' ? cell.field : '空单元格')}`}
-                aria-pressed={!!selected} tabIndex={r === row && c === column ? 0 : -1}
-                onFocus={() => setLastFocus({ row: r, column: c })} onKeyDown={event => navigate(event, r, c)}
-                onClick={event => onSelect({ row: r, column: c }, event.shiftKey)} onDoubleClick={() => onEdit(r, c)}
-                onCopy={copy} onPaste={event => paste(event, r, c)}>
-                {cell.kind === 'field' && <Link2 aria-hidden="true" />}
-                <span>{value || (cell.kind === 'field' ? cell.field : '')}</span>
-              </button> : <span className={styles.value}>{value}</span>}
-            </td>
-          })}
-        </tr>)}</tbody>
+        <tbody>{rows.map(item => {
+          if (typeof item !== 'number') {
+            if (!editing) return null
+            const label = item.first === item.last ? `第${item.first}行` : `第${item.first}–${item.last}行`
+            return <tr key={'gap-' + item.first} className={styles.hiddenRows}><td colSpan={width + 1}>
+              <div><span>{label}已隐藏</span>
+                <Button aria-label={'展开查看' + label} onClick={() => {
+                  onShowRows(item.first, item.last)
+                  requestAnimationFrame(() => cellButton(item.first, 0)?.focus())
+                }}>展开查看</Button>
+              </div>
+            </td></tr>
+          }
+          const r = item - 1
+          return <tr key={item} data-row-number={item} data-first-visible={item === visibleRows[0] || undefined}>
+            {editing && <th scope="row">{r + 1}</th>}
+            {section.cells[r].map((cell, c) => {
+              const address = addressOf(r, c)
+              const result = display?.get(section.id + '/' + address)
+              const value = (cell.kind !== 'text' ? result?.display : undefined) ?? ((cell.kind === 'formula' || cell.kind === 'expression') ? '待计算' : resolveCell(cell, values))
+              const selected = selection && r >= top && r <= bottom && c >= left && c <= right
+              const numeric = cell.kind === 'formula' || cell.kind === 'expression' || /^[+-]?[\d,]+(?:\.\d+)?%?$/.test(value)
+              return <td key={c} title={result?.message}
+                style={{ color: cell.style?.foreground, backgroundColor: cell.style?.background }}
+                data-numeric={numeric || undefined} data-range={editing && selected || undefined}>
+                {editing ? <button type="button" className={styles.cell}
+                  aria-label={`${address}，${value || (cell.kind === 'field' ? cell.field : '空单元格')}`}
+                  aria-pressed={!!selected} tabIndex={r === row && c === column ? 0 : -1}
+                  onFocus={() => setLastFocus({ row: r, column: c })} onKeyDown={event => navigate(event, r, c)}
+                  onClick={event => onSelect({ row: r, column: c }, event.shiftKey)} onDoubleClick={() => onEdit(r, c)}
+                  onCopy={copy} onPaste={event => paste(event, r, c)}>
+                  {cell.kind === 'field' && <Link2 aria-hidden="true" />}
+                  <span>{value || (cell.kind === 'field' ? cell.field : '')}</span>
+                </button> : <span className={styles.value}>{value}</span>}
+              </td>
+            })}
+          </tr>
+        })}</tbody>
       </table>
     </div>
   </>

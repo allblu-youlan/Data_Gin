@@ -97,12 +97,23 @@
 }
 .grid thead th:first-child { z-index: 5; }
 .section .grid td { height: 28px; padding: 0; vertical-align: middle; min-width: 72px; background: var(--board-paper); }
-.grid tbody tr:first-child td, .grid tbody tr:first-child th { position: sticky; top: 0; z-index: 2; }
-.grid[data-editing] tbody tr:first-child > * { top: var(--axis-height); }
+.grid tbody tr[data-first-visible] td, .grid tbody tr[data-first-visible] th { position: sticky; top: 0; z-index: 2; }
+.grid[data-editing] tbody tr[data-first-visible] > * { top: var(--axis-height); }
 .grid td:first-of-type { position: sticky; left: 0; z-index: 1; }
 .grid[data-editing] td:first-of-type { left: var(--axis-width); }
-.grid tbody tr:first-child td:first-of-type { z-index: 3; }
-.grid tbody tr:first-child th { z-index: 4; }
+.grid tbody tr[data-first-visible] td:first-of-type { z-index: 3; }
+.grid tbody tr[data-first-visible] th { z-index: 4; }
+.section .grid tr.hiddenRows td {
+  position: static;
+  height: 24px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+}
+.hiddenRows td > div {
+  position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px;
+  padding-inline: 8px; white-space: nowrap; font-size: 11px;
+}
+.hiddenRows button { min-height: 22px; padding: 0 6px; font-size: 11px; }
 .value, .grid .cell {
   box-sizing: border-box;
   display: flex;
