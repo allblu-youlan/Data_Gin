@@ -56,12 +56,19 @@ export function matrix(layout: BoardLayout, section: BoardSection, row: number, 
 }
 
 
+// Layouts returned from save are new JSON objects, including unchanged query mappings.
+function sameConfig(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(k => Object.prototype.hasOwnProperty.call(b, k) && sameConfig(Reflect.get(a,k), Reflect.get(b,k)))
+}
+
 function sameCellContent(current: BoardCell, previous?: BoardCell) {
   if (current === previous) return true
   if (!previous || current.kind !== previous.kind) return false
-  // Painting creates a new cell while retaining each calculation field by reference.
   const keys = new Set([...Object.keys(current), ...Object.keys(previous)])
-  return [...keys].every(key => key === 'style' || Reflect.get(current, key) === Reflect.get(previous, key))
+  return [...keys].every(key => key === 'style' || sameConfig(Reflect.get(current, key), Reflect.get(previous, key)))
 }
 
 export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayout, snapshot: Snapshot | null) {
@@ -70,8 +77,8 @@ export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayou
   for (const cell of snapshot.cells) values.set(cell.sectionId + '/' + cell.address, cell)
   if (saved === draft) return values
   const savedSections = new Map(saved.sections.map(s => [s.id, s]))
-  const changedMetrics = new Set((draft.metrics ?? []).filter(m => !(saved.metrics ?? []).includes(m)).map(m => m.id))
-  const changedSources = new Set(draft.sources.filter(s => !saved.sources.includes(s)).map(s => s.id))
+  const changedMetrics = new Set((draft.metrics ?? []).filter(m => !sameConfig((saved.metrics ?? []).find(old => old.id === m.id), m)).map(m => m.id))
+  const changedSources = new Set(draft.sources.filter(s => !sameConfig(saved.sources.find(old => old.id === s.id), s)).map(s => s.id))
   for (const section of draft.sections) {
     const original = savedSections.get(section.id)
     let dependenciesChanged = !original || section.cells.length !== original.cells.length

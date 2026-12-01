@@ -42,17 +42,31 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
     if (zoom !== 'fit' || !viewport.current || !table.current) return
     const box = viewport.current
     const grid = table.current
-    const measure = () => {
-      const computedZoom = Number(getComputedStyle(grid).zoom) || 1
-      const intrinsic = grid.getBoundingClientRect().width / computedZoom
-      setFit(fitScale(box.clientWidth, intrinsic))
+    let measuredWidth = 0
+    function measure() {
+      const available = box.clientWidth
+      if (!available) return
+      measuredWidth = available
+      const previousZoom = grid.style.zoom
+      grid.style.zoom = '1'
+      let scale = fitScale(available, grid.getBoundingClientRect().width)
+      grid.style.zoom = String(scale)
+      const scaledWidth = grid.getBoundingClientRect().width
+      if (scaledWidth > available) scale *= fitScale(available, scaledWidth)
+      grid.style.zoom = previousZoom
+      setFit(scale)
     }
     measure()
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(() => {
+      if (box.clientWidth !== measuredWidth) measure()
+    })
     observer.observe(box)
-    observer.observe(grid)
-    return () => observer.disconnect()
-  }, [zoom])
+    document.fonts.addEventListener('loadingdone', measure)
+    return () => {
+      observer.disconnect()
+      document.fonts.removeEventListener('loadingdone', measure)
+    }
+  }, [zoom, section, display, editing])
 
   function copy(event: ClipboardEvent<HTMLButtonElement>) {
     event.preventDefault()
@@ -116,7 +130,7 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
       <Button disabled={!section.cells.slice(top, bottom + 1).some(line => line.slice(left, right + 1).some(c => c.kind === 'formula'))}
         onClick={() => onChangePeriods(top, left, bottom, right, period)}>应用到选区公式</Button>
     </div>}
-    <div className={styles.tableScroll} ref={viewport}>
+    <div className={styles.tableScroll} data-fit={zoom === 'fit' || undefined} ref={viewport}>
       <table ref={table} className={styles.grid} aria-label={section.title} data-editing={editing || undefined}
         style={{ zoom: zoom === 'fit' ? fit : Number(zoom) / 100 }}>
         {editing && <thead><tr><th aria-label="行号" />{Array.from({ length: width }, (_, c) =>

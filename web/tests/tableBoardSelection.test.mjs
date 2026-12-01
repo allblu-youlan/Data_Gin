@@ -66,3 +66,17 @@ test('缩小区块移除越界隐藏行，重新扩展时新行可见', () => {
   assert.equal(smaller.cells.length,3)
   assert.deepEqual(gridRows(resizedSection(smaller,5,2)),[{first:1,last:1},2,3,4,5])
 })
+
+test('保存返回的新布局对象复用同口径结果，改指标或报告日期后失效', () => {
+  const saved=newBoard().layout
+  saved.metrics=[{id:'sales',filters:[{field:'OK',op:'EQ',value:'Y'}]}]
+  saved.sections[0].cells[0][0]={kind:'formula',metricId:'sales',period:'TODAY',filters:[{field:'STORE',op:'EQ',value:'A'}]}
+  saved.sections[0].cells[0][1]={kind:'expression',expression:'=A1+1'}
+  const result={cells:['A1','B1'].map(address=>({sectionId:'first',address,display:'20'}))}
+  const next=structuredClone(saved)
+  next.sections[0].hiddenRows=[4]
+  assert.equal(snapshotValues(saved,next,result).size,2)
+  next.metrics[0].filters[0].value='N'
+  assert.equal(snapshotValues(saved,next,result).size,0)
+  assert.equal(snapshotValues(saved,{...saved,reportDate:'2026-01-01'},result).size,0)
+})

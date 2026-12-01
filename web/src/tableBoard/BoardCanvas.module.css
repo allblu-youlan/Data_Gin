@@ -72,6 +72,7 @@
 .size { font: 11px/1.4 var(--font-mono); margin-right: 5px; }
 .rangeActions { padding: 4px 6px; background: #f5f5f5; color: #171717; }
 .tableScroll { position: relative; width: 100%; max-height: min(68dvh, 720px); overflow: auto; }
+.tableScroll[data-fit] { scrollbar-gutter: stable; }
 .grid {
   --axis-height: 22px;
   --axis-width: 32px;
