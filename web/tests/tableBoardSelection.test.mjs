@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { gridRows, resizedSection, setRowsHidden } from '../.test-dist/tableBoard/grid.js'
 import { newBoard } from '../.test-dist/tableBoard/types.js'
 import { snapshotValues } from '../.test-dist/tableBoard/formula.js'
 import { fitScale, hexColor, paintSelection, selectionBounds } from '../.test-dist/tableBoard/selection.js'
@@ -37,4 +38,31 @@ test('键入色值时接受完整的六位十六进制，保留未完成输入�
   assert.equal(hexColor('112233'),'#112233')
   assert.equal(hexColor('#ffcc'),undefined)
   assert.equal(hexColor('hsl(1 2% 3%)'),undefined)
+})
+
+test('隐藏合并选区、显示一段或全部后，物理行地址和公式快照保持原值', () => {
+  const saved=newBoard().layout
+  const section=saved.sections[0]
+  section.cells[1][0]={kind:'formula',metricId:'m',period:'TODAY'}
+  section.cells[4][0]={kind:'expression',expression:'=SUM(A1:A4)'}
+  const first=setRowsHidden(section,2,3,true)
+  const more=setRowsHidden(first,3,4,true)
+  assert.deepEqual(more.hiddenRows,[2,3,4])
+  assert.deepEqual(gridRows(more),[1,{first:2,last:4},5])
+  assert.equal(more.cells,section.cells)
+  const snapshot={cells:['A2','A5'].map(address=>({sectionId:section.id,address,display:'10'}))}
+  assert.equal(snapshotValues(saved,{...saved,sections:[more]},snapshot).size,2)
+  const shown=setRowsHidden(more,3,3,false)
+  assert.deepEqual(gridRows(shown),[1,{first:2,last:2},3,{first:4,last:4},5])
+  const all=setRowsHidden(shown,1,5,true)
+  assert.deepEqual(gridRows(all),[{first:1,last:5}])
+  assert.equal(setRowsHidden(all,1,5,false).hiddenRows,undefined)
+})
+
+test('缩小区块移除越界隐藏行，重新扩展时新行可见', () => {
+  const section={...newBoard().layout.sections[0],hiddenRows:[1,4,5]}
+  const smaller=resizedSection(section,3,2)
+  assert.deepEqual(smaller.hiddenRows,[1])
+  assert.equal(smaller.cells.length,3)
+  assert.deepEqual(gridRows(resizedSection(smaller,5,2)),[{first:1,last:1},2,3,4,5])
 })

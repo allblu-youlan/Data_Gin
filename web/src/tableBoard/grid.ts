@@ -18,6 +18,38 @@ export function resizedCells(section: BoardSection, rows: number, columns: numbe
   )
 }
 
+export function resizedSection(section: BoardSection, rows: number, columns: number): BoardSection {
+  const hiddenRows = section.hiddenRows?.filter(number => number <= rows)
+  return { ...section, cells: resizedCells(section, rows, columns), hiddenRows: hiddenRows?.length ? hiddenRows : undefined }
+}
+
+// Row numbers in saved layouts and in visibility controls are one-based.
+export function setRowsHidden(section: BoardSection, first: number, last: number, hide: boolean): BoardSection {
+  const hidden = new Set(section.hiddenRows)
+  for (let number = first; number <= last; number++) {
+    if (hide) hidden.add(number)
+    else hidden.delete(number)
+  }
+  return { ...section, hiddenRows: hidden.size ? [...hidden].sort((a, b) => a - b) : undefined }
+}
+
+export type HiddenRowRange = { first: number; last: number }
+
+export function gridRows(section: BoardSection): (number | HiddenRowRange)[] {
+  const hidden = new Set(section.hiddenRows)
+  const rows: (number | HiddenRowRange)[] = []
+  for (let number = 1; number <= section.cells.length; number++) {
+    if (!hidden.has(number)) {
+      rows.push(number)
+      continue
+    }
+    const first = number
+    while (hidden.has(number + 1)) number++
+    rows.push({ first, last: number })
+  }
+  return rows
+}
+
 export function checkGridSize(layout: BoardLayout, sectionId: string, rows: number, columns: number) {
   if (!Number.isInteger(rows) || rows < 1 || rows > maxRows || !Number.isInteger(columns) || columns < 1 || columns > maxColumns) {
     throw new Error(`单个区块最多容纳 ${maxRows} 行、${maxColumns} 列。`)

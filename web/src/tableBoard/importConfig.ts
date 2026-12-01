@@ -74,6 +74,11 @@ export function parseBoardConfig(text:string):ImportedConfig {
     check(object(s) && typeof s.id==='string' && s.id && typeof s.title==='string' && s.title,'区块缺少标识或标题。')
     check(s.parentId===undefined || typeof s.parentId==='string','所属一级标题标识无效。')
     check(Array.isArray(s.cells) && s.cells.length && s.cells.length<=maxRows && Array.isArray(s.cells[0]),'区块行数无效。')
+    if (s.hiddenRows !== undefined) {
+      const height = s.cells.length
+      check(Array.isArray(s.hiddenRows) && s.hiddenRows.every(row => Number.isInteger(row) && row >= 1 && row <= height) &&
+        new Set(s.hiddenRows).size === s.hiddenRows.length, '隐藏行必须是区块内不重复的整数行号，从 1 开始。')
+    }
     const width=s.cells[0].length
     check(width>0 && width<=maxColumns,'区块列数无效。')
     count+=s.cells.length*width

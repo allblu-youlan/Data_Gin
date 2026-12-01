@@ -105,3 +105,16 @@ test('导入单元格颜色仅接受六位色值', () => {
   cell.style={foreground:'red'}
   assert.throws(parse,/色值/)
 })
+
+test('导入隐藏行只接受区块内不重复的一基整数行号，允许全部隐藏', () => {
+  const {layout}=newBoard()
+  const section=layout.sections[0]
+  const parse=()=>parseBoardConfig(JSON.stringify({layout})).layout.sections[0]
+  assert.equal(parse().hiddenRows,undefined)
+  for (const invalid of [[0], [6], [2,2], ['2'], [1.5], null, true]) {
+    section.hiddenRows=invalid
+    assert.throws(parse,/隐藏行/)
+  }
+  section.hiddenRows=[5,4,3,2,1]
+  assert.deepEqual([...parse().hiddenRows].sort(),[1,2,3,4,5])
+})

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Button, Dialog } from '../ui'
-import { checkGridSize, gridWidth, maxColumns, maxRows, resizedCells } from './grid'
+import { checkGridSize, gridWidth, maxColumns, maxRows, resizedSection } from './grid'
 import type { BoardLayout, BoardSection } from './types'
 import styles from './BoardCanvas.module.css'
 
@@ -30,7 +30,7 @@ export function SectionEditor({ layout, section, onSave, onRemove, onClose }: Pr
       if (section && (h < section.cells.length || w < gridWidth(section))
         && !window.confirm('缩小表格将移除超出范围的单元格，继续调整吗？')) return
       const base = section ?? { id: globalThis.crypto?.randomUUID?.() ?? `section-${Date.now()}`, title: '', cells: [] }
-      onSave({ ...base, parentId: parentId || undefined, title: title.trim(), cells: resizedCells(base, h, w) })
+      onSave({ ...resizedSection(base, h, w), parentId: parentId || undefined, title: title.trim() })
       onClose()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '请检查区块设置。')
