@@ -105,3 +105,30 @@ test('导入单元格颜色仅接受六位色值', () => {
   cell.style={foreground:'red'}
   assert.throws(parse,/色值/)
 })
+
+test('导入隐藏行只接受区块内不重复的一基整数行号，允许全部隐藏', () => {
+  const {layout}=newBoard()
+  const section=layout.sections[0]
+  const parse=()=>parseBoardConfig(JSON.stringify({layout})).layout.sections[0]
+  assert.equal(parse().hiddenRows,undefined)
+  for (const invalid of [[0], [6], [2,2], ['2'], [1.5], null, true]) {
+    section.hiddenRows=invalid
+    assert.throws(parse,/隐藏行/)
+  }
+  section.hiddenRows=[5,4,3,2,1]
+  assert.deepEqual([...parse().hiddenRows].sort(),[1,2,3,4,5])
+})
+
+test('导入可见分组允许相邻和无序，拒绝超界、冲突与非整数', () => {
+  const {layout}=newBoard()
+  const section=layout.sections[0]
+  const parse=()=>parseBoardConfig(JSON.stringify({layout})).layout.sections[0]
+  for(const invalid of [true,null,[{}],[{first:0,last:1}],[{first:2,last:1}],[{first:1,last:6}],
+    [{first:1.5,last:3}],[{first:'2',last:3}],[{first:1,last:3},{first:3,last:4}],
+    [{first:1,last:1},{first:1,last:1}]]) {
+    section.rowGroups=invalid
+    assert.throws(parse,/分组/)
+  }
+  section.rowGroups=[{first:4,last:4},{first:1,last:3}]
+  assert.deepEqual(parse().rowGroups,section.rowGroups)
+})

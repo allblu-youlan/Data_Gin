@@ -74,6 +74,25 @@ export function parseBoardConfig(text:string):ImportedConfig {
     check(object(s) && typeof s.id==='string' && s.id && typeof s.title==='string' && s.title,'区块缺少标识或标题。')
     check(s.parentId===undefined || typeof s.parentId==='string','所属一级标题标识无效。')
     check(Array.isArray(s.cells) && s.cells.length && s.cells.length<=maxRows && Array.isArray(s.cells[0]),'区块行数无效。')
+    if (s.hiddenRows !== undefined) {
+      const height = s.cells.length
+      check(Array.isArray(s.hiddenRows) && s.hiddenRows.every(row => Number.isInteger(row) && row >= 1 && row <= height) &&
+        new Set(s.hiddenRows).size === s.hiddenRows.length, '隐藏行必须是区块内不重复的整数行号，从 1 开始。')
+    }
+    if (s.rowGroups !== undefined) {
+      const height = s.cells.length
+      check(Array.isArray(s.rowGroups), '行分组必须是数组。')
+      const used = new Set<number>()
+      for (const group of s.rowGroups) {
+        check(object(group) && typeof group.first === 'number' && typeof group.last === 'number' &&
+          Number.isInteger(group.first) && Number.isInteger(group.last) && group.first >= 1 && group.first <= group.last && group.last <= height,
+          '行分组必须是区块范围内的整数行号区间。')
+        for (let row = group.first; row <= group.last; row++) {
+          check(!used.has(row), '行分组不能重复或重叠。')
+          used.add(row)
+        }
+      }
+    }
     const width=s.cells[0].length
     check(width>0 && width<=maxColumns,'区块列数无效。')
     count+=s.cells.length*width

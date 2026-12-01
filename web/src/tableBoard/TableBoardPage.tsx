@@ -16,7 +16,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
   const [boards, setBoards] = useState<Summary[]>([])
   const [draft, setDraft] = useState<TableBoard>(newBoard)
   const [saved, setSaved] = useState<TableBoard | null>(null)
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const [snapshot, setSnapshot] = useState<(Snapshot & { boardId: number; layout: BoardLayout }) | null>(null)
   const [importOpen,setImportOpen]=useState(false)
   const [importVersion,setImportVersion]=useState(0)
   const [busy, setBusy] = useState(false)
@@ -76,7 +76,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
     setError('')
     try {
       const result = await boardRequest<Snapshot>(client, '/' + board.id + '/evaluate', 'POST', { revision: board.revision }, controller.signal)
-      if (!controller.signal.aborted && result.revision === board.revision) setSnapshot(result)
+      if (!controller.signal.aborted && result.revision === board.revision) setSnapshot({ ...result, boardId: board.id, layout: board.layout })
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(errorText(e))
@@ -102,7 +102,8 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
   },[client,conflict,draft.id])
   function accept(board: TableBoard) {
     cancelCalculation()
-    setSaved(board); setDraft(board); setEdited(false); setError(''); setConflict(false); setSnapshot(null)
+    setSaved(board); setDraft(board); setEdited(false); setError(''); setConflict(false)
+    setSnapshot(previous => previous?.boardId === board.id ? previous : null)
     void refresh(board)
   }
   function open(id: number) {
@@ -149,11 +150,12 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
     } catch (e) { setError(errorText(e)); if (e instanceof BoardRequestError && e.status === 409) setConflict(true) }
     finally { setBusy(false) }
   }
+  const currentSnapshot = snapshot && snapshot.boardId === saved?.id && snapshot.revision === saved.revision ? snapshot : null
   async function download(format: 'csv' | 'xlsx') {
-    if (!saved || !snapshot || dirty) return
+    if (!saved || !currentSnapshot || dirty || refreshing) return
     const seq = generation.current
     try {
-      const reply = await boardRequest<{ content: string }>(client, '/' + saved.id + '/export', 'POST', { calculationId: snapshot.calculationId, revision: snapshot.revision, format })
+      const reply = await boardRequest<{ content: string }>(client, '/' + saved.id + '/export', 'POST', { calculationId: currentSnapshot.calculationId, revision: currentSnapshot.revision, format })
       if (generation.current === seq) saveDownload(reply.content, saved.name, format)
     } catch (e) {
       if (generation.current !== seq) return
@@ -161,7 +163,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
       if (e instanceof BoardRequestError && [401,403,409,410].includes(e.status)) { cancelCalculation(); setSnapshot(null) }
     }
   }
-  const display = useMemo(() => snapshotValues(saved?.layout,draft.layout,snapshot), [saved,draft.layout,snapshot])
+  const display = useMemo(() => snapshotValues(snapshot?.layout,draft.layout,snapshot), [draft.layout,snapshot])
   return <main className={large ? styles.largeScreen : styles.workspace} aria-label="表格看板">
     <header className={styles.pageHeader}><div><h2>{large ? draft.name : '表格看板'}</h2>
       <span className={styles.hint}>{dirty ? '有未保存更改' : saved ? '已保存 · 版本 ' + saved.revision : '新建草稿'}</span></div>
@@ -171,7 +173,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
           <Button disabled={busy} onClick={() => void open(0)}><Plus/>新建看板</Button>
           <Button disabled={busy} onClick={()=>setImportOpen(true)}>导入看板配置</Button></>}
         <Button disabled={!saved || busy || dirty || refreshing} onClick={() => saved && void refresh(saved)}><RefreshCw/>{refreshing ? '刷新中' : '刷新'}</Button>
-        {(['xlsx','csv'] as const).map(format => <Button key={format} disabled={!snapshot || dirty || busy} onClick={() => void download(format)}><Download/>{format.toUpperCase()}</Button>)}
+        {(['xlsx','csv'] as const).map(format => <Button key={format} disabled={!currentSnapshot || dirty || busy || refreshing} onClick={() => void download(format)}><Download/>{format.toUpperCase()}</Button>)}
         <Button disabled={busy} onClick={async () => {
           const enter=()=>{setLarge(!large);setTimed(false)}
           if(!large && dirty) {
@@ -189,7 +191,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
     </div>}
     {error && <div role="alert" className={styles.error}>{error} <Button onClick={() => { setError(''); setListRevision(v => v + 1); if (saved && !dirty) void refresh(saved) }}>重试</Button></div>}
     {conflict && <div role="alert">打开时为版本 {draft.revision}，服务器版本{remoteRevision ?? '已变化'}。<Button disabled={busy} onClick={() => void save(true)}>复制为新看板</Button><Button disabled={busy} onClick={() => void open(draft.id)}>重新载入</Button></div>}
-    <div className={styles.statusLine}><span>{dirty ? '草稿待保存并计算' + (snapshot ? ' · 上轮计算截至 ' + snapshot.asOf : '') : snapshot ? '计算截至 ' + snapshot.asOf : refreshing ? '正在计算…' : '尚未计算'}</span>
+    <div className={styles.statusLine}><span>{dirty ? '草稿待保存并计算' + (snapshot ? ' · 上轮计算截至 ' + snapshot.asOf : '') : refreshing && snapshot ? '正在刷新 · 上轮计算截至 ' + snapshot.asOf : snapshot ? '计算截至 ' + snapshot.asOf : refreshing ? '正在计算…' : '尚未计算'}</span>
       {large && <label><input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)}/>每 60 秒刷新</label>}</div>
     <fieldset className={styles.boardFieldset} disabled={busy}><BoardCanvas client={client} key={draft.id + '-' + importVersion} layout={draft.layout} onChange={(layout: BoardLayout) => edit({...draft, layout})} editing={!large} values={{}} asOf={snapshot?.asOf} display={display} /></fieldset>
     {importOpen && <ImportBoardConfig client={client} current={draft.layout} onClose={()=>setImportOpen(false)} onApply={config=>{

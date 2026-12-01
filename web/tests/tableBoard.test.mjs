@@ -87,3 +87,31 @@ test('移动一级标题带动子标题；删除父级后子标题原地提升',
   assert.deepEqual(remaining.map(s=>s.id),['child','two'])
   assert.equal(remaining[0].parentId,undefined)
 })
+
+test('展开后保留原组可再次收起，相邻组独立，覆盖交叠原组时合并', async () => {
+  const { setRowsHidden, resizedSection, gridRows } = await import('../.test-dist/tableBoard/grid.js')
+  const section = newBoard().layout.sections[0]
+  const open = setRowsHidden({...section,hiddenRows:[2,3]},2,3,false)
+  assert.deepEqual(open.rowGroups,[{first:2,last:3}])
+  const together=setRowsHidden(setRowsHidden(open,2,3,true),4,5,true)
+  assert.deepEqual(together.rowGroups,[{first:2,last:3},{first:4,last:5}])
+  assert.deepEqual(gridRows(together),[1,{first:2,last:3},{first:4,last:5}])
+  const merged=setRowsHidden(together,3,4,true)
+  assert.deepEqual(merged.rowGroups,[{first:2,last:5}])
+  assert.deepEqual(resizedSection(merged,3,3).rowGroups,[{first:2,last:3}])
+  assert.deepEqual(setRowsHidden(merged,1,5,false).rowGroups,[{first:2,last:5}])
+})
+
+test('粘贴不连续行号选区按各源行的实际地址平移公式', async () => {
+  const {pasteRange}=await import('../.test-dist/tableBoard/grid.js')
+  const {layout}=newBoard()
+  const section=layout.sections[0]
+  const pasted=pasteRange(layout,section,1,1,{
+    row:1,column:0,sourceRows:[1,3],cells:[
+      [{kind:'expression',expression:'=A2+1'}],
+      [{kind:'expression',expression:'=A4+$C$1'}],
+    ],
+  })
+  assert.equal(pasted.cells[1][1].expression,'=B2+1')
+  assert.equal(pasted.cells[2][1].expression,'=B3+$C$1')
+})

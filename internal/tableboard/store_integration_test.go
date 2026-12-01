@@ -1,8 +1,10 @@
 package tableboard
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +50,8 @@ func TestMySQLStoreOwnerAndRevision(t *testing.T) {
 	ctx := t.Context()
 	t.Cleanup(func() { db.Where("owner_id = ?", ownerID).Delete(&model.TableBoard{}) })
 	in := Input{Name: "演示看板", Layout: sampleLayout()}
+	in.Layout.Sections[0].HiddenRows = []int{1}
+	in.Layout.Sections[0].RowGroups = []RowGroup{{First: 1, Last: 1}}
 	board, err := first.Save(ctx, 0, in)
 	if err != nil {
 		t.Fatal(err)
@@ -55,8 +59,16 @@ func TestMySQLStoreOwnerAndRevision(t *testing.T) {
 	if board.Revision != 1 {
 		t.Fatal(board.Revision)
 	}
-	if got, err := second.Get(ctx, board.ID); err != nil || got.Name != in.Name || got.Revision != 1 {
+	got, err := second.Get(ctx, board.ID)
+	if err != nil || got.Name != in.Name || got.Revision != 1 {
 		t.Fatalf("replica read: %#v, %v", got, err)
+	}
+	var saved Layout
+	if err := json.Unmarshal([]byte(got.Layout), &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Sections) != 1 || !slices.Equal(saved.Sections[0].HiddenRows, []int{1}) {
+		t.Fatalf("stored hidden rows: %s", got.Layout)
 	}
 	if _, err := other.Get(ctx, board.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("foreign read: %v", err)
@@ -65,6 +77,7 @@ func TestMySQLStoreOwnerAndRevision(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	in.Revision = 1
+	in.Layout.Sections[0].HiddenRows = nil
 	if _, err := other.Save(ctx, board.ID, in); !errors.Is(err, gorm.ErrRecordNotFound) {
 		t.Fatalf("foreign update: %v", err)
 	}
@@ -85,6 +98,18 @@ func TestMySQLStoreOwnerAndRevision(t *testing.T) {
 	a, b := <-result, <-result
 	if !((a == nil && errors.Is(b, ErrConflict)) || (b == nil && errors.Is(a, ErrConflict))) {
 		t.Fatalf("concurrent writes: %v / %v", a, b)
+	}
+	expanded, err := second.Get(ctx, board.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reopened Layout
+	if err := json.Unmarshal([]byte(expanded.Layout), &reopened); err != nil {
+		t.Fatal(err)
+	}
+	if len(reopened.Sections) != 1 || len(reopened.Sections[0].HiddenRows) != 0 ||
+		!slices.Equal(reopened.Sections[0].RowGroups, []RowGroup{{First: 1, Last: 1}}) {
+		t.Fatalf("stored expanded group: %s", expanded.Layout)
 	}
 	if err := first.Delete(ctx, board.ID, 1); !errors.Is(err, ErrConflict) {
 		t.Fatalf("stale delete: %v", err)

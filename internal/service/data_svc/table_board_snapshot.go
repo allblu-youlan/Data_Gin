@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -111,7 +112,10 @@ func BuildBoardSnapshot(layout tableboard.Layout, results []BoardCellResult) (Bo
 		return BoardExport{}, err
 	}
 	for _, section := range sections {
-		sheet := BoardExportSheet{Title: section.Title, Numbers: map[string]boardNumber{}}
+		sheet := BoardExportSheet{
+			Title: section.Title, Numbers: map[string]boardNumber{},
+			HiddenRows: slices.Clone(section.HiddenRows),
+		}
 		for row, cells := range section.Cells {
 			values := make([]string, len(cells))
 			for col, cell := range cells {
@@ -191,8 +195,13 @@ func RenderBoardCSV(input BoardExport) ([]byte, error) {
 		if err := writer.Write([]string{section.Title}); err != nil {
 			return nil, err
 		}
-		if err := writer.WriteAll(section.Rows); err != nil {
-			return nil, err
+		for i, row := range section.Rows {
+			if slices.Contains(section.HiddenRows, i+1) {
+				continue
+			}
+			if err := writer.Write(row); err != nil {
+				return nil, err
+			}
 		}
 	}
 	writer.Flush()
