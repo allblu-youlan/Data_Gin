@@ -20,7 +20,7 @@ export function TableEmailNotificationsPage({ client, permissions }: Props) {
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
   const [draft, setDraft] = useState<NotificationDraft | null>(null)
-  const [history, setHistory] = useState<NotificationRule | null>(null)
+  const [history, setHistory] = useState<NotificationRule | 'unknown' | null>(null)
   const [pendingDelete, setPendingDelete] = useState<NotificationRule | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -67,7 +67,7 @@ export function TableEmailNotificationsPage({ client, permissions }: Props) {
   }
 
   return <PageCanvas>
-    <PageHeader eyebrow="DATA EMAIL NOTIFICATIONS" title="数据邮件提醒" description="选择 Oracle 表，在新增记录出现时，用字段生成收件人、标题与正文。" actions={<div className={styles.toolbar}><button type="button" disabled={loading} onClick={() => setReload((value) => value + 1)}><RefreshCw aria-hidden="true" />刷新</button>{canManage ? <button type="button" className={shared.primary} disabled={!datasources.length} onClick={() => setDraft({ ...emptyNotificationDraft(), datasourceId: datasources[0].id })}><Plus aria-hidden="true" />新增提醒</button> : null}</div>} />
+    <PageHeader eyebrow="DATA EMAIL NOTIFICATIONS" title="数据邮件提醒" description="选择 Oracle 表，在新增记录出现时，用字段生成收件人、标题与正文。" actions={<div className={styles.toolbar}><button type="button" onClick={() => setHistory('unknown')}>待核对邮件</button><button type="button" disabled={loading} onClick={() => setReload((value) => value + 1)}><RefreshCw aria-hidden="true" />刷新</button>{canManage ? <button type="button" className={shared.primary} disabled={!datasources.length} onClick={() => setDraft({ ...emptyNotificationDraft(), datasourceId: datasources[0].id })}><Plus aria-hidden="true" />新增提醒</button> : null}</div>} />
     {notice ? <p className={shared.notice} role="status">{notice}</p> : null}
     {error ? <FeedbackState kind="error" title="邮件提醒加载失败" description={error} /> : null}
     <Section title="邮件提醒配置" description={`共 ${rules.length} 条。首次启用和从暂停恢复时从当前数据开始，不补发历史记录。`} flush>
@@ -80,7 +80,7 @@ export function TableEmailNotificationsPage({ client, permissions }: Props) {
       </tr>)}</tbody></DataTable> : null}
     </Section>
     {draft ? <NotificationRuleDrawer key={draft.id ?? 'new'} client={client} draft={draft} datasources={datasources} onChange={setDraft} onClose={() => setDraft(null)} onSaved={() => { setDraft(null); setNotice('邮件提醒已保存。'); setReload((value) => value + 1) }} /> : null}
-    {history ? <NotificationDeliveriesDrawer client={client} rule={history} canRetry={canRetry} onClose={() => setHistory(null)} /> : null}
+    {history ? <NotificationDeliveriesDrawer client={client} rule={history === 'unknown' ? null : history} canRetry={canRetry} onClose={() => setHistory(null)} /> : null}
     <Dialog open={Boolean(pendingDelete)} role="alertdialog" title="删除邮件提醒" description="删除后停止监听该提醒的数据表。" closeDisabled={deleting} onClose={() => setPendingDelete(null)} footer={<><button type="button" disabled={deleting} onClick={() => setPendingDelete(null)}>取消</button><button type="button" className={shared.danger} disabled={deleting} onClick={() => void remove()}>{deleting ? '删除中…' : '确认删除'}</button></>}><p>确认删除“{pendingDelete?.name}”？</p>{deleteError ? <p className={shared.formError} role="alert">{deleteError}</p> : null}</Dialog>
   </PageCanvas>
 }

@@ -144,7 +144,7 @@ func (controller *TableEmailController) Deliveries(c *gin.Context) {
 		tableEmailResponse(c, nil, err)
 		return
 	}
-	items, err := controller.service.Deliveries(c.Request.Context(), id)
+	items, err := controller.service.Deliveries(c.Request.Context(), id, c.Query("status"))
 	tableEmailResponse(c, gin.H{"items": items}, err)
 }
 func (controller *TableEmailController) Retry(c *gin.Context) {
@@ -154,4 +154,17 @@ func (controller *TableEmailController) Retry(c *gin.Context) {
 		return
 	}
 	tableEmailResponse(c, gin.H{"id": id}, controller.service.Retry(c.Request.Context(), id))
+}
+
+func (controller *TableEmailController) ResendUnknown(c *gin.Context) {
+	id, err := tableEmailID(c)
+	var input struct {
+		ExpectedVersion *uint64 `json:"expectedRetryVersion"`
+		Reason          string  `json:"reason"`
+	}
+	if err != nil || bindTableEmailJSON(c, &input) != nil || input.ExpectedVersion == nil {
+		tableEmailResponse(c, nil, data_svc.ErrTableEmailInvalid)
+		return
+	}
+	tableEmailResponse(c, gin.H{"id": id}, controller.service.ResendUnknown(c.Request.Context(), auth.CurrentUserID(c), id, *input.ExpectedVersion, input.Reason))
 }

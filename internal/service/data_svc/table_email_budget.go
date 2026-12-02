@@ -28,3 +28,22 @@ func tableEmailScanBudgets() (oracle, shortDB time.Duration, err error) {
 	}
 	return oracle, shortDB, nil
 }
+
+type deliveryBudgets struct {
+	Claim, SMTP, Confirm, Lease time.Duration
+}
+
+func tableEmailDeliveryBudgets() (deliveryBudgets, error) {
+	b := deliveryBudgets{
+		Claim:   tableEmailSeconds("TableEmail.ClaimTimeoutSeconds", 3),
+		SMTP:    tableEmailSeconds("Email.SMTPTimeoutSeconds", 20),
+		Confirm: tableEmailSeconds("TableEmail.ConfirmTimeoutSeconds", 5),
+		Lease:   tableEmailSeconds("TableEmail.AttemptLeaseSeconds", 60),
+	}
+	// Include another claim read if the first transaction's commit reply is lost.
+	required := 2*b.Claim + b.SMTP + b.Confirm + 2*time.Second
+	if b.Claim == 0 || b.SMTP == 0 || b.Confirm == 0 || required >= job.TableEmailDeliveryTimeout || b.Lease < required {
+		return b, errors.New("table email: invalid claim, SMTP, confirmation or lease budget")
+	}
+	return b, nil
+}

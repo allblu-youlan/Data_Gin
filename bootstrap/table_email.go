@@ -14,8 +14,10 @@ func registerTableEmailScheduledTasks(scheduler scheduledTaskRegistrar) {
 	if scheduler == nil {
 		return
 	}
-	if _, err := scheduler.Register("* * * * *", job.NewTableEmailScanTask(), asynq.Unique(50*time.Second)); err != nil {
-		console.Warning("Failed to register table email scan: %v", err)
+	for _, task := range []*asynq.Task{job.NewTableEmailScanTask(), job.NewTableEmailRecoveryTask()} {
+		if _, err := scheduler.Register("* * * * *", task, asynq.Unique(50*time.Second)); err != nil {
+			console.Warning("Failed to register %s: %v", task.Type(), err)
+		}
 	}
 }
 func registerTableEmailWorkers(mux *asynq.ServeMux) {
@@ -25,6 +27,12 @@ func registerTableEmailWorkers(mux *asynq.ServeMux) {
 			return fmt.Errorf("%w: invalid table email scan", asynq.SkipRetry)
 		}
 		return service.Scan(ctx)
+	})
+	mux.HandleFunc(job.TypeTableEmailRecover, func(ctx context.Context, task *asynq.Task) error {
+		if err := job.DecodeOfficePushScheduleTaskPayload(task.Payload()); err != nil {
+			return fmt.Errorf("%w: invalid table email recovery", asynq.SkipRetry)
+		}
+		return service.RecoverExpired(ctx)
 	})
 	mux.HandleFunc(job.TypeTableEmailDelivery, func(ctx context.Context, task *asynq.Task) error {
 		payload, err := job.DecodeTableEmailDeliveryPayload(task.Payload())

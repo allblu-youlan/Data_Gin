@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { canViewNavigationItem } from '../.test-dist/appShell/navigationPermissions.js'
-import { buildNotificationPayload, parseNotificationColumns, parseNotificationPreview, parseNotificationRules, parseSampleRow, validateTemplateFields } from '../.test-dist/tableEmailNotifications/contracts.js'
+import { buildNotificationPayload, parseNotificationColumns, parseNotificationDeliveries, parseNotificationPreview, parseNotificationRules, parseSampleRow, validateTemplateFields } from '../.test-dist/tableEmailNotifications/contracts.js'
 
 test('Oracle table email navigation requires both message read and report management access', () => {
   assert.equal(canViewNavigationItem('table_email_notifications', []), false)
@@ -55,4 +55,13 @@ test('API parsers unwrap envelopes and retain cursor state and preview output', 
   assert.equal(parseNotificationRules({ data: { items: [rule] } })[0].cursorValue, '100')
   assert.deepEqual(parseNotificationPreview({ data: { recipients: ['ops@example.com'], subject: '新订单 42', body: '订单编号：42\n请及时处理。' } }), { recipients: ['ops@example.com'], subject: '新订单 42', body: '订单编号：42\n请及时处理。' })
   assert.throws(() => parseNotificationRules({ data: { items: null } }))
+})
+
+test('delivery history reads in-flight and uncertain attempts alongside older responses', () => {
+  const record = { id: 1, ruleId: 2, recipients: [], subject: '', body: '', attempts: 1 }
+  const read = (fields) => parseNotificationDeliveries({ items: [{ ...record, ...fields }] })[0]
+  assert.equal(read({ status: 'sent' }).retryVersion, 0)
+  assert.equal(read({ status: 'sending', retryVersion: 1 }).status, 'sending')
+  assert.equal(read({ status: 'unknown', retryVersion: 2 }).retryVersion, 2)
+  assert.throws(() => read({ status: 'unknown' }))
 })

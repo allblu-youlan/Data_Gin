@@ -30,6 +30,9 @@ Email:
 TableEmail:
   OracleTimeoutSeconds: 30
   ShortDBTimeoutSeconds: 5
+  ClaimTimeoutSeconds: 3
+  ConfirmTimeoutSeconds: 5
+  AttemptLeaseSeconds: 60
 DB:
   Driver: mysql
   # Production: use a private, highly available MySQL cluster DNS endpoint.

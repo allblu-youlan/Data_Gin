@@ -45,9 +45,10 @@ function preview(row: Record<string, unknown>): NotificationPreview {
 export function parseNotificationPreview(value: unknown) { return preview(data(value)) }
 export function parseNotificationDeliveries(value: unknown): NotificationDelivery[] {
   return items(value).map((row) => {
-    if (!['queued', 'retrying', 'sent', 'failed', 'cancelled'].includes(text(row.status))) throw new Error('邮件发送状态无效。')
+    if (!['queued', 'sending', 'unknown', 'retrying', 'sent', 'failed', 'cancelled'].includes(text(row.status))) throw new Error('邮件发送状态无效。')
     return {
       ...preview(row), id: integer(row.id, 1), ruleId: integer(row.ruleId, 1), sourceValue: text(row.sourceValue), status: row.status as NotificationDelivery['status'],
+      retryVersion: integer(row.status === 'unknown' ? row.retryVersion : row.retryVersion ?? 0),
       attempts: integer(row.attempts), lastError: text(row.lastError), createdAt: text(row.createdAt), sentAt: text(row.sentAt) || null,
     }
   })

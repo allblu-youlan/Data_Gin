@@ -132,7 +132,7 @@ func TestTableEmailDeliveryCommitsSuccessAndSkipsCompletedTask(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			fixture := &tableEmailSQLFixture{deliveryStatus: status, ruleEnabled: true}
 			calls := 0
-			service := &TableEmailService{db: tableEmailTestDB(t, fixture), now: time.Now, send: func(to []string, subject, body string) error {
+			service := &TableEmailService{db: tableEmailTestDB(t, fixture), now: time.Now, send: func(_ context.Context, to []string, subject, body string) error {
 				calls++
 				if len(to) != 1 || to[0] != "buyer@example.com" || subject != "新订单" || body != "&lt;张三&gt;<br>\n已下单" {
 					t.Fatalf("wrong mail: %v %s %s", to, subject, body)
@@ -142,7 +142,7 @@ func TestTableEmailDeliveryCommitsSuccessAndSkipsCompletedTask(t *testing.T) {
 			if err := service.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, true); err != nil {
 				t.Fatal(err)
 			}
-			if status == "queued" && (calls != 1 || !fixture.wroteValue("sent") || fixture.commits != 1) {
+			if status == "queued" && (calls != 1 || !fixture.wroteValue("sent") || fixture.commits != 2) {
 				t.Fatalf("success not committed: %+v", fixture)
 			}
 			if status == "sent" && (calls != 0 || len(fixture.writes) != 0) {
@@ -153,9 +153,9 @@ func TestTableEmailDeliveryCommitsSuccessAndSkipsCompletedTask(t *testing.T) {
 }
 func TestTableEmailFailurePersistsBeforeQueueRetry(t *testing.T) {
 	fixture := &tableEmailSQLFixture{deliveryStatus: "queued", ruleEnabled: true}
-	service := &TableEmailService{db: tableEmailTestDB(t, fixture), now: time.Now, send: func([]string, string, string) error { return errors.New("private SMTP failure") }}
+	service := &TableEmailService{db: tableEmailTestDB(t, fixture), now: time.Now, send: func(context.Context, []string, string, string) error { return errors.New("private SMTP failure") }}
 	err := service.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, true)
-	if err == nil || strings.Contains(err.Error(), "private") || fixture.commits != 1 || fixture.rollbacks != 0 || !fixture.wroteValue("retrying") {
+	if err == nil || strings.Contains(err.Error(), "private") || fixture.commits != 2 || fixture.rollbacks != 0 || !fixture.wroteValue("retrying") {
 		t.Fatalf("failure state lost: %+v, %v", fixture, err)
 	}
 }
@@ -183,12 +183,12 @@ func TestTableEmailSMTPFailureDetailsAndRetry(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := &tableEmailSQLFixture{deliveryStatus: "queued", ruleEnabled: true}
-			service := &TableEmailService{db: tableEmailTestDB(t, fixture), send: func([]string, string, string) error { return test.cause }}
+			service := &TableEmailService{db: tableEmailTestDB(t, fixture), now: time.Now, send: func(context.Context, []string, string, string) error { return test.cause }}
 			err := service.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, test.retryAllowed)
 			if err == nil || !strings.Contains(err.Error(), test.detail) || strings.Contains(err.Error(), "private") || errors.Is(err, asynq.SkipRetry) != test.skipRetry {
 				t.Fatalf("unexpected task error: %v", err)
 			}
-			if fixture.commits != 1 || !fixture.wroteValue(test.status) {
+			if fixture.commits != 2 || !fixture.wroteValue(test.status) {
 				t.Fatalf("delivery status %q was not committed", test.status)
 			}
 			for _, args := range fixture.values {
@@ -204,7 +204,7 @@ func TestTableEmailSMTPFailureDetailsAndRetry(t *testing.T) {
 }
 func TestTableEmailPausedRuleCancelsQueuedMail(t *testing.T) {
 	fixture := &tableEmailSQLFixture{deliveryStatus: "queued", ruleEnabled: false}
-	service := &TableEmailService{db: tableEmailTestDB(t, fixture), now: time.Now, send: func([]string, string, string) error { t.Fatal("paused mail sent"); return nil }}
+	service := &TableEmailService{db: tableEmailTestDB(t, fixture), now: time.Now, send: func(context.Context, []string, string, string) error { t.Fatal("paused mail sent"); return nil }}
 	if err := service.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, true); err != nil {
 		t.Fatal(err)
 	}
@@ -255,5 +255,29 @@ func TestTableEmailScanCommitsCursorWithOutboxOrRollsBack(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestTableEmailDoesNotStartSMTPAfterClaimExpires(t *testing.T) {
+	fixture := &tableEmailSQLFixture{deliveryStatus: "queued", ruleEnabled: true}
+	now := time.Now()
+	reads := 0
+	s := &TableEmailService{
+		db: tableEmailTestDB(t, fixture),
+		now: func() time.Time {
+			reads++
+			if reads == 1 {
+				return now
+			}
+			return now.Add(48 * time.Hour)
+		},
+		send: func(context.Context, []string, string, string) error {
+			t.Fatal("expired worker started SMTP")
+			return nil
+		},
+	}
+	err := s.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, true)
+	if !errors.Is(err, asynq.SkipRetry) || !fixture.wroteValue("sending") || fixture.wroteValue("retrying") || fixture.wroteValue("sent") {
+		t.Fatalf("expired claim must stay pending recovery: %v", err)
 	}
 }

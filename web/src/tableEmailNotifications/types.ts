@@ -31,7 +31,8 @@ export type NotificationDelivery = NotificationPreview & {
   id: number
   ruleId: number
   sourceValue: string
-  status: 'queued' | 'retrying' | 'sent' | 'failed' | 'cancelled'
+  retryVersion: number
+  status: 'queued' | 'sending' | 'unknown' | 'retrying' | 'sent' | 'failed' | 'cancelled'
   attempts: number
   lastError: string
   createdAt: string

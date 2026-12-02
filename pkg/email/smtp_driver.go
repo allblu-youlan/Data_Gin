@@ -19,6 +19,14 @@ import (
 
 type SMTP struct{ *MailInfo }
 
+type smtpConnectedKey struct{}
+
+// WithSMTPConnected registers a timing hook invoked synchronously after the
+// greeting, TLS and authentication, before the envelope or DATA is written.
+func WithSMTPConnected(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, smtpConnectedKey{}, fn)
+}
+
 // SMTPError preserves the protocol or network cause for classification without
 // exposing server text, addresses or credentials in its printable message.
 type SMTPError struct {
@@ -73,6 +81,9 @@ func (s *SMTP) SendContext(ctx context.Context, to []string, subject, body strin
 		return fail(err, false)
 	}
 
+	if connected, ok := ctx.Value(smtpConnectedKey{}).(func()); ok && connected != nil {
+		connected()
+	}
 	stage = "smtp_send"
 	started = time.Now()
 	message := gomail.NewMessage()

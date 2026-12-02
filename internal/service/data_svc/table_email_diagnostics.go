@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/textproto"
 	"time"
 
 	"gin-biz-web-api/pkg/database"
+	"gin-biz-web-api/pkg/email"
 	"gin-biz-web-api/pkg/logger"
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
@@ -38,13 +40,23 @@ func (d *tableEmailDiag) stage(ctx context.Context, stage string) (context.Conte
 			level = zap.WarnLevel
 		}
 		class := database.FailureClass(err)
+		elapsed := time.Since(start)
+		var smtpErr *email.SMTPError
+		if (stage == "smtp_connect" || stage == "smtp_send") && errors.As(err, &smtpErr) {
+			stage = smtpErr.Stage
+			elapsed = smtpErr.Elapsed
+			var reply *textproto.Error
+			if errors.As(err, &reply) {
+				class = fmt.Sprintf("smtp_%d", reply.Code)
+			}
+		}
 		entry := zap.L().Check(level, "Table email stage")
 		if entry != nil {
 			taskID, _ := asynq.GetTaskID(ctx)
 			fields := []zap.Field{
 				zap.String("operation", d.operation), zap.String("stage", stage), zap.String("task_id", taskID),
 				zap.Uint("rule_id", d.ruleID), zap.String("instance", database.InstanceID()),
-				zap.Int64("elapsed_ms", time.Since(start).Milliseconds()), zap.String("error_class", class),
+				zap.Int64("elapsed_ms", elapsed.Milliseconds()), zap.String("error_class", class),
 				zap.Bool("cancelled", errors.Is(ctx.Err(), context.Canceled)),
 				zap.Bool("deadline_exceeded", errors.Is(ctx.Err(), context.DeadlineExceeded)),
 			}

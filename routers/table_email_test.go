@@ -19,7 +19,7 @@ func TestTableEmailRoutesRejectUnauthenticatedRequests(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	registerTableEmailRoutes(router.Group("/api"))
-	for _, route := range []struct{ method, path string }{{"GET", ""}, {"POST", ""}, {"PUT", "/1"}, {"DELETE", "/1"}, {"GET", "/datasources"}, {"GET", "/tables"}, {"GET", "/columns"}, {"POST", "/preview"}, {"GET", "/deliveries"}, {"POST", "/deliveries/1/retry"}} {
+	for _, route := range []struct{ method, path string }{{"GET", ""}, {"POST", ""}, {"PUT", "/1"}, {"DELETE", "/1"}, {"GET", "/datasources"}, {"GET", "/tables"}, {"GET", "/columns"}, {"POST", "/preview"}, {"GET", "/deliveries"}, {"POST", "/deliveries/1/retry"}, {"POST", "/deliveries/1/resend-unknown"}} {
 		t.Run(route.method+route.path, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(route.method, "/api/v1/table-email-notifications"+route.path, nil))

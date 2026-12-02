@@ -10,10 +10,12 @@ import (
 )
 
 const (
-	TypeTableEmailScan     = "table-email:scan"
-	TypeTableEmailDelivery = "table-email:deliver"
-	TableEmailQueue        = "delivery"
-	TableEmailScanTimeout  = 55 * time.Second
+	TypeTableEmailRecover     = "table-email:recover"
+	TypeTableEmailScan        = "table-email:scan"
+	TypeTableEmailDelivery    = "table-email:deliver"
+	TableEmailQueue           = "delivery"
+	TableEmailDeliveryTimeout = time.Minute
+	TableEmailScanTimeout     = 55 * time.Second
 )
 
 type TableEmailDeliveryPayload struct {
@@ -24,6 +26,10 @@ type TableEmailDeliveryPayload struct {
 func NewTableEmailScanTask() *asynq.Task {
 	return asynq.NewTask(TypeTableEmailScan, []byte(`{}`), asynq.Queue(TableEmailQueue), asynq.Timeout(TableEmailScanTimeout), asynq.MaxRetry(0))
 }
+func NewTableEmailRecoveryTask() *asynq.Task {
+	return asynq.NewTask(TypeTableEmailRecover, []byte(`{}`), asynq.Queue(TableEmailQueue), asynq.Timeout(TableEmailDeliveryTimeout), asynq.MaxRetry(0))
+}
+
 func DecodeTableEmailDeliveryPayload(data []byte) (TableEmailDeliveryPayload, error) {
 	var payload TableEmailDeliveryPayload
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -43,5 +49,5 @@ func NewTableEmailDeliveryTask(data []byte) (*asynq.Task, error) {
 	return asynq.NewTask(TypeTableEmailDelivery, data, asynq.Queue(TableEmailQueue)), nil
 }
 func TableEmailOutboxTaskDefinitions() []OutboxTaskDefinition {
-	return []OutboxTaskDefinition{{TaskType: TypeTableEmailDelivery, Queue: TableEmailQueue, MaxRetry: 5, Timeout: time.Minute, Build: NewTableEmailDeliveryTask}}
+	return []OutboxTaskDefinition{{TaskType: TypeTableEmailDelivery, Queue: TableEmailQueue, MaxRetry: 5, Timeout: TableEmailDeliveryTimeout, Build: NewTableEmailDeliveryTask}}
 }

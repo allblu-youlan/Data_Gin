@@ -59,7 +59,7 @@ func (writer *oracleErrorLogWriter) write(ctx context.Context, record logger.Err
 			Error string `json:"error"`
 		}
 		if json.Unmarshal([]byte(record.Details), &task) == nil && task.Type == job.TypeTableEmailDelivery &&
-			strings.Contains(task.Error, "table email: SMTP delivery failed") {
+			(strings.Contains(task.Error, "table email: SMTP delivery failed") || strings.Contains(task.Error, "table email: SMTP outcome unknown")) {
 			return nil
 		}
 	}

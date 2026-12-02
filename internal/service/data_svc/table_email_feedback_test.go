@@ -1,6 +1,7 @@
 package data_svc
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -53,7 +54,7 @@ func TestTableEmailCancelsExistingDeliveryErrorBeforeSMTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			service := &TableEmailService{db: db, send: func([]string, string, string) error { t.Fatal("attempted SMTP"); return nil }}
+			service := &TableEmailService{db: db, send: func(context.Context, []string, string, string) error { t.Fatal("attempted SMTP"); return nil }}
 			if err := service.Deliver(t.Context(), job.TableEmailDeliveryPayload{DeliveryID: 19}, true); err != nil {
 				t.Fatal(err)
 			}

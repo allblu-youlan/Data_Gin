@@ -25,4 +25,5 @@ func registerTableEmailRoutes(api *gin.RouterGroup) {
 	registerPOSTWriteRoute(group, http.MethodDelete, "/:id", middleware.RequirePermission(model.PermissionOfficeMessageManage), controller.Delete)
 	group.POST("/preview", middleware.RequirePermission(model.PermissionOfficeMessageManage), controller.Preview)
 	group.POST("/deliveries/:id/retry", middleware.RequirePermission(model.PermissionOfficeMessagePush), controller.Retry)
+	group.POST("/deliveries/:id/resend-unknown", middleware.RequirePermission(model.PermissionOfficeMessagePush), controller.ResendUnknown)
 }

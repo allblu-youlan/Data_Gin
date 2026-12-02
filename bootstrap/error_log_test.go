@@ -97,6 +97,7 @@ func TestOracleErrorLogWriterSkipsSMTPFeedback(t *testing.T) {
 		store   bool
 	}{
 		{`{"task_type":"table-email:deliver","error":"table email: SMTP delivery failed"}`, false},
+		{`{"task_type":"table-email:deliver","error":"skip retry for the task: table email: SMTP outcome unknown"}`, false},
 		{`{"task_type":"table-email:deliver","error":"skip retry for the task: table email: SMTP delivery failed: SMTP 535"}`, false},
 		{`{"task_type":"table-email:deliver","error":"table email: update delivery: database unavailable"}`, true},
 		{`{"task_type":"report:run","error":"table email: SMTP delivery failed"}`, true},

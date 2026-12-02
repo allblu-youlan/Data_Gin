@@ -35,20 +35,23 @@ func (TableEmailRule) TableName() string { return "table_email_rules" }
 
 type TableEmailDelivery struct {
 	BaseModel
-	RuleID         uint       `gorm:"not null;uniqueIndex:uk_table_email_record,priority:1;index" json:"ruleId"`
-	Generation     uint64     `gorm:"not null;uniqueIndex:uk_table_email_record,priority:2" json:"-"`
-	SourceValue    string     `gorm:"size:40;not null;uniqueIndex:uk_table_email_record,priority:3" json:"sourceValue"`
-	RecipientsJSON JSONText   `gorm:"type:json;not null" json:"recipients"`
-	Subject        string     `gorm:"type:text;not null" json:"subject"`
-	Body           string     `gorm:"type:mediumtext;not null" json:"body"`
-	SnapshotJSON   JSONText   `gorm:"type:json;not null" json:"-"`
-	Status         string     `gorm:"size:16;not null;index" json:"status"`
-	Attempts       int        `gorm:"not null" json:"attempts"`
-	RetryVersion   uint64     `gorm:"not null" json:"-"`
-	LastError      string     `gorm:"type:text" json:"lastError"`
-	SentAt         *time.Time `gorm:"type:datetime(3)" json:"sentAt"`
-	CreatedAt      time.Time  `gorm:"type:datetime(3)" json:"createdAt"`
-	UpdatedAt      time.Time  `gorm:"type:datetime(3)" json:"updatedAt"`
+	RuleID           uint       `gorm:"not null;uniqueIndex:uk_table_email_record,priority:1;index" json:"ruleId"`
+	Generation       uint64     `gorm:"not null;uniqueIndex:uk_table_email_record,priority:2" json:"-"`
+	SourceValue      string     `gorm:"size:40;not null;uniqueIndex:uk_table_email_record,priority:3" json:"sourceValue"`
+	RecipientsJSON   JSONText   `gorm:"type:json;not null" json:"recipients"`
+	Subject          string     `gorm:"type:text;not null" json:"subject"`
+	Body             string     `gorm:"type:mediumtext;not null" json:"body"`
+	SnapshotJSON     JSONText   `gorm:"type:json;not null" json:"-"`
+	Status           string     `gorm:"size:16;not null;index;index:idx_table_email_attempt_expiry,priority:1" json:"status"`
+	Attempts         int        `gorm:"not null" json:"attempts"`
+	RetryVersion     uint64     `gorm:"not null" json:"retryVersion"`
+	AttemptToken     string     `gorm:"size:36" json:"-"`
+	AttemptStartedAt *time.Time `gorm:"type:datetime(3)" json:"attemptStartedAt,omitempty"`
+	AttemptExpiresAt *time.Time `gorm:"type:datetime(3);index:idx_table_email_attempt_expiry,priority:2" json:"-"`
+	LastError        string     `gorm:"type:text" json:"lastError"`
+	SentAt           *time.Time `gorm:"type:datetime(3)" json:"sentAt"`
+	CreatedAt        time.Time  `gorm:"type:datetime(3)" json:"createdAt"`
+	UpdatedAt        time.Time  `gorm:"type:datetime(3)" json:"updatedAt"`
 }
 
 func (TableEmailDelivery) TableName() string { return "table_email_deliveries" }

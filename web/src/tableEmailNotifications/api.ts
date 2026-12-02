@@ -37,9 +37,13 @@ export function deleteNotificationRule(client: WorkspaceApiClient, id: number, l
 export function previewNotification(client: WorkspaceApiClient, body: unknown) {
   return request(client, '/preview', { method: 'POST', body }, parseNotificationPreview)
 }
-export function getNotificationDeliveries(client: WorkspaceApiClient, ruleId: number, signal?: AbortSignal) {
-  return request(client, `/deliveries?ruleId=${ruleId}`, { method: 'GET', signal }, parseNotificationDeliveries)
+export function getNotificationDeliveries(client: WorkspaceApiClient, ruleId: number, signal?: AbortSignal, unknownOnly = false) {
+  return request(client, `/deliveries?ruleId=${ruleId}${unknownOnly ? '&status=unknown' : ''}`, { method: 'GET', signal }, parseNotificationDeliveries)
 }
 export function retryNotificationDelivery(client: WorkspaceApiClient, id: number) {
   return request(client, `/deliveries/${id}/retry`, { method: 'POST', body: {} }, () => undefined)
+}
+
+export function resendUnknownDelivery(client: WorkspaceApiClient, id: number, expectedRetryVersion: number, reason: string) {
+  return request(client, `/deliveries/${id}/resend-unknown`, { method: 'POST', body: { expectedRetryVersion, reason } }, () => undefined)
 }
