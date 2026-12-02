@@ -31,10 +31,14 @@ func (r aggregateRequest) restrictionFields() []string {
 		fields = append(fields, r.metric.TimeField)
 	}
 	for _, f := range r.metric.Filters {
-		fields = append(fields, f.Field)
+		if f.HasOperand() {
+			fields = append(fields, f.Field)
+		}
 	}
 	for _, f := range r.filters {
-		fields = append(fields, f.Field)
+		if f.HasOperand() {
+			fields = append(fields, f.Field)
+		}
 	}
 	if r.groupField != "" {
 		fields = append(fields, r.groupField)
@@ -96,12 +100,19 @@ func boardFilters(rel boardRelation, filters []tableboard.Filter) (boardPredicat
 		if filter.Op == "EQ" && rel.scopeField == filter.Field && !rel.scopeValues[boardGroupKey(filter.Value, rel.fieldType(filter.Field))] {
 			return p, boardInvalid("筛选值不在当前账号的数据范围内")
 		}
-		op := "="
-		if filter.Op == "NE" {
-			op = "<>"
+		op, err := filter.Comparison()
+		if err != nil {
+			return p, boardInvalid("%s", err)
+		}
+		if filter.ParameterID != "" || filter.HasOperand() != (filter.Value != "") {
+			return p, boardInvalid("筛选条件取值无效")
+		}
+		if !filter.HasOperand() {
+			p.parts = append(p.parts, quotedBoardField(filter.Field)+" "+op)
+			continue
 		}
 		v, err := reportoracle.OperationValue(rel.fieldType(filter.Field), filter.Value)
-		if err != nil {
+		if err != nil || v == nil {
 			return p, boardInvalid("筛选字段 %s 的值格式无效", filter.Field)
 		}
 		p.parts = append(p.parts, quotedBoardField(filter.Field)+" "+op+" "+p.bind(v))

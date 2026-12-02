@@ -1,3 +1,4 @@
+import { renderParameterText, withoutFilterValue } from './parameters.js'
 import { columnName } from './clipboard.js'
 import { checkGridSize, gridWidth } from './grid.js'
 import type { BoardCell, BoardLayout, BoardSection, DisplayCell, Snapshot, Formula, Mapping, Metric, Period } from './types'
@@ -79,6 +80,10 @@ export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayou
   const savedSections = new Map(saved.sections.map(s => [s.id, s]))
   const changedMetrics = new Set((draft.metrics ?? []).filter(m => !sameConfig((saved.metrics ?? []).find(old => old.id === m.id), m)).map(m => m.id))
   const changedSources = new Set(draft.sources.filter(s => !sameConfig(saved.sources.find(old => old.id === s.id), s)).map(s => s.id))
+  const oldValues = new Map((saved.parameters ?? []).map(p => [p.id,p.value]))
+  const newValues = new Map((draft.parameters ?? []).map(p => [p.id,p.value]))
+  const changedParameters = new Set([...oldValues.keys(), ...newValues.keys()].filter(id => oldValues.get(id) !== newValues.get(id)))
+  const metrics = new Map((draft.metrics ?? []).map(m => [m.id,m]))
   for (const section of draft.sections) {
     const original = savedSections.get(section.id)
     let dependenciesChanged = !original || section.cells.length !== original.cells.length
@@ -86,7 +91,11 @@ export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayou
     section.cells.forEach((line, row) => {
       if (line.length !== original?.cells[row]?.length) dependenciesChanged = true
       line.forEach((cell, column) => {
-        const changed = !sameCellContent(cell, original?.cells[row]?.[column]) ||
+        const boundFilters = cell.kind === 'formula' && changedParameters.size
+          ? [...(cell.overrides?.filters ?? metrics.get(cell.metricId)?.filters ?? []), ...(cell.filters ?? [])] : []
+        const changedText = cell.kind === 'text' && changedParameters.size &&
+          renderParameterText(cell.text, saved.parameters) !== renderParameterText(cell.text, draft.parameters)
+        const changed = changedText || boundFilters.some(f => f.parameterId && changedParameters.has(f.parameterId)) || !sameCellContent(cell, original?.cells[row]?.[column]) ||
           (cell.kind === 'formula' && changedMetrics.has(cell.metricId)) ||
           (cell.kind === 'field' && changedSources.has(cell.sourceId))
         const key = section.id + '/' + addressOf(row, column)
@@ -104,5 +113,5 @@ export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayou
 
 export function validMapping(metric: Metric) {
   return !!(metric.name.trim() && metric.datasourceId && metric.owner && metric.tableName && metric.timeField &&
-    (metric.aggregate === 'COUNT' || metric.valueField) && (metric.filters ?? []).every(f => f.field && f.value))
+    (metric.aggregate === 'COUNT' || metric.valueField) && (metric.filters ?? []).every(f => f.field && (withoutFilterValue(f.op) ? !f.value && !f.parameterId : f.parameterId ? !f.value : f.value)))
 }

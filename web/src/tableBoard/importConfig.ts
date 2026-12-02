@@ -1,5 +1,6 @@
 import { orderedSections } from './sections.js'
 import { maxCells, maxColumns, maxRows, maxSections } from './grid.js'
+import { filterOperators, validateBoardParameters } from './parameters.js'
 import { periods } from './formula.js'
 import type { BoardFilter, BoardLayout, BoardSource, Mapping, Metric } from './types'
 
@@ -23,7 +24,7 @@ function check(condition:unknown, message:string): asserts condition {
 const strings = (v:unknown):v is string[] => Array.isArray(v) && v.every(x=>typeof x==='string')
 const connection = (v:unknown) => typeof v==='number' && Number.isSafeInteger(v) && v>=0
 const filters = (v:unknown):v is BoardFilter[] => Array.isArray(v) && v.every(f=>object(f) &&
-  typeof f.field==='string' && (f.op==='EQ' || f.op==='NE') && typeof f.value==='string')
+  typeof f.field==='string' && (typeof f.op==='string' && Object.prototype.hasOwnProperty.call(filterOperators,f.op)) && (f.parameterId===undefined || typeof f.parameterId==='string') && typeof f.value==='string')
 const overrideFields = new Set([
   'datasourceId', 'owner', 'tableName', 'bojunTableId', 'columnIds', 'aggregate',
   'valueField', 'timeField', 'timeFormat', 'timezone', 'filters', 'dimensions',
@@ -124,6 +125,7 @@ export function parseBoardConfig(text:string):ImportedConfig {
       }
     }
   }
+  validateBoardParameters(layout as BoardLayout)
   return {name:typeof input.name==='string' ? input.name.trim() : undefined,layout:{...layout as BoardLayout,sections:orderedSections((layout as BoardLayout).sections)}}
 }
 

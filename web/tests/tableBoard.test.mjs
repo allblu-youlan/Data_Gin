@@ -115,3 +115,31 @@ test('粘贴不连续行号选区按各源行的实际地址平移公式', async
   assert.equal(pasted.cells[1][1].expression,'=B2+1')
   assert.equal(pasted.cells[2][1].expression,'=B3+$C$1')
 })
+
+test('候选查询保留固定业务条件和伯俊授权，去除本字段与全部参数限制', async () => {
+  const {candidateMetric,availableParameters,renderParameterText}=await import('../.test-dist/tableBoard/parameters.js')
+  const metric={...newMetric(),datasourceId:7,id:'s',owner:'OPS',tableName:'DATA',bojunTableId:5,columnIds:{YEAR:3,MONTH:2},dimensions:['STORE'],
+    filters:[{field:'STATUS',op:'EQ',value:'有效'},{field:'YEAR',op:'EQ',value:'old'},{field:'MONTH',op:'LTE',value:'',parameterId:'cut'}]}
+  const p={id:'yr',label:'年',field:'YEAR',metricId:'s',value:'新年度'}
+  const c=candidateMetric(metric,'YEAR')
+  assert.deepEqual(c.filters,[metric.filters[0]])
+  assert.deepEqual(c.dimensions,['YEAR'])
+  assert.deepEqual(c.columnIds,metric.columnIds)
+  assert.equal(c.bojunTableId,5)
+  assert.deepEqual(availableParameters([p],[metric],{...metric,id:'x'},'YEAR'),[p])
+  assert.deepEqual(availableParameters([p],[metric],{...metric,datasourceId:8},'YEAR'),[])
+  assert.equal(renderParameterText('{{yr}} · {{yr}} / {{}}',[p]),'新年度 · 新年度 / {{}}')
+})
+
+test('切换参数后移除绑定指标及其表达式旧值，保留独立固定指标', async () => {
+  const {snapshotValues}=await import('../.test-dist/tableBoard/formula.js')
+  const saved=newBoard().layout
+  const source={...newMetric(),id:'budget'}
+  const p={id:'yr',label:'年',field:'YEAR',metricId:source.id,value:'A'}
+  saved.parameters=[p]
+  saved.metrics=[source,{...source,id:'dynamic',filters:[{field:'YEAR',op:'EQ',value:'',parameterId:p.id}]}]
+  saved.sections[0].cells[0]=[{kind:'formula',metricId:'dynamic',period:'FILTER_ONLY'},{kind:'expression',expression:'=A1*2'},{kind:'formula',metricId:'budget',period:'FILTER_ONLY'}]
+  const snapshot={cells:['A1','B1','C1'].map(address=>({sectionId:'first',address,display:'10'}))}
+  const values=snapshotValues(saved,{...saved,parameters:[{...p,value:'B'}]},snapshot)
+  assert.deepEqual([...values.keys()],['first/C1'])
+})

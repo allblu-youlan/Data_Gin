@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { getReportResultTables, getReportResultTableSchema, type ReportCenterClient } from '../reportCenter/api'
-import { getBojunColumns, getBojunTable, getBojunTables } from '../reportCenter/bojunApi'
+import { getReportResultTables, type ReportCenterClient } from '../reportCenter/api'
+import { getBojunTable, getBojunTables } from '../reportCenter/bojunApi'
 import { useReportDatasources } from '../reportCenter/useReportDatasources'
 import { Button } from '../ui'
 import { aggregates, connectedMapping } from './formula'
-import type { Aggregate, Mapping, Metric } from './types'
+import { columnLabel as labelOf, useMappingColumns, type Column } from './useMappingColumns'
+import { FilterRows } from './FilterRows'
+import type { Aggregate, BoardParameter, Mapping, Metric } from './types'
 import styles from './BoardCanvas.module.css'
 
 type Table = { owner: string; name: string; id?: number; description?: string; pending?: boolean }
-type Column = { name: string; oracleType: string; id?: number; description?: string }
 const numeric = (c: Column) => /^(NUMBER|INTEGER|DECIMAL|NUMERIC|FLOAT|BINARY_FLOAT|BINARY_DOUBLE)(\b|\()/i.test(c.oracleType)
 const date = (c: Column) => /^(DATE|TIMESTAMP)(\b|\()/i.test(c.oracleType)
 const businessDay = (c: Column) => numeric(c) || /^(N?VARCHAR2?|N?CHAR)(\b|\()/i.test(c.oracleType)
 const physicalName = (table: Table) => [table.owner,table.name].filter(Boolean).join('.')
 const keyOf = (table: Table) => table.id ? 'bojun-' + table.id : physicalName(table)
-const labelOf = (c: Column) => [c.description, c.name, c.oracleType].filter(Boolean).join(' · ')
 
-export function MappingEditor({ client, value, onChange }: {client: ReportCenterClient; value: Metric; onChange: (metric: Metric) => void}) {
+export function MappingEditor({ client, value, onChange, parameters, metrics }: {client: ReportCenterClient; value: Metric; parameters?: BoardParameter[]; metrics: Metric[]; onChange: (metric: Metric) => void}) {
   const connections = useReportDatasources(client)
   const [managed, setManaged] = useState(!!value.bojunTableId)
   const [search, setSearch] = useState('')
@@ -24,9 +24,7 @@ export function MappingEditor({ client, value, onChange }: {client: ReportCenter
   const [retry, setRetry] = useState(0)
   const [tables, setTables] = useState<Table[]>([])
   const [tableError, setTableError] = useState('')
-  const [columns, setColumns] = useState<Column[]>([])
-  const [columnError, setColumnError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const { columns, error: columnError, loading } = useMappingColumns(client, value, retry)
   const [tableLoading, setTableLoading] = useState(false)
   const resolving = useRef<AbortController | null>(null)
   useEffect(() => () => resolving.current?.abort(), [])
@@ -57,34 +55,10 @@ export function MappingEditor({ client, value, onChange }: {client: ReportCenter
     const timer = setTimeout(() => void load().catch(e => { if (!controller.signal.aborted) setTableError(e.message) }).finally(() => { if (!controller.signal.aborted) setTableLoading(false) }), 160)
     return () => { clearTimeout(timer); controller.abort() }
   }, [client, datasourceId, managed, search, retry])
-  useEffect(() => {
-    const ac = new AbortController()
-    setColumns([]); setColumnError(''); setLoading(!!tableName)
-    if (!datasourceId || !tableName) return
-    async function load() {
-      const columns: Column[] = []
-      if (bojunTableId) {
-        let after = ''
-        do {
-          const r = await getBojunColumns(client, datasourceId, String(bojunTableId), { selectableOnly: true, after }, ac.signal)
-          if (!r.ok) throw new Error(r.error)
-          columns.push(...r.data.items.map(c => ({name:c.dbName || c.name, oracleType:c.oracleType, description:c.description, id:c.id})))
-          after = r.data.hasMore ? r.data.nextAfter : ''
-        } while (after && !ac.signal.aborted)
-      } else {
-        const r = await getReportResultTableSchema(client, datasourceId, {owner, name:tableName}, ac.signal)
-        if (!r.ok) throw new Error(r.error)
-        columns.push(...r.data.columns)
-      }
-      if (!ac.signal.aborted) setColumns(columns)
-    }
-    void load().catch(e => { if (!ac.signal.aborted) setColumnError(e.message) }).finally(() => { if (!ac.signal.aborted) setLoading(false) })
-    return () => ac.abort()
-  }, [client, datasourceId, owner, tableName, bojunTableId, retry])
   function update(patch: Partial<Mapping>) {
     const next = { ...value, ...patch }
     if (bojunTableId) {
-      const used = [next.valueField, next.timeField, ...(next.dimensions ?? []), ...(next.filters ?? []).map(f => f.field)]
+      const used = [next.valueField, next.timeField, ...(next.dimensions ?? []), ...(next.filters ?? []).map(f => f.field), ...(parameters ?? []).filter(p => p.metricId === next.id).map(p => p.field)]
       next.columnIds = Object.fromEntries(columns.filter(c => c.id && used.includes(c.name)).map(c => [c.name,c.id!]))
     }
     onChange(next)
@@ -92,7 +66,7 @@ export function MappingEditor({ client, value, onChange }: {client: ReportCenter
   function source(patch: Pick<Mapping, 'owner'|'tableName'|'datasourceId'|'bojunTableId'>) {
     if (tableName && !window.confirm('更换来源将清空取值、时间、营业日格式、业务过滤及门店维度，请重新选择。')) return false
     resolving.current?.abort()
-    setColumns([]); setFieldSearch('')
+    setFieldSearch('')
     onChange(connectedMapping(value, patch))
     return true
   }
@@ -152,13 +126,8 @@ export function MappingEditor({ client, value, onChange }: {client: ReportCenter
       <label>门店维度<select value={value.dimensions?.[0] ?? ''} onChange={e => update({dimensions:e.target.value ? [e.target.value] : []})}>{options(columns, value.dimensions?.[0])}</select></label>
     </div>
     <fieldset className={styles.conditions}><legend>业务过滤条件</legend>
-      {(value.filters ?? []).map((filter, i, filters) => <div key={i} className={styles.filterRow}>
-        <select aria-label={'过滤字段 ' + (i+1)} value={filter.field} onChange={e => update({filters:filters.map((f,j) => j === i ? {...f,field:e.target.value} : f)})}>{options(columns, filter.field)}</select>
-        <select aria-label="比较方式" value={filter.op} onChange={e => update({filters:filters.map((f,j) => j === i ? {...f,op:e.target.value === 'EQ' ? 'EQ' : 'NE'} : f)})}><option value="EQ">等于</option><option value="NE">不等于</option></select>
-        <input aria-label="条件值" value={filter.value} onChange={e => update({filters:filters.map((f,j) => j === i ? {...f,value:e.target.value} : f)})}/>
-        <Button onClick={() => update({filters:filters.filter((_,j) => j !== i)})}>移除</Button>
-      </div>)}
-      <Button onClick={() => update({filters:[...(value.filters ?? []),{field:'',op:'EQ',value:''}]})}>添加条件</Button>
+      <FilterRows filters={value.filters ?? []} mapping={value} metrics={metrics} parameters={parameters ?? []}
+        fields={columns.filter(c => value.filters?.some(f => f.field === c.name) || labelOf(c).toLowerCase().includes(fieldSearch.trim().toLowerCase())).map(c => ({ name: c.name, label: labelOf(c) }))} onChange={filters => update({filters})}/>
     </fieldset>
   </div>
 }

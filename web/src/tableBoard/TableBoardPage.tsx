@@ -4,6 +4,7 @@ import { Button, Dialog } from '../ui'
 import type { ReportCenterClient } from '../reportCenter/api'
 import { snapshotValues } from './formula'
 import { ImportBoardConfig } from './ImportBoardConfig'
+import { ParameterBar } from './ParameterBar'
 import { BoardCanvas } from './BoardCanvas'
 import { BoardRequestError, boardRequest, saveDownload } from './api'
 import { newBoard, type BoardLayout, type Snapshot, type TableBoard } from './types'
@@ -189,6 +190,8 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
       <Button variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}><Save/>保存看板</Button>
       {draft.id > 0 && <Button disabled={busy} onClick={() => void remove()}>删除看板</Button>}
     </div>}
+    <ParameterBar key={draft.id + '-' + importVersion} layout={draft.layout} client={client} busy={busy} editing={!large}
+      onChange={layout => edit({...draft,layout})}/>
     {error && <div role="alert" className={styles.error}>{error} <Button onClick={() => { setError(''); setListRevision(v => v + 1); if (saved && !dirty) void refresh(saved) }}>重试</Button></div>}
     {conflict && <div role="alert">打开时为版本 {draft.revision}，服务器版本{remoteRevision ?? '已变化'}。<Button disabled={busy} onClick={() => void save(true)}>复制为新看板</Button><Button disabled={busy} onClick={() => void open(draft.id)}>重新载入</Button></div>}
     <div className={styles.statusLine}><span>{dirty ? '草稿待保存并计算' + (snapshot ? ' · 上轮计算截至 ' + snapshot.asOf : '') : refreshing && snapshot ? '正在刷新 · 上轮计算截至 ' + snapshot.asOf : snapshot ? '计算截至 ' + snapshot.asOf : refreshing ? '正在计算…' : '尚未计算'}</span>

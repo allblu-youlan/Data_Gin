@@ -132,3 +132,40 @@ test('导入可见分组允许相邻和无序，拒绝超界、冲突与非整�
   section.rowGroups=[{first:4,last:4},{first:1,last:3}]
   assert.deepEqual(parse().rowGroups,section.rowGroups)
 })
+
+test('导入参数绑定允许比较运算符，拒绝未知参数、错字段、跨表和同时写死取值', () => {
+  const layout=example(7)
+  const metric=layout.metrics[0]
+  const p={id:'p_year',label:'年度',value:'R2',metricId:metric.id,field:'FISCAL_YEAR'}
+  layout.parameters=[p]
+  metric.filters=[{field:p.field,op:'LTE',parameterId:p.id,value:''}]
+  layout.sections[0].cells[0][0]={kind:'text',text:'{{p_year}} 年度'}
+  const parse=()=>parseBoardConfig(JSON.stringify({layout})).layout
+  assert.deepEqual(parse().parameters,[p])
+  for (const change of [{parameterId:'missing'},{field:'OTHER'},{value:'stale'},{op:'BAD'}]) {
+    metric.filters=[{field:p.field,op:'LTE',parameterId:p.id,value:'',...change}]
+    assert.throws(parse)
+  }
+  metric.filters=[]
+  const other={...metric,id:'other',tableName:'OTHER',filters:[{field:p.field,op:'EQ',value:'',parameterId:p.id}]}
+  layout.metrics.push(other)
+  assert.throws(parse)
+  layout.metrics.pop()
+  layout.sections[0].cells[0][0].text='{{missing}}'
+  assert.throws(parse)
+})
+
+test('空值和非空算符不取固定值，也不绑定看板参数', () => {
+  const layout=example(7)
+  const metric=layout.metrics[0]
+  layout.parameters=[{id:'x',label:'门店',value:'店A',field:'STORE',metricId:metric.id}]
+  const parse=()=>parseBoardConfig(JSON.stringify({layout}))
+  for(const op of ['IS_NULL','IS_NOT_NULL']){
+    metric.filters=[{field:'STORE',op,value:''}]
+    assert.doesNotThrow(parse)
+    metric.filters[0].value='店A'
+    assert.throws(parse)
+    metric.filters[0]={field:'STORE',op,value:'',parameterId:'x'}
+    assert.throws(parse)
+  }
+})
