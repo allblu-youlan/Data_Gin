@@ -26,6 +26,9 @@ Email:
   Password: ${EMAIL_PASSWORD:-}
   FromAddress: ${EMAIL_FROM_ADDRESS:-}
   FromName: ${EMAIL_FROM_NAME:-}
+TableEmail:
+  OracleTimeoutSeconds: 30
+  ShortDBTimeoutSeconds: 5
 DB:
   Driver: mysql
   # Production: use a private, highly available MySQL cluster DNS endpoint.

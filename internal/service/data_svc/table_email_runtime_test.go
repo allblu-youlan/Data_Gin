@@ -66,7 +66,7 @@ func (c *tableEmailSQLConn) QueryContext(_ context.Context, query string, _ []dr
 	}
 	if strings.Contains(query, "`table_email_rules`") {
 		result := &tableEmailSQLRows{columns: []string{"id", "generation", "enabled", "owner", "table_name", "cursor_column", "cursor_value", "poll_interval_seconds", "recipients_template", "subject_template", "body_template"}}
-		if c.fixture.mode != "scan" || !c.fixture.checked {
+		if c.fixture.mode != "scan" || !c.fixture.checked || strings.Contains(query, "FOR UPDATE") {
 			result.rows = [][]driver.Value{{int64(7), int64(1), c.fixture.ruleEnabled, "ERP", "ORDERS", "ID", "10", int64(60), "{{EMAIL}}", "新订单 {{ID}}", "{{NAME}}"}}
 		}
 		c.fixture.checked = true

@@ -20,14 +20,15 @@ func TestTableEmailScanRecoversOnlyBeforeTransactionBody(t *testing.T) {
 		name, failure, phase                          string
 		begins, queries, oracleCalls, writes, commits int
 	}{
-		{name: "BEGIN recovery", failure: "begin_once", begins: 3, queries: 2, oracleCalls: 1, writes: 3, commits: 2},
-		{name: "persistent BEGIN failure", failure: "begin", phase: "phase=begin", begins: 2},
-		{name: "locked rule query failure", failure: "query", phase: "claim due rule", begins: 1, queries: 1},
-		{name: "delivery write failure", failure: "table_email_deliveries", phase: "create delivery snapshot", begins: 1, queries: 1, oracleCalls: 1, writes: 1},
-		{name: "outbox write failure", failure: "async_job_outbox", phase: "create delivery outbox", begins: 1, queries: 1, oracleCalls: 1, writes: 2},
-		{name: "cursor write failure", failure: "table_email_rules", phase: "save scan cursor", begins: 1, queries: 1, oracleCalls: 1, writes: 3},
-		{name: "COMMIT response lost", failure: "commit", phase: "phase=commit", begins: 1, queries: 1, oracleCalls: 1, writes: 3, commits: 1},
-		{name: "no due rules", failure: "empty", begins: 1, queries: 1, commits: 1},
+		{name: "BEGIN recovery", failure: "begin_once", begins: 2, queries: 2, oracleCalls: 1, writes: 3, commits: 1},
+		{name: "persistent BEGIN failure", failure: "begin", phase: "phase=begin", begins: 2, queries: 1, oracleCalls: 1},
+		{name: "snapshot query failure", failure: "query", phase: "load_rule", queries: 1},
+		{name: "validation query failure", failure: "validate", phase: "validate_snapshot", begins: 1, queries: 2, oracleCalls: 1},
+		{name: "delivery write failure", failure: "table_email_deliveries", phase: "persist_delivery_outbox_cursor", begins: 1, queries: 2, oracleCalls: 1, writes: 1},
+		{name: "outbox write failure", failure: "async_job_outbox", phase: "persist_delivery_outbox_cursor", begins: 1, queries: 2, oracleCalls: 1, writes: 2},
+		{name: "cursor write failure", failure: "table_email_rules", phase: "persist_delivery_outbox_cursor", begins: 1, queries: 2, oracleCalls: 1, writes: 3},
+		{name: "COMMIT response lost", failure: "commit", phase: "phase=commit", begins: 1, queries: 2, oracleCalls: 1, writes: 3, commits: 1},
+		{name: "no due rules", failure: "empty", queries: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			state := &tableEmailScanConnectionState{failure: test.failure, fixture: &tableEmailSQLFixture{mode: "scan", ruleEnabled: true, checked: test.failure == "empty"}}
@@ -120,8 +121,12 @@ func (c *tableEmailScanConn) QueryContext(ctx context.Context, query string, arg
 	if c.state.failure == "query" {
 		return nil, mysqlDriver.ErrInvalidConn
 	}
-	if !strings.Contains(query, "FOR UPDATE SKIP LOCKED") {
-		return nil, errors.New("scan must lock the rule")
+	locked := strings.Contains(query, "FOR UPDATE")
+	if locked != (c.state.begins > 0) {
+		return nil, errors.New("only the validation read may lock the rule")
+	}
+	if locked && c.state.failure == "validate" {
+		return nil, mysqlDriver.ErrInvalidConn
 	}
 	return c.tableEmailSQLConn.QueryContext(ctx, query, args)
 }

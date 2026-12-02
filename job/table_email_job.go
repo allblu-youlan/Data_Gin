@@ -13,6 +13,7 @@ const (
 	TypeTableEmailScan     = "table-email:scan"
 	TypeTableEmailDelivery = "table-email:deliver"
 	TableEmailQueue        = "delivery"
+	TableEmailScanTimeout  = 55 * time.Second
 )
 
 type TableEmailDeliveryPayload struct {
@@ -21,7 +22,7 @@ type TableEmailDeliveryPayload struct {
 }
 
 func NewTableEmailScanTask() *asynq.Task {
-	return asynq.NewTask(TypeTableEmailScan, []byte(`{}`), asynq.Queue(TableEmailQueue), asynq.Timeout(55*time.Second), asynq.MaxRetry(0))
+	return asynq.NewTask(TypeTableEmailScan, []byte(`{}`), asynq.Queue(TableEmailQueue), asynq.Timeout(TableEmailScanTimeout), asynq.MaxRetry(0))
 }
 func DecodeTableEmailDeliveryPayload(data []byte) (TableEmailDeliveryPayload, error) {
 	var payload TableEmailDeliveryPayload
