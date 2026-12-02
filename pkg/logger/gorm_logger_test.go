@@ -53,3 +53,15 @@ func BenchmarkGormLoggerDisabledTrace(b *testing.B) {
 		logger.Trace(context.Background(), time.Now(), query, nil)
 	}
 }
+
+func TestGormLoggerDelegatesTimedStagesToTheirOwner(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	log := GormLogger{ZapLogger: zap.New(core), SlowThreshold: time.Second}
+	log.Trace(WithDatabaseStage(t.Context()), time.Now().Add(-2*time.Second), func() (string, int64) {
+		t.Fatal("instrumented failure should not format SQL a second time")
+		return "", 0
+	}, errors.New("private SQL value"))
+	if logs.Len() != 0 {
+		t.Fatal("duplicate stage failure event")
+	}
+}

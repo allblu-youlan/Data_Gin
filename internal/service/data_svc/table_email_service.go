@@ -244,13 +244,17 @@ func (service *TableEmailService) Scan(ctx context.Context) error {
 			return err
 		}
 		found := false
-		err := database.TransactionWithBeginRetry(service.db.WithContext(ctx), func(tx *gorm.DB) error {
+		diag := tableEmailDiag{operation: "table_email.scan"}
+		err := diag.transaction(ctx, service.db, func(tx *gorm.DB) error {
 			var rule model.TableEmailRule
-			err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where("enabled = ? AND next_check_at <= ?", true, service.now()).Order("next_check_at ASC, id ASC").First(&rule).Error
+			loadCtx, loadDone := diag.stage(ctx, "load_rule")
+			err := tx.WithContext(loadCtx).Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where("enabled = ? AND next_check_at <= ?", true, service.now()).Order("next_check_at ASC, id ASC").First(&rule).Error
 			if errors.Is(err, gorm.ErrRecordNotFound) {
+				loadDone(nil)
 				return nil
 			}
-			if err != nil {
+			diag.ruleID = rule.ID
+			if err = loadDone(err); err != nil {
 				return fmt.Errorf("table email: claim due rule: %w", err)
 			}
 			found = true
@@ -259,29 +263,31 @@ func (service *TableEmailService) Scan(ctx context.Context) error {
 			rule.NextCheckAt = now.Add(time.Duration(rule.PollIntervalSeconds) * time.Second)
 			queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
-			connection, err := service.open(queryCtx, rule.DatasourceID)
-			if err != nil {
-				rule.LastError = "Oracle 连接失败，请检查数据源配置"
-				if err := tx.Save(&rule).Error; err != nil {
-					return fmt.Errorf("table email: save Oracle connection failure: %w", err)
-				}
-				return nil
+			openCtx, openDone := diag.stage(queryCtx, "oracle_open")
+			connection, err := service.open(openCtx, rule.DatasourceID)
+			var records []map[string]any
+			if err = openDone(err); err == nil {
+				defer connection.Close()
+				readCtx, readDone := diag.stage(queryCtx, "oracle_read")
+				records, err = tableEmailReadRows(readCtx, connection, tableEmailInput(rule), rule.CursorValue)
+				err = readDone(err)
 			}
-			defer connection.Close()
-			records, err := tableEmailReadRows(queryCtx, connection, tableEmailInput(rule), rule.CursorValue)
 			if err != nil {
-				rule.LastError = "Oracle 新增记录查询失败，请检查表、增量字段及权限"
-				if err := tx.Save(&rule).Error; err != nil {
-					return fmt.Errorf("table email: save Oracle query failure: %w", err)
+				rule.LastError = err.Error()
+				saveCtx, saveDone := diag.stage(ctx, "persist_scan_error")
+				if saveErr := saveDone(tx.WithContext(saveCtx).Save(&rule).Error); saveErr != nil {
+					return errors.Join(err, saveErr)
 				}
 				return nil
 			}
 			for _, record := range records {
+				_, prepareDone := diag.stage(ctx, "prepare_delivery")
 				delivery, err := newTableEmailDelivery(rule, record)
-				if err != nil {
+				if err = prepareDone(err); err != nil {
 					return fmt.Errorf("table email: prepare delivery snapshot: %w", err)
 				}
-				if err := tx.Create(&delivery).Error; err != nil {
+				persistCtx, persistDone := diag.stage(ctx, "persist_delivery_outbox_cursor")
+				if err := persistDone(tx.WithContext(persistCtx).Create(&delivery).Error); err != nil {
 					return fmt.Errorf("table email: create delivery snapshot: %w", err)
 				}
 				if delivery.Status == "queued" {
@@ -289,14 +295,16 @@ func (service *TableEmailService) Scan(ctx context.Context) error {
 					if err != nil {
 						return fmt.Errorf("table email: prepare delivery outbox: %w", err)
 					}
-					if err := tx.Create(&outbox).Error; err != nil {
+					persistCtx, persistDone = diag.stage(ctx, "persist_delivery_outbox_cursor")
+					if err := persistDone(tx.WithContext(persistCtx).Create(&outbox).Error); err != nil {
 						return fmt.Errorf("table email: create delivery outbox: %w", err)
 					}
 				}
 				rule.CursorValue = delivery.SourceValue
 			}
 			rule.LastError = ""
-			if err := tx.Save(&rule).Error; err != nil {
+			persistCtx, persistDone := diag.stage(ctx, "persist_delivery_outbox_cursor")
+			if err := persistDone(tx.WithContext(persistCtx).Save(&rule).Error); err != nil {
 				return fmt.Errorf("table email: save scan cursor: %w", err)
 			}
 			return nil
@@ -313,38 +321,45 @@ func (service *TableEmailService) Scan(ctx context.Context) error {
 
 func (service *TableEmailService) Deliver(ctx context.Context, payload job.TableEmailDeliveryPayload, retryAllowed bool) error {
 	var sendErr error
-	err := service.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	diag := tableEmailDiag{operation: "table_email.deliver", deliveryID: payload.DeliveryID, retryVersion: payload.RetryVersion}
+	err := diag.transaction(ctx, service.db, func(tx *gorm.DB) error {
 		var delivery model.TableEmailDelivery
+		claimCtx, claimDone := diag.stage(ctx, "claim_delivery")
+		tx = tx.WithContext(claimCtx)
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&delivery, payload.DeliveryID).Error; errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil
+			return claimDone(nil)
 		} else if err != nil {
-			return err
+			return claimDone(err)
 		}
+		diag.ruleID = delivery.RuleID
 		if delivery.RetryVersion != payload.RetryVersion || (delivery.Status != "queued" && delivery.Status != "retrying") {
-			return nil
+			return claimDone(nil)
 		}
 		var rule model.TableEmailRule
 		err := tx.First(&rule, delivery.RuleID).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) || err == nil && (!rule.Enabled || rule.Generation != delivery.Generation) {
 			delivery.Status = "cancelled"
 			delivery.LastError = "提醒已暂停、删除或更换监听起点"
-			return tx.Save(&delivery).Error
+			return claimDone(tx.Save(&delivery).Error)
 		}
 		if err != nil {
-			return err
+			return claimDone(err)
 		}
 		if cancelTableEmailFeedback(rule.TableNameValue, &delivery) {
-			return tx.Save(&delivery).Error
+			return claimDone(tx.Save(&delivery).Error)
 		}
 		var recipients []string
 		if err := json.Unmarshal([]byte(delivery.RecipientsJSON), &recipients); err != nil {
-			return err
+			return claimDone(err)
 		}
 		if err := ctx.Err(); err != nil {
-			return err
+			return claimDone(err)
 		}
+		claimDone(nil)
 		delivery.Attempts++
+		_, smtpDone := diag.stage(ctx, "smtp_send")
 		if err := service.send(recipients, delivery.Subject, tableEmailHTML(delivery.Body)); err != nil {
+			smtpDone(err)
 			detail, permanent := tableEmailSMTPFailure(err)
 			delivery.LastError = detail
 			sendErr = fmt.Errorf("table email: SMTP delivery failed: %s", detail)
@@ -355,12 +370,14 @@ func (service *TableEmailService) Deliver(ctx context.Context, payload job.Table
 				delivery.Status = "retrying"
 			}
 		} else {
+			smtpDone(nil)
 			now := service.now()
 			delivery.Status = "sent"
 			delivery.SentAt = &now
 			delivery.LastError = ""
 		}
-		return tx.Save(&delivery).Error
+		_, confirmDone := diag.stage(ctx, "confirm_delivery")
+		return confirmDone(tx.Save(&delivery).Error)
 	})
 	if err != nil {
 		return fmt.Errorf("table email: update delivery: %w", err)

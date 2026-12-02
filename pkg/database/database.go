@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	mysqlDriver "github.com/go-sql-driver/mysql"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 	gormLogger "gorm.io/gorm/logger"
@@ -53,7 +54,9 @@ func Instance(group ...string) *MySQLClient {
 
 func ConnectMySQL(configs map[string]*DBClientConfig) error {
 	once.Do(func() {
-		mysqlInitErr = connectMySQL(configs)
+		if mysqlInitErr = mysqlDriver.SetLogger(mysqlDiagnostics{}); mysqlInitErr == nil {
+			mysqlInitErr = connectMySQL(configs)
+		}
 	})
 	return mysqlInitErr
 }
@@ -86,6 +89,9 @@ func connectMySQL(configs map[string]*DBClientConfig) error {
 	}
 	mysqlCollections = clients
 	setSimpleHelper()
+	for group, cfg := range configs {
+		logEffectiveConfig(group, cfg)
+	}
 	return nil
 }
 

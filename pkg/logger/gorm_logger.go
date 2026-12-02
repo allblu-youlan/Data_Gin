@@ -59,6 +59,9 @@ func (l GormLogger) Error(ctx context.Context, str string, args ...interface{}) 
 // 跟踪打印 sql 信息
 func (l GormLogger) Trace(ctx context.Context, begin time.Time, fc func() (string, int64), err error) {
 	database.RecordResult(err)
+	if ctx.Value(databaseStageKey{}) != nil {
+		return
+	}
 
 	// 获取运行时间
 	elapsed := time.Since(begin)
@@ -102,7 +105,7 @@ func (l GormLogger) Trace(ctx context.Context, begin time.Time, fc func() (strin
 			logger.Warn("Database ErrRecordNotFound", logFields...)
 		} else {
 			// 其他错误使用 error 等级
-			logFields = append(logFields, zap.Error(err))
+			logFields = append(logFields, zap.String("error_class", database.FailureClass(err)))
 			logger.Error("Database Error", logFields...)
 		}
 	}
