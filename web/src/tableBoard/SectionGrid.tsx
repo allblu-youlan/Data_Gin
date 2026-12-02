@@ -1,14 +1,16 @@
 import { Fragment, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { renderParameterText } from './parameters'
 import { Link2 } from 'lucide-react'
 import { Button } from '../ui'
 import { addressOf, periods } from './formula'
 import { columnName } from './clipboard'
 import { gridRows, gridWidth, sectionRowGroups } from './grid'
 import { fitScale, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
-import { resolveCell, type BoardCell, type Period, type BoardSection, type BoardValues, type DisplayCell } from './types'
+import { resolveCell, type BoardParameter, type BoardCell, type Period, type BoardSection, type BoardValues, type DisplayCell } from './types'
 import styles from './BoardCanvas.module.css'
 
 type Props = {
+  parameters?: BoardParameter[]
   section: BoardSection
   display?: Map<string, DisplayCell>
   values: BoardValues
@@ -25,7 +27,7 @@ type Props = {
   onChangePeriods: (top: number, left: number, bottom: number, right: number, period: Period, rows?: number[]) => void
 }
 
-export function SectionGrid({ section, values, display, editing, zoom, selection, onSelectRows, onCollapseRows, onShowRows, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
+export function SectionGrid({ section, parameters, values, display, editing, zoom, selection, onSelectRows, onCollapseRows, onShowRows, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
   const width = gridWidth(section)
   const rows = gridRows(section)
   const visibleRows = rows.filter((item): item is number => typeof item === 'number')
@@ -71,7 +73,7 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
       observer.disconnect()
       document.fonts.removeEventListener('loadingdone', measure)
     }
-  }, [zoom, section, display, editing])
+  }, [zoom, section, display, editing, parameters])
 
   function hitCell(element: Element | null): Point | null {
     const cell = element?.closest<HTMLElement>('[data-column]')
@@ -108,7 +110,7 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
     event.clipboardData.setData('application/x-table-board', onCopy(range, top, left, chosenRows))
     const text = range.map((line, r) => line.map((cell, c) => {
       const result = display?.get(section.id + '/' + addressOf(chosenRows[r], left + c))
-      const content = cell.kind === 'text' ? cell.text : result?.display ?? ''
+      const content = result?.display ?? (cell.kind === 'text' ? renderParameterText(cell.text, parameters) : '')
       return /["\t\n]/.test(content) ? '"' + content.replace(/"/g, '""') + '"' : content
     }).join('\t')).join('\n')
     event.clipboardData.setData('text/plain', text)
@@ -199,7 +201,8 @@ export function SectionGrid({ section, values, display, editing, zoom, selection
             {section.cells[r].map((cell, c) => {
               const address = addressOf(r, c)
               const result = display?.get(section.id + '/' + address)
-              const value = (cell.kind !== 'text' ? result?.display : undefined) ?? ((cell.kind === 'formula' || cell.kind === 'expression') ? '待计算' : resolveCell(cell, values))
+              const value = result?.display ?? (cell.kind === 'text' ? renderParameterText(cell.text, parameters) :
+                (cell.kind === 'formula' || cell.kind === 'expression') ? '待计算' : resolveCell(cell, values))
               const selected = selection && r >= top && r <= bottom && c >= left && c <= right && (!selection.rows || selection.rows.includes(item))
               const numeric = cell.kind === 'formula' || cell.kind === 'expression' || /^[+-]?[\d,]+(?:\.\d+)?%?$/.test(value)
               return <td key={c} title={result?.message}

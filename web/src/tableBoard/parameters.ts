@@ -1,8 +1,12 @@
 import type { BoardFilter, BoardLayout, BoardParameter, Mapping, Metric } from './types'
 
-export const filterOperators = { EQ: '等于', NE: '不等于', LT: '小于', LTE: '小于等于', GT: '大于', GTE: '大于等于' }
+export const filterOperators = { EQ: '等于', NE: '不等于', LT: '小于', LTE: '小于等于', GT: '大于', GTE: '大于等于', IS_NULL: '为空', IS_NOT_NULL: '非空' }
 export const parameterIdPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 const tokens = /\{\{([A-Za-z0-9][A-Za-z0-9_-]{0,79})\}\}/g
+
+export function withoutFilterValue(op: BoardFilter['op']) {
+  return op === 'IS_NULL' || op === 'IS_NOT_NULL'
+}
 
 export function renderParameterText(text: string, parameters: BoardParameter[] = []) {
   return text.replace(tokens, (token, id: string) => parameters.find(p => p.id === id)?.value ?? token)
@@ -41,6 +45,7 @@ export function validateBoardParameters(layout: BoardLayout) {
   const byParameter = new Map(parameters.map(p => [p.id, p]))
   function validateFilters(filters: BoardFilter[] | undefined, mapping: Mapping) {
     for (const f of filters ?? []) {
+      if (withoutFilterValue(f.op) && (f.value || f.parameterId)) throw new Error('空值条件不能设置固定值或绑定参数。')
       if (!f.parameterId) continue
       const parameter = byParameter.get(f.parameterId)
       const source = parameter && byId.get(parameter.metricId)

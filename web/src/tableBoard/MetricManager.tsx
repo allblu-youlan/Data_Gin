@@ -24,7 +24,7 @@ export function MetricManager({client,layout,onSave,onClose}: {client: ReportCen
         <option value="">按汇总方式 · {formats[metricFormat({...value,format:undefined})]}</option>
         {Object.entries(formats).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select></label>
-      <MappingEditor key={value.id} client={client} value={value} onChange={setValue}/>
+      <MappingEditor parameters={layout.parameters} metrics={items} key={value.id} client={client} value={value} onChange={setValue}/>
       <div><strong>受影响的单元格 · {references.length}</strong><p>{references.join('、') || '当前还没有单元格引用该指标。'}</p></div>
     </div>
   </Drawer>

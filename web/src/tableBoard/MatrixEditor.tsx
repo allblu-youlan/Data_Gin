@@ -38,7 +38,7 @@ export function MatrixEditor({client,layout,section,row,column,onSave,onClose}: 
   }
   return <Drawer open title={'批量配置 · '+section.title+' / '+addressOf(row,column)} onClose={onClose} footer={<><Button onClick={onClose}>取消</Button><Button variant="primary" disabled={!writes.length} onClick={apply}>应用 {writes.length} 格</Button></>}>
     <div className={styles.editor}><label>指标<select value={selected ?? ''} onChange={e=>{setSelected(e.target.value);setStores([])}}>{metrics.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-      {metric && field ? <DimensionPicker multiple client={client} metric={metric} field={field} values={stores} onChange={setStores}/> : <p>请先在指标管理中选择门店维度。</p>}
+      {metric && field ? <DimensionPicker multiple client={client} parameters={layout.parameters} metrics={metrics} metric={metric} field={field} values={stores} onChange={setStores}/> : <p>请先在指标管理中选择门店维度。</p>}
       <fieldset className={styles.choices}><legend>列期间</legend>{Object.entries(periods).map(([k,v])=><label key={k}><input type="checkbox" checked={ranges.includes(k as Period)} onChange={e=>setRanges(e.target.checked ? [...ranges,k as Period] : ranges.filter(r=>r!==k))}/>{v}</label>)}</fieldset>
       <div className={styles.choices}><label><input type="checkbox" checked={replace} onChange={e=>setReplace(e.target.checked)}/>替换已有内容</label><label><input type="checkbox" checked={headers} onChange={e=>setHeaders(e.target.checked)}/>写入行列标题</label></div>
       {error && <p role="status">{error}</p>}

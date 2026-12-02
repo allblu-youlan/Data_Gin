@@ -9,7 +9,7 @@ export type BoardSource = {
   limit: number
 }
 
-export type BoardFilter = { field: string; op: 'EQ' | 'NE' | 'LT' | 'LTE' | 'GT' | 'GTE'; value: string; parameterId?: string }
+export type BoardFilter = { field: string; op: 'EQ' | 'NE' | 'LT' | 'LTE' | 'GT' | 'GTE' | 'IS_NULL' | 'IS_NOT_NULL'; value: string; parameterId?: string }
 export type Aggregate = 'SUM' | 'AVG' | 'COUNT' | 'COUNT_DISTINCT'
 export type Mapping = {
   datasourceId: number

@@ -1,4 +1,4 @@
-import { renderParameterText } from './parameters.js'
+import { renderParameterText, withoutFilterValue } from './parameters.js'
 import { columnName } from './clipboard.js'
 import { checkGridSize, gridWidth } from './grid.js'
 import type { BoardCell, BoardLayout, BoardSection, DisplayCell, Snapshot, Formula, Mapping, Metric, Period } from './types'
@@ -113,5 +113,5 @@ export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayou
 
 export function validMapping(metric: Metric) {
   return !!(metric.name.trim() && metric.datasourceId && metric.owner && metric.tableName && metric.timeField &&
-    (metric.aggregate === 'COUNT' || metric.valueField) && (metric.filters ?? []).every(f => f.field && (f.parameterId ? !f.value : f.value)))
+    (metric.aggregate === 'COUNT' || metric.valueField) && (metric.filters ?? []).every(f => f.field && (withoutFilterValue(f.op) ? !f.value && !f.parameterId : f.parameterId ? !f.value : f.value)))
 }

@@ -1,3 +1,4 @@
+import type { BoardParameter } from './types'
 import { useRef, useState } from 'react'
 import { Button, Drawer } from '../ui'
 import { columnName, parseClipboardTable } from './clipboard'
@@ -9,6 +10,7 @@ import type { DisplayCell, Metric, BoardCell, BoardSection, BoardSource, BoardVa
 import styles from './BoardCanvas.module.css'
 
 type CellEditorProps = {
+  parameters?: BoardParameter[]
   reportDate?: string
   startFormula?: boolean
   result?: DisplayCell
@@ -26,7 +28,7 @@ type CellEditorProps = {
   onClose: () => void
 }
 
-export function CellEditor({ client, reportDate, startFormula, result, asOf, metrics, onBatch, onManage, section, row, column, sources, values, onWrite, onClose }: CellEditorProps) {
+export function CellEditor({ client, parameters, reportDate, startFormula, result, asOf, metrics, onBatch, onManage, section, row, column, sources, values, onWrite, onClose }: CellEditorProps) {
   const cell = section.cells[row][column]
   const [mode, setMode] = useState<'field' | 'text' | 'paste' | 'expression' | 'formula'>(startFormula ? 'formula' : cell.kind)
   const [text, setText] = useState(cell.kind === 'text' ? cell.text : '')
@@ -99,9 +101,9 @@ export function CellEditor({ client, reportDate, startFormula, result, asOf, met
           {Object.entries(formats).map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </select></label>
       </>}
-      {mode === 'formula' && <FormulaEditor reportDate={reportDate} client={client} metrics={metrics} initial={cell.kind === 'formula' ? cell : undefined} address={address} onApply={f=>{onWrite([[f]]);onClose()}} onManage={onManage}/>}
+      {mode === 'formula' && <FormulaEditor parameters={parameters} reportDate={reportDate} client={client} metrics={metrics} initial={cell.kind === 'formula' ? cell : undefined} address={address} onApply={f=>{onWrite([[f]]);onClose()}} onManage={onManage}/>}
       <Button onClick={onBatch}>批量配置 · 门店 × 期间</Button>
-      {mode === 'text' && <label>单元格内容<textarea ref={textInput} rows={4} value={text} maxLength={maxTextLength}
+      {mode === 'text' && <><label>单元格内容<textarea ref={textInput} rows={4} value={text} maxLength={maxTextLength}
         onPaste={event => {
           const copied = event.clipboardData.getData('text/plain')
           if (copied.includes('\t') || (copied.includes('\n') && /<table[\s>]/i.test(event.clipboardData.getData('text/html')))) {
@@ -110,7 +112,19 @@ export function CellEditor({ client, reportDate, startFormula, result, asOf, met
             setMode('paste')
           }
         }}
-        onChange={event => setText(event.target.value)} /></label>}
+        onChange={event => setText(event.target.value)} /></label>
+        {!!parameters?.length && <label>插入参数<select value="" onChange={e => {
+          const input=textInput.current
+          if (!input || !e.target.value) return
+          const token='{{'+e.target.value+'}}'
+          const start=input.selectionStart
+          const next=text.slice(0,start)+token+text.slice(input.selectionEnd)
+          if (next.length > maxTextLength) {setError('插入后超过单元格文本上限。');return}
+          setText(next)
+          requestAnimationFrame(()=>{input.focus();input.setSelectionRange(start+token.length,start+token.length)})
+        }}><option value="">选择要插入的看板参数</option>{parameters.map(p=><option key={p.id} value={p.id}>{p.label} · {p.value}</option>)}</select>
+        <small>用 {'{{参数标识}}'} 显示所选值。</small></label>}
+      </>}
       {mode === 'paste' && <label>从 Excel 复制的单元格<textarea rows={6} value={paste}
         onChange={event => setPaste(event.target.value)} placeholder={`从 ${address} 向右、向下填入，原有内容将被覆盖`} /></label>}
       {mode === 'field' && (sources.length > 0 ? <>
