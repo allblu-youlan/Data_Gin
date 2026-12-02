@@ -36,3 +36,24 @@ func TestTableBoardPreviewReportDateValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestBoardDraftParametersRejectCrossTableLookup(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(func(c *gin.Context) { c.Set(constant.CurrentUserID, "17") })
+	router.POST("/preview", PreviewTableBoard)
+	router.POST("/dimension-values", TableBoardDimensionValues)
+	const base = `"parameters":[{"id":"year","label":"年","value":"2026","field":"Y_NO","metricId":"other"}],
+"metrics":[{"id":"other","datasourceId":2,"owner":"OPS","tableName":"SALES"}],
+"metric":{"id":"current","name":"当前","datasourceId":1,"owner":"OPS","tableName":"SALES","aggregate":"COUNT","timeField":"T",
+"filters":[{"field":"Y_NO","op":"EQ","parameterId":"year","value":""}]}`
+	for path, extra := range map[string]string{"/preview": `"cell":{"kind":"formula","metricId":"current","period":"FILTER_ONLY"}`, "/dimension-values": `"field":"Y_NO"`} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader("{"+base+","+extra+"}"))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "同一连接") {
+			t.Fatal(path, rec.Code, rec.Body.String())
+		}
+	}
+}

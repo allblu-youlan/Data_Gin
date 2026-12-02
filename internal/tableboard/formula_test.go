@@ -22,7 +22,7 @@ func TestFormulaMappingAndBounds(t *testing.T) {
 	if e != nil || start.Day() != 1 || start.Month() != 12 || end.Month() != 1 {
 		t.Fatal(start, end, e)
 	}
-	c.Filters = []Filter{{"OTHER", "EQ", "A"}}
+	c.Filters = []Filter{{Field: "OTHER", Op: "EQ", Value: "A"}}
 	if _, e = m.ForCell(c); e == nil {
 		t.Fatal("unapproved dimension accepted")
 	}

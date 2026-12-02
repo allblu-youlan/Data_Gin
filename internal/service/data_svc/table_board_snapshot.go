@@ -98,6 +98,10 @@ func orderedBoardSections(sections []tableboard.Section) ([]tableboard.Section, 
 // Assemble the downloadable rows and the API display values together. Legacy
 // text and field cells retain their string type, including leading zeroes.
 func BuildBoardSnapshot(layout tableboard.Layout, results []BoardCellResult) (BoardExport, error) {
+	bindings, err := layout.Bindings()
+	if err != nil {
+		return BoardExport{}, err
+	}
 	metrics := map[string]tableboard.Metric{}
 	for _, metric := range layout.Metrics {
 		metrics[metric.ID] = metric
@@ -136,11 +140,20 @@ func BuildBoardSnapshot(layout tableboard.Layout, results []BoardCellResult) (Bo
 					}
 					sheet.Colors[address] = palette
 				}
+				i, ok := indices[[2]string{section.ID, address}]
 				if cell.Kind == "text" {
-					values[col] = cell.Text
+					if ok {
+						values[col] = boardDisplay(results[i], "")
+						results[i].Display = values[col]
+					} else {
+						text, _, err := bindings.ResolveText(cell.Text)
+						if err != nil {
+							return BoardExport{}, err
+						}
+						values[col] = text
+					}
 					continue
 				}
-				i, ok := indices[[2]string{section.ID, address}]
 				if !ok {
 					return BoardExport{}, errors.New("单元格计算结果缺失")
 				}

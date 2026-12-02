@@ -24,11 +24,12 @@ func resolveBoardExpressions(layout tableboard.Layout, results []BoardCellResult
 		}
 		computed := plan.Evaluate(func(pos tableboard.Position) tableboard.ExpressionValue {
 			c := section.Cells[pos.Row][pos.Column]
-			if c.Kind == "text" {
+			address := tableboard.Address(pos.Row, pos.Column)
+			index, ok := indices[[2]string{section.ID, address}]
+			if c.Kind == "text" && !ok {
 				return tableboard.ExpressionValue{Status: "ok", Value: c.Text}
 			}
-			address := tableboard.Address(pos.Row, pos.Column)
-			r := results[indices[[2]string{section.ID, address}]]
+			r := results[index]
 			v := tableboard.ExpressionValue{Status: r.Status, Message: r.Message}
 			if r.Status != "ok" {
 				v.Message = address + "：" + r.Message

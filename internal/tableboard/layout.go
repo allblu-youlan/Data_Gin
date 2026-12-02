@@ -14,12 +14,13 @@ import (
 )
 
 type Layout struct {
-	ReportDate string    `json:"reportDate,omitempty"`
-	Metrics    []Metric  `json:"metrics,omitempty"`
-	Sources    []Source  `json:"sources"`
-	Sections   []Section `json:"sections"`
-	Foreground string    `json:"foreground"`
-	Background string    `json:"background"`
+	Parameters []Parameter `json:"parameters,omitempty"`
+	ReportDate string      `json:"reportDate,omitempty"`
+	Metrics    []Metric    `json:"metrics,omitempty"`
+	Sources    []Source    `json:"sources"`
+	Sections   []Section   `json:"sections"`
+	Foreground string      `json:"foreground"`
+	Background string      `json:"background"`
 }
 
 type Source struct {
@@ -136,11 +137,19 @@ func (l Layout) Validate() error {
 	if len(l.Metrics) > 128 {
 		return errors.New("每个看板最多支持128个指标")
 	}
+	bindings, err := l.Bindings()
+	if err != nil {
+		return err
+	}
 	for _, m := range l.Metrics {
 		if _, exists := metrics[m.ID]; exists {
 			return errors.New("指标标识重复")
 		}
-		if err := m.Validate(); err != nil {
+		resolved, err := bindings.ResolveMetric(m)
+		if err != nil {
+			return err
+		}
+		if err := resolved.Validate(); err != nil {
 			return err
 		}
 		metrics[m.ID] = m
@@ -152,7 +161,7 @@ func (l Layout) Validate() error {
 			return errors.New("区块标识重复或区块名称无效")
 		}
 		parents[section.ID] = section.ParentID
-		if err := section.validateGrid(sources, metrics); err != nil {
+		if err := section.validateGrid(sources, metrics, bindings); err != nil {
 			return fmt.Errorf("%s：%w", section.Title, err)
 		}
 		total += len(section.Cells) * len(section.Cells[0])
@@ -201,7 +210,7 @@ func (s Section) validateRowGroups() error {
 	return nil
 }
 
-func (s Section) validateGrid(sources map[string]Source, metrics map[string]Metric) error {
+func (s Section) validateGrid(sources map[string]Source, metrics map[string]Metric, bindings Bindings) error {
 	if len(s.Cells) < 1 || len(s.Cells) > 100 || len(s.Cells[0]) < 1 || len(s.Cells[0]) > 32 {
 		return errors.New("区块需要 1 至 100 行、1 至 32 列")
 	}
@@ -223,6 +232,9 @@ func (s Section) validateGrid(sources map[string]Source, metrics map[string]Metr
 			}
 			switch cell.Kind {
 			case "text":
+				if _, _, err := bindings.ResolveText(cell.Text); err != nil {
+					return fmt.Errorf("%s：%w", Address(r, c), err)
+				}
 				if utf8.RuneCountInString(cell.Text) > 2000 {
 					return fmt.Errorf("第 %d 行第 %d 列的文本超过 2000 字", r+1, c+1)
 				}
@@ -231,7 +243,7 @@ func (s Section) validateGrid(sources map[string]Source, metrics map[string]Metr
 					return fmt.Errorf("%s 的展示格式无效", Address(r, c))
 				}
 			case "formula":
-				if _, err := metrics[cell.MetricID].ForCell(cell); err != nil {
+				if _, _, err := bindings.ForCell(metrics[cell.MetricID], cell); err != nil {
 					return fmt.Errorf("%s：%w", Address(r, c), err)
 				}
 			case "field":

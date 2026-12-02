@@ -26,6 +26,7 @@ func EvaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, as
 func evaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, asOf time.Time, run boardRunner, detail func(context.Context, uint, tableboard.Source) ([]map[string]*string, error)) []BoardCellResult {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
+	bindings, bindingErr := layout.Bindings()
 	metrics := map[string]tableboard.Metric{}
 	for _, m := range layout.Metrics {
 		metrics[m.ID] = m
@@ -41,6 +42,14 @@ func evaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, as
 		for y, row := range section.Cells {
 			for x, c := range row {
 				if c.Kind == "text" {
+					value, used, err := bindings.ResolveText(c.Text)
+					if used {
+						result := BoardCellResult{SectionID: section.ID, Address: tableboard.Address(y, x), Status: "ok", Value: &value, Display: value}
+						if err != nil {
+							result.Status, result.Message, result.Value = "error", err.Error(), nil
+						}
+						out = append(out, result)
+					}
 					continue
 				}
 				i := len(out)
@@ -52,7 +61,11 @@ func evaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, as
 					details[c.SourceID] = append(details[c.SourceID], binding{i, c})
 					continue
 				}
-				m, err := metrics[c.MetricID].ForCell(c)
+				if bindingErr != nil {
+					out[i].Message = bindingErr.Error()
+					continue
+				}
+				m, c, err := bindings.ForCell(metrics[c.MetricID], c)
 				if err != nil {
 					out[i].Message = err.Error()
 					continue
@@ -153,18 +166,31 @@ func PreviewBoard(ctx context.Context, actor uint, metric tableboard.Metric, cel
 	return PreviewBoardForDate(ctx, actor, metric, cell, asOf, "")
 }
 func PreviewBoardForDate(ctx context.Context, actor uint, metric tableboard.Metric, cell tableboard.Cell, asOf time.Time, reportDate string) (BoardCellResult, BoardCellResult, error) {
-	if err := tableboard.ValidateReportDate(reportDate); err != nil {
+	return PreviewBoardForLayout(ctx, actor, metric, cell, asOf, tableboard.Layout{ReportDate: reportDate})
+}
+
+func PreviewBoardForLayout(ctx context.Context, actor uint, metric tableboard.Metric, cell tableboard.Cell, asOf time.Time, layout tableboard.Layout) (BoardCellResult, BoardCellResult, error) {
+	if err := tableboard.ValidateReportDate(layout.ReportDate); err != nil {
 		return BoardCellResult{}, BoardCellResult{}, err
 	}
-	if err := metric.Validate(); err != nil {
+	layout.Metrics = append(slices.Clone(layout.Metrics), metric)
+	bindings, err := layout.Bindings()
+	if err != nil {
 		return BoardCellResult{}, BoardCellResult{}, err
 	}
-	if _, err := metric.ForCell(cell); err != nil {
+	base, err := bindings.ResolveMetric(metric)
+	if err != nil {
+		return BoardCellResult{}, BoardCellResult{}, err
+	}
+	if err := base.Validate(); err != nil {
+		return BoardCellResult{}, BoardCellResult{}, err
+	}
+	if _, _, err := bindings.ForCell(metric, cell); err != nil {
 		return BoardCellResult{}, BoardCellResult{}, err
 	}
 	before := cell
 	before.Overrides = nil
-	layout := tableboard.Layout{ReportDate: reportDate, Metrics: []tableboard.Metric{metric}, Sections: []tableboard.Section{{ID: "preview", Cells: [][]tableboard.Cell{{before, cell}}}}}
+	layout.Sections = []tableboard.Section{{ID: "preview", Cells: [][]tableboard.Cell{{before, cell}}}}
 	results := EvaluateBoard(ctx, actor, layout, asOf)
 	if len(results) != 2 {
 		return BoardCellResult{}, BoardCellResult{}, fmt.Errorf("预览配置无效")

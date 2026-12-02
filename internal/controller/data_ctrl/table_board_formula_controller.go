@@ -2,13 +2,15 @@ package data_ctrl
 
 import (
 	"errors"
+	"time"
+
 	"gin-biz-web-api/internal/service/data_svc"
 	"gin-biz-web-api/internal/tableboard"
 	"gin-biz-web-api/pkg/auth"
 	"gin-biz-web-api/pkg/errcode"
 	"gin-biz-web-api/pkg/responses"
+
 	"github.com/gin-gonic/gin"
-	"time"
 )
 
 func boardMappingError(c *gin.Context, err error) {
@@ -21,11 +23,13 @@ func boardMappingError(c *gin.Context, err error) {
 }
 func PreviewTableBoard(c *gin.Context) {
 	var input struct {
-		Metric     tableboard.Metric `json:"metric"`
-		Cell       tableboard.Cell   `json:"cell"`
-		ReportDate string            `json:"reportDate"`
+		Parameters []tableboard.Parameter `json:"parameters"`
+		Metrics    []tableboard.Metric    `json:"metrics"`
+		Metric     tableboard.Metric      `json:"metric"`
+		Cell       tableboard.Cell        `json:"cell"`
+		ReportDate string                 `json:"reportDate"`
 	}
-	if err := decodeLimitedJSON(c, &input, 128<<10); err != nil {
+	if err := decodeLimitedJSON(c, &input, 2<<20); err != nil {
 		responses.New(c).ToSafeErrorResponse(errcode.BadRequest, "预览配置无效")
 		return
 	}
@@ -35,7 +39,8 @@ func PreviewTableBoard(c *gin.Context) {
 		return
 	}
 	asOf := time.Now().In(location)
-	before, after, err := data_svc.PreviewBoardForDate(c.Request.Context(), auth.CurrentUserID(c), input.Metric, input.Cell, asOf, input.ReportDate)
+	layout := tableboard.Layout{Parameters: input.Parameters, Metrics: input.Metrics, ReportDate: input.ReportDate}
+	before, after, err := data_svc.PreviewBoardForLayout(c.Request.Context(), auth.CurrentUserID(c), input.Metric, input.Cell, asOf, layout)
 	if err != nil {
 		responses.New(c).ToSafeErrorResponse(errcode.UnprocessableEntity, err.Error())
 		return
@@ -45,15 +50,18 @@ func PreviewTableBoard(c *gin.Context) {
 }
 func TableBoardDimensionValues(c *gin.Context) {
 	var input struct {
-		Metric tableboard.Metric `json:"metric"`
-		Field  string            `json:"field"`
-		Search string            `json:"search"`
+		Parameters []tableboard.Parameter `json:"parameters"`
+		Metrics    []tableboard.Metric    `json:"metrics"`
+		Metric     tableboard.Metric      `json:"metric"`
+		Field      string                 `json:"field"`
+		Search     string                 `json:"search"`
 	}
-	if err := decodeLimitedJSON(c, &input, 128<<10); err != nil {
+	if err := decodeLimitedJSON(c, &input, 2<<20); err != nil {
 		responses.New(c).ToSafeErrorResponse(errcode.BadRequest, "维度配置无效")
 		return
 	}
-	values, err := data_svc.BoardDimensionValues(c.Request.Context(), auth.CurrentUserID(c), input.Metric, input.Field, input.Search)
+	layout := tableboard.Layout{Parameters: input.Parameters, Metrics: input.Metrics}
+	values, err := data_svc.BoardDimensionValuesForLayout(c.Request.Context(), auth.CurrentUserID(c), input.Metric, input.Field, input.Search, layout)
 	if err != nil {
 		boardMappingError(c, err)
 		return
