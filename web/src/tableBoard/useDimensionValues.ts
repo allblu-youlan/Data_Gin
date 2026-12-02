@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReportCenterClient } from '../reportCenter/api'
-import { boardRequest } from './api'
+import { requestDimensionValues } from './dimensionValues'
 import type { BoardParameter, Metric } from './types'
 
 export function useDimensionValues(client: ReportCenterClient, metric: Metric | undefined, field: string, search: string,
@@ -19,7 +19,7 @@ export function useDimensionValues(client: ReportCenterClient, metric: Metric | 
     if (!key) return
     const ac = new AbortController()
     const timer = setTimeout(() => {
-      void boardRequest<{values:string[]}>(client, '/dimension-values', 'POST', JSON.parse(latestBody.current), ac.signal).then(r => {
+      void requestDimensionValues(client, JSON.parse(latestBody.current), ac.signal).then(r => {
         if (!ac.signal.aborted) setState({ key, items: r.values ?? [], error: '' })
       }).catch(e => {
         if (!ac.signal.aborted) setState({ key, items: [], error: e instanceof Error ? e.message : '候选值读取失败' })
