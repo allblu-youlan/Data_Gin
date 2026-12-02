@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"gin-biz-web-api/internal/reportrepo"
 	"gin-biz-web-api/internal/service/data_svc"
 	"gin-biz-web-api/internal/tableboard"
 	"gin-biz-web-api/pkg/auth"
@@ -15,11 +16,17 @@ import (
 
 func boardMappingError(c *gin.Context, err error) {
 	_ = c.Error(err).SetType(gin.ErrorTypePrivate)
-	if errors.Is(err, data_svc.ErrBoardSourceInvalid) {
+	switch {
+	case errors.Is(err, data_svc.ErrBoardSourceInvalid):
 		responses.New(c).ToSafeErrorResponse(errcode.UnprocessableEntity, err.Error())
-		return
+	case errors.Is(err, reportrepo.ErrReportRunBusy):
+		// Board reads share a datasource query budget with report generation.
+		// Contention is retryable admission control, not a broken source mapping.
+		c.Header("Retry-After", "2")
+		responses.New(c).ToSafeErrorResponse(errcode.TooManyRequests, "数据源查询繁忙，请稍后重试")
+	default:
+		responses.New(c).ToSafeErrorResponse(errcode.ServiceUnavailable, "读取失败，请核对字段、权限和连接状态")
 	}
-	responses.New(c).ToSafeErrorResponse(errcode.ServiceUnavailable, "读取失败，请核对字段、权限和连接状态")
 }
 func PreviewTableBoard(c *gin.Context) {
 	var input struct {

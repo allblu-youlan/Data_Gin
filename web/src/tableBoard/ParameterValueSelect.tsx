@@ -21,6 +21,7 @@ export function ParameterValueSelect({client, parameter, metric, parameters, met
       {items.map(v => <option key={v} value={v}>{v}</option>)}
     </select></label>
     {(items.length >= 200 || search) && <input type="search" aria-label={'搜索' + label} placeholder="搜索候选值" value={search} onChange={e => setSearch(e.target.value)}/>}
+    {loading && <small role="status">{items.length ? '正在更新候选值，已保留上次结果…' : '正在读取候选值…'}</small>}
     {error ? <span className={styles.error} role="alert">{error} <Button onClick={reload}>重试</Button></span>
       : metric && parameter.field && !loading && (missing || !items.length) && <small>{missing ? '当前值未在本次候选中' : '当前没有可用值'}</small>}
   </div>
