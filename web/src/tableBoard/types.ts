@@ -9,7 +9,7 @@ export type BoardSource = {
   limit: number
 }
 
-export type BoardFilter = { field: string; op: 'EQ' | 'NE'; value: string }
+export type BoardFilter = { field: string; op: 'EQ' | 'NE' | 'LT' | 'LTE' | 'GT' | 'GTE'; value: string; parameterId?: string }
 export type Aggregate = 'SUM' | 'AVG' | 'COUNT' | 'COUNT_DISTINCT'
 export type Mapping = {
   datasourceId: number
@@ -33,7 +33,8 @@ export type CellStyle = { foreground?: string; background?: string }
 export type BoardCell = (Expression | { kind: 'text'; text: string } | { kind: 'field'; sourceId: string; field: string; row: number } | Formula) & { style?: CellStyle }
 export type RowGroup = { first: number; last: number }
 export type BoardSection = { id: string; parentId?: string; title: string; hiddenRows?: number[]; rowGroups?: RowGroup[]; cells: BoardCell[][] }
-export type BoardLayout = { reportDate?: string; sources: BoardSource[]; metrics?: Metric[]; sections: BoardSection[]; foreground: string; background: string }
+export type BoardParameter = { id: string; label: string; metricId: string; field: string; value: string }
+export type BoardLayout = { parameters?: BoardParameter[]; reportDate?: string; sources: BoardSource[]; metrics?: Metric[]; sections: BoardSection[]; foreground: string; background: string }
 export type BoardValues = Record<string, Record<string, string | null>[]>
 export type TableBoard = { id: number; revision: number; name: string; layout: BoardLayout }
 export type CellResult = { display?: string; status: 'ok' | 'error' | 'null'; value: string | null; message?: string; start?: string; end?: string; matched?: number }
