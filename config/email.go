@@ -13,11 +13,12 @@ func init() {
 			"driver": "smtp", // 目前仅支持 smtp 驱动
 
 			"smtp": map[string]interface{}{
-				"host":       config.Get("Email.Host", "localhost"), // SMTP 服务器地址
-				"port":       config.Get("Email.Port", 25),          // SMTP 服务器端口
-				"username":   config.Get("Email.UserName", ""),      // 账号
-				"password":   config.Get("Email.Password", ""),      // 密码
-				"encryption": config.Get("Email.Encryption", "ssl"), // 加密类型，ssl 或 tls
+				"timeout_seconds": config.Get("Email.SMTPTimeoutSeconds", 20),
+				"host":            config.Get("Email.Host", "localhost"), // SMTP 服务器地址
+				"port":            config.Get("Email.Port", 25),          // SMTP 服务器端口
+				"username":        config.Get("Email.UserName", ""),      // 账号
+				"password":        config.Get("Email.Password", ""),      // 密码
+				"encryption":      config.Get("Email.Encryption", "ssl"), // 加密类型，ssl 或 tls
 			},
 
 			// 发件人信息

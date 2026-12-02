@@ -1,7 +1,10 @@
 package email
 
+import "time"
+
 // MailInfo 邮件驱动所必须要的配置信息
 type MailInfo struct {
+	Timeout     time.Duration
 	Host        string // SMTP 服务器地址
 	Port        int    // SMTP 服务器端口
 	Username    string // 账号

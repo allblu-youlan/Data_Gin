@@ -20,6 +20,7 @@ JWT:
   ExpireTime: 1440
   MaxRefreshTime: 86400
 Email:
+  SMTPTimeoutSeconds: 20
   Host: ${EMAIL_HOST:-smtp.example.com}
   Port: ${EMAIL_PORT:-465}
   UserName: ${EMAIL_USERNAME:-}

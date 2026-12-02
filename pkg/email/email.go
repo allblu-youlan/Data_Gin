@@ -2,7 +2,10 @@
 package email
 
 import (
+	"context"
+	"errors"
 	"sync"
+	"time"
 
 	"gin-biz-web-api/pkg/config"
 )
@@ -23,6 +26,7 @@ func NewMailer() *Mailer {
 		internalMailer = &Mailer{
 			// 使用 email.SMTP 驱动绑定驱动
 			Driver: &SMTP{&MailInfo{
+				Timeout:     time.Duration(config.GetInt("cfg.email.smtp.timeout_seconds")) * time.Second,
 				Host:        config.GetString("cfg.email.smtp.host"),
 				Port:        config.GetInt("cfg.email.smtp.port"),
 				Username:    config.GetString("cfg.email.smtp.username"),
@@ -44,4 +48,13 @@ func NewMailer() *Mailer {
 // body 邮件内容
 func (m *Mailer) SendMail(to []string, subject, body string) error {
 	return m.Driver.Send(to, subject, body)
+}
+
+func (m *Mailer) SendMailContext(ctx context.Context, to []string, subject, body string) error {
+	if driver, ok := m.Driver.(interface {
+		SendContext(context.Context, []string, string, string) error
+	}); ok {
+		return driver.SendContext(ctx, to, subject, body)
+	}
+	return errors.New("mail driver does not support cancellation")
 }
