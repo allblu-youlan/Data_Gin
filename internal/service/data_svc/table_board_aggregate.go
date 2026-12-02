@@ -96,9 +96,9 @@ func boardFilters(rel boardRelation, filters []tableboard.Filter) (boardPredicat
 		if filter.Op == "EQ" && rel.scopeField == filter.Field && !rel.scopeValues[boardGroupKey(filter.Value, rel.fieldType(filter.Field))] {
 			return p, boardInvalid("筛选值不在当前账号的数据范围内")
 		}
-		op := "="
-		if filter.Op == "NE" {
-			op = "<>"
+		op, err := filter.Comparison()
+		if err != nil {
+			return p, boardInvalid("%s", err)
 		}
 		v, err := reportoracle.OperationValue(rel.fieldType(filter.Field), filter.Value)
 		if err != nil {

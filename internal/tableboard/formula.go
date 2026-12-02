@@ -17,6 +17,27 @@ type Filter struct {
 	Op    string `json:"op"`
 	Value string `json:"value"`
 }
+
+// Comparison returns the supported SQL operator for this filter.
+func (f Filter) Comparison() (string, error) {
+	switch f.Op {
+	case "EQ":
+		return "=", nil
+	case "NE":
+		return "<>", nil
+	case "LT":
+		return "<", nil
+	case "LTE":
+		return "<=", nil
+	case "GT":
+		return ">", nil
+	case "GTE":
+		return ">=", nil
+	default:
+		return "", errors.New("筛选比较方式无效")
+	}
+}
+
 type Metric struct {
 	ID           string          `json:"id"`
 	Name         string          `json:"name"`
@@ -79,7 +100,10 @@ func (m Metric) Validate() error {
 }
 func validateFilters(filters []Filter) error {
 	for _, f := range filters {
-		if !validField(f.Field) || (f.Op != "EQ" && f.Op != "NE") || len(f.Value) > 1024 || f.Value == "" {
+		if _, err := f.Comparison(); err != nil {
+			return err
+		}
+		if !validField(f.Field) || len(f.Value) > 1024 || f.Value == "" {
 			return errors.New("筛选条件无效")
 		}
 	}
