@@ -72,3 +72,33 @@ func TestRecordAdminScopeAndCandidateDatabaseIdentity(t *testing.T) {
 		t.Fatal(candidates, e)
 	}
 }
+
+func TestDeclaredRecordKeyRequiresWholeNonNullConstraint(t *testing.T) {
+	if _, e := exec.LookPath("python3"); e != nil {
+		t.Skip("Python SQLite fixture unavailable")
+	}
+	db := retailDB(t, `
+ CREATE TABLE all_constraints(owner,constraint_name,table_name,constraint_type,status,validated);
+ CREATE TABLE all_cons_columns(owner,constraint_name,table_name,column_name);
+ CREATE TABLE all_tab_cols(owner,table_name,column_name,nullable);
+ INSERT INTO all_constraints VALUES('S','U_CUSTOMER','Orders','U','ENABLED','VALIDATED');
+ INSERT INTO all_cons_columns VALUES('S','U_CUSTOMER','Orders','ORG'),('S','U_CUSTOMER','Orders','CUSTOMER_ID');
+ INSERT INTO all_tab_cols VALUES('S','Orders','ORG','N'),('S','Orders','CUSTOMER_ID','N');
+ `)
+	table := sampleRecTable()
+	ctx := context.Background()
+	check := func(want bool) {
+		t.Helper()
+		got, e := recDeclaredKey(ctx, db, "", table)
+		if e != nil || got != want {
+			t.Fatalf("explicit key %v want %v: %v", table.Keys, want, e)
+		}
+	}
+	check(true)
+	table.Keys = []string{"2"}
+	check(false)
+	table.Keys = []string{"2", "1"}
+	check(true)
+	retailExec(t, db, "UPDATE all_tab_cols SET nullable='Y' WHERE column_name='ORG'")
+	check(false)
+}

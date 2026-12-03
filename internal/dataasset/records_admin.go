@@ -67,6 +67,41 @@ func recTableForMember(ctx context.Context, s *Session, m recMember) (recTable, 
 	e = recColumns(ctx, s, &t)
 	return t, e
 }
+
+// An enabled and validated primary or non-null unique constraint proves the
+// complete key without grouping every row of a large production table.
+func recDeclaredKey(ctx context.Context, db *sql.DB, link string, t recTable) (bool, error) {
+	q := "SELECT k.constraint_name,c.column_name,v.nullable FROM all_constraints" + link + " k JOIN all_cons_columns" + link + " c ON c.owner=k.owner AND c.constraint_name=k.constraint_name AND c.table_name=k.table_name JOIN all_tab_cols" + link + " v ON v.owner=c.owner AND v.table_name=c.table_name AND v.column_name=c.column_name WHERE k.owner=:1 AND k.table_name=:2 AND k.constraint_type IN ('P','U') AND k.status='ENABLED' AND k.validated='VALIDATED'"
+	rows, e := db.QueryContext(ctx, q, t.owner, t.table)
+	if e != nil {
+		return false, e
+	}
+	defer rows.Close()
+	members := map[string][]string{}
+	for rows.Next() {
+		var name, col, nullable string
+		if e = rows.Scan(&name, &col, &nullable); e != nil {
+			return false, e
+		}
+		if nullable != "N" {
+			col = ""
+		}
+		members[name] = append(members[name], col)
+	}
+	if e = rows.Err(); e != nil {
+		return false, e
+	}
+	names := make([]string, len(t.Keys))
+	for i, id := range t.Keys {
+		names[i] = t.cols[id].Name
+	}
+	for _, cols := range members {
+		if len(cols) == len(names) && recContains(cols, names) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
 func recValidateMember(ctx context.Context, s *Session, t recTable) error {
 	seen := map[string]bool{}
 	for _, id := range t.Display {
@@ -105,6 +140,13 @@ func recValidateMember(ctx context.Context, s *Session, t recTable) error {
 	link, e := dictionarySuffix(t.path)
 	if e != nil {
 		return e
+	}
+	declared, e := recDeclaredKey(ctx, db, link, t)
+	if e != nil {
+		return e
+	}
+	if declared {
+		return nil
 	}
 	sqlText := "SELECT 1 FROM " + recIdent(t.owner) + "." + recIdent(t.table) + link + " GROUP BY " + strings.Join(cols, ",") + " HAVING COUNT(*) > 1 OR " + strings.Join(nulls, " OR ") + " FETCH FIRST 1 ROW ONLY"
 	var dummy int
