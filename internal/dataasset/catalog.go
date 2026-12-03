@@ -33,16 +33,15 @@ func markDiff(row gin.H) {
 		row["diffStatus"] = "LOCAL_CHANGED"
 	}
 }
-func catPage(c *gin.Context, db queryDB, projection, from, order string, p params, gen int64) (gin.H, error) {
+func catPage(c *gin.Context, db queryDB, projection, from, order string, p params, gen int64, cursor string) (gin.H, error) {
 	limit, e := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	if e != nil || limit < 1 || limit > 200 {
 		return nil, invalid("每页数量范围为 1 至 200")
 	}
-	offset, e := strconv.Atoi(c.DefaultQuery("cursor", "0"))
-	if c.Query("cursor") == "" {
-		offset = 0
-		e = nil
+	if cursor == "" {
+		cursor = "0"
 	}
+	offset, e := strconv.Atoi(cursor)
 	if e != nil || offset < 0 {
 		return nil, invalid("分页位置无效")
 	}
@@ -118,7 +117,7 @@ func tables(c *gin.Context, s *Session) (any, error) {
 	if e != nil {
 		return nil, e
 	}
-	result, e := catPage(c, s.DB, projection, from+" WHERE "+strings.Join(terms, " AND "), "s.id,t.table_name,t.id", p, g)
+	result, e := catPage(c, s.DB, projection, from+" WHERE "+strings.Join(terms, " AND "), "s.id,t.table_name,t.id", p, g, c.Query("cursor"))
 	if e != nil {
 		return nil, e
 	}
@@ -180,6 +179,7 @@ func columns(c *gin.Context, s *Session) (any, error) {
 	}
 	from := " FROM asset_columns c WHERE " + strings.Join(terms, " AND ")
 	order := "c.column_id NULLS LAST,c.internal_column_id,c.id"
+	cursor := c.Query("cursor")
 	if focus := c.Query("focusId"); focus != "" {
 		limit, e := strconv.Atoi(c.DefaultQuery("limit", "50"))
 		if e != nil || limit < 1 || limit > 200 {
@@ -191,11 +191,9 @@ func columns(c *gin.Context, s *Session) (any, error) {
 		if e != nil {
 			return nil, e
 		}
-		u := c.Request.URL.Query()
-		u.Set("cursor", strconv.Itoa((n-1)/limit*limit))
-		c.Request.URL.RawQuery = u.Encode()
+		cursor = strconv.Itoa((n - 1) / limit * limit)
 	}
-	return catPage(c, s.DB, colFields+","+meaningFields("c"), from, order, p, int64(t["generation"].(int)))
+	return catPage(c, s.DB, colFields+","+meaningFields("c"), from, order, p, int64(t["generation"].(int)), cursor)
 }
 func colDetail(c *gin.Context, s *Session) (any, error) {
 	ctx := c.Request.Context()

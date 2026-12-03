@@ -10,7 +10,7 @@ import (
 const tagFields = `TO_CHAR(id) "id",TO_CHAR(parent_id) "parentId",name "name",sort_order "sort",version "version"`
 
 func tags(c *gin.Context, s *Session) (any, error) {
-	return catPage(c, s.DB, tagFields, " FROM asset_tags ", "parent_id,sort_order,name,id", nil, 0)
+	return catPage(c, s.DB, tagFields, " FROM asset_tags ", "parent_id,sort_order,name,id", nil, 0, c.Query("cursor"))
 }
 func changeTag(c *gin.Context, s *Session) (any, error) {
 	var b struct {

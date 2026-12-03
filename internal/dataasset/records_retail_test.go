@@ -34,6 +34,7 @@ for line in sys.stdin:
   q=re.sub(r"FETCH FIRST (\d+) ROWS? ONLY",r"LIMIT \1",q)
   q=re.sub(r" FOR UPDATE OF [a-z.]+","",q)
   q=re.sub(r"OFFSET (:\d+) ROWS FETCH NEXT (:\d+) ROWS ONLY",r"LIMIT \2 OFFSET \1",q)
+  q=re.sub(r"SELECT id FROM asset_tags START WITH id=(:[0-9]+) CONNECT BY PRIOR id=parent_id",r"WITH RECURSIVE tree(id) AS (SELECT id FROM asset_tags WHERE id=\1 UNION ALL SELECT t.id FROM asset_tags t JOIN tree ON t.parent_id=tree.id) SELECT id FROM tree",q)
   q=re.sub(r"RETURNING id INTO :[0-9]+","",q)
   q=re.sub(r"SYSTIMESTAMP\s*\+\s*INTERVAL '(\d+)' (SECOND|MINUTE)",lambda m:"datetime('now','+"+m[1]+" "+m[2]+"')",q)
   comment=re.fullmatch(r"""COMMENT ON COLUMN "([^"]+)"\."([^"]+)"\."([^"]+)" IS '((?:[^']|'')*)'""",q,re.S)
