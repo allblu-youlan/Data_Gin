@@ -7,8 +7,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/godror/godror"
 )
 
 type YouzanDataset string
@@ -82,8 +80,7 @@ func (adapter *Adapter) QueryYouzan(ctx context.Context, dataset YouzanDataset, 
 	}
 	table := youzanTables[dataset]
 	statement, arguments := buildYouzanQuery(table, query)
-	arguments = append(arguments, godror.NumberAsString())
-	rows, err := adapter.db.QueryContext(ctx, statement, arguments...)
+	rows, err := adapter.db.QueryContext(ctx, statement, selectArguments(arguments)...)
 	if err != nil {
 		return nil, fmt.Errorf("query youzan %s: %w", dataset, err)
 	}
