@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"sort"
 	"strings"
 	"time"
 
@@ -149,7 +150,18 @@ started_at=COALESCE(started_at,SYSTIMESTAMP),attempt=attempt+1 WHERE id=:2 AND `
 			code = "EMPTY_REVIEW"
 			note = "未发现预期表，请复核范围与源账号权限"
 		}
-		_, reportErr := db.ExecContext(ctx, "UPDATE asset_runs SET status='FAILED',error_message=:1,error_code=:2,finished_at=SYSTIMESTAMP,lease_until=NULL WHERE id=:3 AND lease_token=:4 AND status='RUNNING'", note, code, j.id, j.token)
+		args := params{note, code}
+		update := "UPDATE asset_runs SET status='FAILED',error_message=:1,error_code=:2,finished_at=SYSTIMESTAMP,lease_until=NULL"
+		var difference *catalogDifference
+		if errors.As(err, &difference) {
+			b, marshalErr := json.Marshal(difference)
+			if marshalErr != nil {
+				return true, errors.Join(err, marshalErr)
+			}
+			update += ",counts_json=" + args.bind(textLob(string(b)))
+		}
+		idBind, tokenBind := args.bind(j.id), args.bind(j.token)
+		_, reportErr := db.ExecContext(ctx, update+" WHERE id="+idBind+" AND lease_token="+tokenBind+" AND status='RUNNING'", args...)
 		return true, errors.Join(err, reportErr)
 	}
 	return true, err
@@ -283,8 +295,13 @@ func (s sourceDirectory) verify(ctx context.Context, tableIDs map[string]string,
 	}
 	verified := map[string]string{}
 	for _, h := range again {
+		verified[h["table_name"]] = h["object_id"]
+	}
+	if e := compareCatalogKeys("", tableIDs, verified); e != nil {
+		return e
+	}
+	for _, h := range again {
 		name := h["table_name"]
-		verified[name] = h["object_id"]
 		cols, e := s.query(ctx, "SELECT column_name,internal_column_id FROM all_tab_cols# WHERE owner=:1 AND table_name=:2", s.owner, name)
 		if e != nil {
 			return e
@@ -293,14 +310,46 @@ func (s sourceDirectory) verify(ctx context.Context, tableIDs map[string]string,
 		if e != nil {
 			return e
 		}
-		if !maps.Equal(keys, identities[name]) {
-			return errCatalogChanged
+		if e = compareCatalogKeys(name, identities[name], keys); e != nil {
+			return e
 		}
 	}
-	if !maps.Equal(verified, tableIDs) {
-		return errCatalogChanged
-	}
 	return nil
+}
+
+// Record exact differing physical names with the failed run while leaving its
+// staged rows and the previous published catalog available for investigation.
+type catalogDifference struct {
+	TableName string   `json:"tableName,omitempty"`
+	Added     []string `json:"added,omitempty"`
+	Missing   []string `json:"missing,omitempty"`
+	Replaced  []string `json:"replaced,omitempty"`
+}
+
+func (*catalogDifference) Error() string { return errCatalogChanged.Error() }
+func (*catalogDifference) Unwrap() error { return errCatalogChanged }
+func compareCatalogKeys(table string, before, after map[string]string) error {
+	if maps.Equal(before, after) {
+		return nil
+	}
+	d := &catalogDifference{TableName: table}
+	for k, old := range before {
+		v, ok := after[k]
+		if !ok {
+			d.Missing = append(d.Missing, k)
+		} else if v != old {
+			d.Replaced = append(d.Replaced, k)
+		}
+	}
+	for k := range after {
+		if _, ok := before[k]; !ok {
+			d.Added = append(d.Added, k)
+		}
+	}
+	sort.Strings(d.Added)
+	sort.Strings(d.Missing)
+	sort.Strings(d.Replaced)
+	return d
 }
 
 // checkTableCount keeps a disappearing OWNER under review until an administrator

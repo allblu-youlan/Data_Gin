@@ -111,3 +111,11 @@ func TestPullEmptyScopeRequiresReview(t *testing.T) {
 		})
 	}
 }
+
+func TestCatalogDifferenceIdentifiesDiscrepancies(t *testing.T) {
+	e := compareCatalogKeys("Orders", map[string]string{"x": "1", "From": "2", "Work": "3"}, map[string]string{"x": "4", "From": "2", "To": "5"})
+	var diff *catalogDifference
+	if !errors.As(e, &diff) || !errors.Is(e, errCatalogChanged) || diff.TableName != "Orders" || fmt.Sprint(diff.Added) != "[To]" || fmt.Sprint(diff.Missing) != "[Work]" || fmt.Sprint(diff.Replaced) != "[x]" {
+		t.Fatal(diff)
+	}
+}

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
+
 	"strconv"
 	"strings"
 
@@ -82,8 +82,8 @@ func (j pullJob) publish(ctx context.Context, db *sql.DB, tables map[string]stri
 					business++
 				}
 			}
-			if !maps.Equal(keys, columns[name]) {
-				return errCatalogChanged
+			if err := compareCatalogKeys(name, columns[name], keys); err != nil {
+				return err
 			}
 			if err := j.markMissing(ctx, tx, "asset_columns", "table_id", id); err != nil {
 				return err
@@ -93,8 +93,11 @@ func (j pullJob) publish(ctx context.Context, db *sql.DB, tables map[string]stri
 				return err
 			}
 			storedKeys, err := columnIdentityMap(stored)
-			if err != nil || !maps.Equal(storedKeys, keys) {
-				return errCatalogChanged
+			if err != nil {
+				return err
+			}
+			if err := compareCatalogKeys(name, keys, storedKeys); err != nil {
+				return err
 			}
 			totals.SourceBusiness += business
 			totals.SourceTechnical += technical
@@ -109,7 +112,10 @@ func (j pullJob) publish(ctx context.Context, db *sql.DB, tables map[string]stri
 				return err
 			}
 		}
-		if !maps.Equal(seen, tables) || totals.SourceBusiness != totals.StoredBusiness || totals.SourceTechnical != totals.StoredTechnical {
+		if err := compareCatalogKeys("", tables, seen); err != nil {
+			return err
+		}
+		if totals.SourceBusiness != totals.StoredBusiness || totals.SourceTechnical != totals.StoredTechnical {
 			return errCatalogChanged
 		}
 		if j.tableID == "" {
