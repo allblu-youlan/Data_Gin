@@ -3,6 +3,7 @@ package dataasset
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -189,17 +190,18 @@ func ProcessNextWrite(ctx context.Context, db *sql.DB, session WorkerSession) (b
 				return e
 			}
 		}
-		var remaining, pending, success, total int
-		e = tx.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN status='QUEUED' THEN 1 END),COUNT(CASE WHEN status='VERIFY_PENDING' THEN 1 END),COUNT(CASE WHEN status IN ('APPLIED','ALREADY_APPLIED') THEN 1 END),COUNT(*) FROM asset_run_items WHERE run_id=:1`, run).Scan(&remaining, &pending, &success, &total)
+		var remaining, pending, success, conflicts, total int
+		e = tx.QueryRowContext(ctx, `SELECT COUNT(CASE WHEN status='QUEUED' THEN 1 END),COUNT(CASE WHEN status='VERIFY_PENDING' THEN 1 END),COUNT(CASE WHEN status IN ('APPLIED','ALREADY_APPLIED') THEN 1 END),COUNT(CASE WHEN status='CONFLICT' THEN 1 END),COUNT(*) FROM asset_run_items WHERE run_id=:1`, run).Scan(&remaining, &pending, &success, &conflicts, &total)
 		if e != nil {
 			return e
 		}
+		counts, _ := json.Marshal(map[string]int{"total": total, "success": success, "failed": total - remaining - pending - success - conflicts, "conflict": conflicts, "pending": pending, "queued": remaining})
 		if remaining+pending > 0 {
 			delay := "SYSTIMESTAMP"
 			if remaining == 0 {
 				delay += " + INTERVAL '30' SECOND"
 			}
-			_, e = tx.ExecContext(ctx, "UPDATE asset_runs SET lease_until="+delay+" WHERE id=:1", run)
+			_, e = tx.ExecContext(ctx, "UPDATE asset_runs SET counts_json=:1,lease_until="+delay+" WHERE id=:2", string(counts), run)
 			return e
 		}
 		state := "SUCCEEDED"
@@ -208,7 +210,7 @@ func ProcessNextWrite(ctx context.Context, db *sql.DB, session WorkerSession) (b
 		} else if success != total {
 			state = "PARTIAL"
 		}
-		_, e = tx.ExecContext(ctx, "UPDATE asset_runs SET status=:1,finished_at=SYSTIMESTAMP,lease_until=NULL WHERE id=:2", state, run)
+		_, e = tx.ExecContext(ctx, "UPDATE asset_runs SET status=:1,counts_json=:2,finished_at=SYSTIMESTAMP,lease_until=NULL WHERE id=:3", state, string(counts), run)
 		return e
 	})
 	return true, e

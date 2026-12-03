@@ -51,5 +51,10 @@ func runs(c *gin.Context, s *Session) (any, error) {
 	if !strings.HasSuffix(c.FullPath(), "/items") {
 		return r, nil
 	}
-	return catPage(c, s.DB, `TO_CHAR(i.id) "id",TO_CHAR(i.target_id) "targetId",i.target_type "type",i.action "action",i.old_text "oldText",i.desired_text "targetText",i.readback_text "readbackText",i.status "status",i.error_message "reason",CASE WHEN i.target_type='TABLE' THEN (SELECT t.table_name FROM asset_tables t WHERE t.id=i.target_id) ELSE (SELECT t.table_name||'.'||c.column_name FROM asset_columns c JOIN asset_tables t ON t.id=c.table_id WHERE c.id=i.target_id) END "path"`, " FROM asset_run_items i WHERE i.run_id=:1", "i.id", params{id}, 0, c.Query("cursor"))
+	itemParams := params{id}
+	itemsFrom := " FROM asset_run_items i WHERE i.run_id=:1"
+	if status := c.Query("status"); status != "" {
+		itemsFrom += " AND i.status=" + itemParams.bind(status)
+	}
+	return catPage(c, s.DB, `TO_CHAR(i.id) "id",TO_CHAR(i.target_id) "targetId",i.target_type "type",i.action "action",i.old_text "oldText",i.desired_text "targetText",i.readback_text "readbackText",i.status "status",i.error_message "reason",CASE WHEN i.target_type='TABLE' THEN (SELECT t.table_name FROM asset_tables t WHERE t.id=i.target_id) ELSE (SELECT t.table_name||'.'||c.column_name FROM asset_columns c JOIN asset_tables t ON t.id=c.table_id WHERE c.id=i.target_id) END "path"`, itemsFrom, "i.id", itemParams, 0, c.Query("cursor"))
 }

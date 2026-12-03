@@ -204,10 +204,12 @@ func enqueueWrite(ctx context.Context, s *Session, b submitInput, retry bool) (s
 	e := inTx(ctx, s.DB, func(tx *sql.Tx) error {
 		var src, scope string
 		where := "kind='PREVIEW' AND lease_token=:1 AND actor_id=:2"
+		args := []any{b.PreviewToken, s.Actor}
 		if retry {
-			where = "kind='WRITEBACK' AND id=:1 AND actor_id=:2"
+			where = "kind='WRITEBACK' AND id=:1 AND status IN ('PARTIAL','FAILED')"
+			args = args[:1]
 		}
-		e := tx.QueryRowContext(ctx, "SELECT id,scope_id FROM asset_runs WHERE "+where, b.PreviewToken, s.Actor).Scan(&src, &scope)
+		e := tx.QueryRowContext(ctx, "SELECT id,scope_id FROM asset_runs WHERE "+where, args...).Scan(&src, &scope)
 		if e == sql.ErrNoRows {
 			return stale("预览凭据或原任务无效")
 		}
@@ -259,7 +261,9 @@ func enqueueWrite(ctx context.Context, s *Session, b submitInput, retry bool) (s
 			status = "FAILED"
 		}
 		for _, id := range ids {
-			res, e := tx.ExecContext(ctx, `INSERT INTO asset_run_items(run_id,target_type,target_id,expected_version,object_id,internal_column_id,base_text,old_text,desired_text,action,status) SELECT :1,target_type,target_id,expected_version,object_id,internal_column_id,base_text,old_text,desired_text,action,'QUEUED' FROM asset_run_items WHERE run_id=:2 AND id=:3 AND status=:4`, rid, src, id, status)
+			res, e := tx.ExecContext(ctx, `INSERT INTO asset_run_items(run_id,target_type,target_id,expected_version,object_id,internal_column_id,base_text,old_text,desired_text,action,status) SELECT :1,target_type,target_id,expected_version,object_id,internal_column_id,base_text,old_text,desired_text,action,'QUEUED' FROM asset_run_items i WHERE run_id=:2 AND i.id=:3 AND i.status=:4
+ AND ((i.target_type='COLUMN' AND EXISTS (SELECT 1 FROM asset_columns c WHERE c.id=i.target_id AND c.presence='PRESENT' AND c.version=i.expected_version AND c.internal_column_id=i.internal_column_id))
+ OR (i.target_type='TABLE' AND EXISTS (SELECT 1 FROM asset_tables t WHERE t.id=i.target_id AND t.presence='PRESENT' AND t.version=i.expected_version AND t.object_id=i.object_id)))`, rid, src, id, status)
 			if e != nil {
 				return e
 			}
@@ -268,7 +272,7 @@ func enqueueWrite(ctx context.Context, s *Session, b submitInput, retry bool) (s
 				return e
 			}
 			if n != 1 {
-				return stale("所选项不在当前可执行清单")
+				return stale("所选项或释义版本已变化，请重新预览")
 			}
 		}
 		return audit(ctx, tx, scope, s.Actor, "RUN", result, "WRITEBACK_SUBMIT", gin.H{"sourceRun": src}, gin.H{"itemIds": ids})

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"net/http/httptest"
@@ -22,7 +23,7 @@ func TestWritebackPreviewPartialReadbackAndRetry(t *testing.T) {
  ALTER TABLE asset_tables ADD identity_slot DEFAULT 0;
  ALTER TABLE asset_columns ADD identity_slot DEFAULT 0;
  ALTER TABLE asset_columns ADD source_observed_at;
- CREATE TABLE asset_runs(id INTEGER PRIMARY KEY,scope_id TEXT,actor_id TEXT,kind,request_key,request_hash,generation,status DEFAULT 'QUEUED',lease_token,lease_until,started_at,finished_at,attempt DEFAULT 0);
+ CREATE TABLE asset_runs(id INTEGER PRIMARY KEY,scope_id TEXT,actor_id TEXT,kind,request_key,request_hash,generation,status DEFAULT 'QUEUED',lease_token,lease_until,counts_json,started_at,finished_at,attempt DEFAULT 0);
  CREATE TABLE asset_run_items(id INTEGER PRIMARY KEY,run_id INTEGER,target_type,target_id TEXT,expected_version,object_id TEXT,internal_column_id TEXT,base_text,old_text,desired_text,action,status,error_message,readback_text);
  INSERT INTO asset_tables(id,scope_id,table_name,object_id,presence) VALUES('7','1','REGIONS','123','PRESENT');
  INSERT INTO asset_scope_roles VALUES('1','9',null);
@@ -133,4 +134,13 @@ func TestWritebackPreviewPartialReadbackAndRetry(t *testing.T) {
 	if e = catalog.QueryRow("SELECT status FROM asset_runs WHERE id=:1", retryID).Scan(&state); e != nil || state != "SUCCEEDED" {
 		t.Fatal(state, e)
 	}
+	// An edit after a preview must reject submission before any new job can run.
+	fresh := invoke(preview, gin.H{"scopeId": "1", "items": []gin.H{{"type": "COLUMN", "id": "1", "version": 3, "action": "WRITE"}}}).(gin.H)
+	retailExec(t, catalog, "UPDATE asset_columns SET version=version+1 WHERE id=1")
+	_, e = enqueueWrite(ctx, s, submitInput{PreviewToken: fresh["previewToken"].(string), ItemIDs: []string{fresh["items"].([]gin.H)[0]["itemId"].(string)}, RequestKey: "stale"}, false)
+	var problem apiError
+	if !errors.As(e, &problem) || problem.status != 409 {
+		t.Fatal("提交过期预览未拒绝", e)
+	}
+
 }

@@ -106,6 +106,10 @@ func assetRows(ctx context.Context, db queryDB, q string, args ...any) ([]gin.H,
 			}
 			if v != nil {
 				switch k {
+				case "counts":
+					if raw, ok := v.(string); ok {
+						v = json.RawMessage(raw)
+					}
 				case "version", "tagVersion", "profileVersion", "position", "sort", "sortOrder", "generation", "dataScale", "dataLength", "dataPrecision", "charLength", "totalCount", "businessCount", "technicalCount", "filledCount", "attempt", "tableCount", "columnCount", "declaredLength", "defaultLength", "internalPosition", "segmentPosition":
 					n, err := strconv.Atoi(fmt.Sprint(v))
 					if err != nil {
