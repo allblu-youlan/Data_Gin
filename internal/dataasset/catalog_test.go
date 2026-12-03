@@ -30,3 +30,15 @@ func TestEmptyScopeDenies(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+func TestTypeSpecKeepsDeclaredParameters(t *testing.T) {
+	for _, tt := range []struct {
+		r    gin.H
+		want string
+	}{
+		{gin.H{"dataType": "NUMBER"}, "NUMBER"}, {gin.H{"dataType": "NUMBER", "dataPrecision": 12, "dataScale": 0}, "NUMBER(12,0)"}, {gin.H{"dataType": "NUMBER", "dataScale": -2}, "NUMBER(*,-2)"}, {gin.H{"dataType": "FLOAT", "dataPrecision": 22}, "FLOAT(22)"}, {gin.H{"dataType": "VARCHAR2", "charUsed": "C", "charLength": 30, "dataLength": 120}, "VARCHAR2(30 CHAR)"}, {gin.H{"dataType": "VARCHAR2", "charUsed": "B", "declaredLength": 30}, "VARCHAR2(30 BYTE)"}, {gin.H{"dataType": "TIMESTAMP(6) WITH LOCAL TIME ZONE"}, "TIMESTAMP(6) WITH LOCAL TIME ZONE"},
+	} {
+		if got := typeSpec(tt.r); got != tt.want {
+			t.Fatal(got, tt.want)
+		}
+	}
+}

@@ -2,7 +2,6 @@ package dataasset
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,7 +21,7 @@ func meaningFields(a string) string {
 
 const tableFields = `s.owner "owner",TO_CHAR(s.id) "scopeId",t.table_name "tableName",t.tag_version "tagVersion"`
 const visibility = `CASE WHEN c.hidden_column=1 AND c.user_generated=0 THEN 'TECHNICAL' WHEN c.hidden_column=1 THEN 'INVISIBLE' ELSE 'VISIBLE' END`
-const colFields = `c.column_name "columnName",c.data_type "dataType",c.data_length "dataLength",c.char_length "charLength",c.char_used "charUsed",c.data_precision "dataPrecision",c.data_scale "dataScale",c.nullable "nullable",` + visibility + ` "visibility"`
+const colFields = `c.column_name "columnName",c.data_type "dataType",c.data_length "dataLength",c.char_length "charLength",c.char_col_decl_length "declaredLength",c.char_used "charUsed",c.data_precision "dataPrecision",c.data_scale "dataScale",c.nullable "nullable",` + visibility + ` "visibility"`
 
 func markDiff(row gin.H) {
 	switch {
@@ -64,6 +63,9 @@ func catPage(c *gin.Context, db queryDB, projection, from, order string, p param
 		next = strconv.Itoa(offset + limit)
 	}
 	for _, r := range rows {
+		if _, ok := r["dataType"]; ok {
+			r["typeSpec"] = typeSpec(r)
+		}
 		if _, ok := r["mode"]; ok {
 			markDiff(r)
 		}
@@ -83,7 +85,20 @@ func contains(expr string, p *params, v string) string {
 func emptyMeaning(a string) string { return "NVL(LENGTH(TRIM(" + effective(a) + ")),0)=0" }
 func tables(c *gin.Context, s *Session) (any, error) {
 	var p params
+	projection := tableFields + "," + meaningFields("t")
+	from := catalogJoin
+	q := strings.TrimSpace(c.Query("q"))
+	if q != "" {
+		from += " LEFT JOIN (SELECT c.table_id, MIN(c.id) AS matched_id FROM asset_columns c WHERE c.presence='PRESENT' AND " + visibility + "<>'TECHNICAL' AND (" + contains("c.column_name", &p, q) + " OR " + contains(effective("c"), &p, q) + ") GROUP BY c.table_id) hit ON hit.table_id=t.id "
+		projection += `,TO_CHAR(hit.matched_id) "matchedColumnId"`
+	}
 	terms := []string{p.scope("s", s.Roles)}
+	if q != "" {
+		terms = append(terms, "("+contains("t.table_name", &p, q)+" OR "+contains(effective("t"), &p, q)+" OR hit.matched_id IS NOT NULL)")
+	}
+	if c.Query("presence") == "" {
+		terms = append(terms, "t.identity_slot=0")
+	}
 	for _, f := range [][2]string{{"scopeId", "s.id"}, {"owner", "s.owner"}, {"readDsId", "s.read_ds_id"}, {"presence", "t.presence"}} {
 		if v := c.Query(f[0]); v != "" {
 			terms = append(terms, f[1]+"="+p.bind(v))
@@ -99,35 +114,20 @@ func tables(c *gin.Context, s *Session) (any, error) {
 	if c.Query("missingMeaning") == "true" {
 		terms = append(terms, "("+emptyMeaning("t")+" OR EXISTS (SELECT 1"+business+emptyMeaning("c")+"))")
 	}
-	projection := tableFields + "," + meaningFields("t")
-	q := strings.TrimSpace(c.Query("q"))
-	if q != "" {
-		// Each placeholder occurs once. Oracle's positional binding counts SQL occurrences.
-		match := func() string {
-			return "(" + contains("c.column_name", &p, q) + " OR " + contains(effective("c"), &p, q) + ")"
-		}
-		terms = append(terms, "("+contains("t.table_name", &p, q)+" OR "+contains(effective("t"), &p, q)+" OR EXISTS (SELECT 1"+business+match()+"))")
-	}
 	g, e := catGeneration(c.Request.Context(), s)
 	if e != nil {
 		return nil, e
 	}
-	result, e := catPage(c, s.DB, projection, catalogJoin+" WHERE "+strings.Join(terms, " AND "), "s.id,t.table_name,t.id", p, g)
+	result, e := catPage(c, s.DB, projection, from+" WHERE "+strings.Join(terms, " AND "), "s.id,t.table_name,t.id", p, g)
 	if e != nil {
 		return nil, e
 	}
-	if q != "" {
-		for _, r := range result["items"].([]gin.H) {
-			var f params
-			match := "SELECT TO_CHAR(c.id) FROM asset_columns c WHERE c.table_id=" + f.bind(r["id"]) + " AND c.presence='PRESENT' AND " + visibility + "<>'TECHNICAL' AND (" + contains("c.column_name", &f, q) + " OR " + contains(effective("c"), &f, q) + ") ORDER BY c.column_id NULLS LAST,c.id FETCH FIRST 1 ROW ONLY"
-			var id string
-			e = s.DB.QueryRowContext(c.Request.Context(), match, f...).Scan(&id)
-			if e == nil {
-				r["matchedColumnId"] = id
-			} else if e != sql.ErrNoRows {
-				return nil, e
-			}
-		}
+	after, e := catGeneration(c.Request.Context(), s)
+	if e != nil {
+		return nil, e
+	}
+	if g != after {
+		return nil, stale("目录已更新，请重新加载")
 	}
 	return result, nil
 }
@@ -167,7 +167,9 @@ func columns(c *gin.Context, s *Session) (any, error) {
 	if q := c.Query("q"); q != "" {
 		terms = append(terms, "("+contains("c.column_name", &p, q)+" OR "+contains(effective("c"), &p, q)+")")
 	}
-	if q := c.Query("visibility"); q != "" {
+	if q := c.Query("visibility"); q == "BUSINESS" {
+		terms = append(terms, visibility+"<>'TECHNICAL'")
+	} else if q != "" {
 		terms = append(terms, visibility+"="+p.bind(q))
 	}
 	if q := c.Query("presence"); q != "" {
@@ -199,21 +201,20 @@ func colDetail(c *gin.Context, s *Session) (any, error) {
 	ctx := c.Request.Context()
 	var p params
 	from := columnJoin + " WHERE t.id=" + p.bind(c.Param("id")) + " AND c.id=" + p.bind(c.Param("col")) + " AND " + p.scope("s", s.Roles)
-	r, e := assetOne(ctx, s.DB, "SELECT "+colFields+","+meaningFields("c")+`,c.virtual_column "virtualColumn",c.identity_column "identityColumn",c.default_expression "defaultExpression",c.virtual_expression "virtualExpression",c.identity_generation_type "identityGenerationType",c.identity_sequence_name "identitySequenceName",c.identity_options "identityOptions",c.default_on_null "defaultOnNull",c.expression_read_state "readState"`+from, p...)
+	r, e := assetOne(ctx, s.DB, "SELECT "+colFields+","+meaningFields("c")+`,c.column_id "position",c.internal_column_id "internalPosition",c.segment_column_id "segmentPosition",c.qualified_col_name "qualifiedColName",c.data_type_owner "dataTypeOwner",c.data_type_mod "dataTypeMod",c.collation "collation",c.character_set_name "characterSetName",c.user_generated "userGenerated",c.hidden_column "hiddenColumn",c.default_length "defaultLength",c.virtual_column "virtualColumn",c.identity_column "identityColumn",c.default_expression "defaultExpression",c.virtual_expression "virtualExpression",c.identity_generation_type "identityGenerationType",c.identity_sequence_name "identitySequenceName",c.identity_options "identityOptions",c.default_on_null "defaultOnNull",c.expression_read_state "readState"`+from, p...)
 	if e != nil {
 		return nil, e
 	}
 	markDiff(r)
-	constraints, e := assetRows(ctx, s.DB, `SELECT a.constraint_name "name",a.constraint_type "type",v.position "position",a.status "status",a.search_condition "expression" FROM asset_constraint_columns v JOIN asset_constraints a ON a.id=v.constraint_id WHERE v.column_id=:1 ORDER BY a.id,v.position`, r["id"])
-	if e != nil {
+	r["typeSpec"] = typeSpec(r)
+	generation := gin.H{}
+	for _, k := range []string{"virtualColumn", "identityColumn", "defaultLength", "defaultExpression", "virtualExpression", "defaultOnNull", "identityGenerationType", "identitySequenceName", "identityOptions", "readState"} {
+		generation[k] = r[k]
+	}
+	r["generationInfo"] = generation
+	if e = columnMemberships(ctx, s, r); e != nil {
 		return nil, e
 	}
-	r["constraints"] = constraints
-	indexes, e := assetRows(ctx, s.DB, `SELECT a.index_name "name",v.position "position",v.descend "direction",v.column_expression "expression" FROM asset_index_columns v JOIN asset_indexes a ON a.id=v.index_id WHERE v.column_id=:1 ORDER BY a.id,v.position`, r["id"])
-	if e != nil {
-		return nil, e
-	}
-	r["indexes"] = indexes
 	r["profile"], e = readProfile(ctx, s.DB, c.Param("col"))
 	return r, e
 }

@@ -24,7 +24,8 @@ func scopeInfo(ctx context.Context, db queryDB, s *Session, id string, lock bool
 func scopes(c *gin.Context, s *Session) (any, error) {
 	var p params
 	w := p.scope("s", s.Roles)
-	result, e := catPage(c, s.DB, scopeFields, " FROM asset_scopes s WHERE "+w, "s.owner,s.id", p, 0)
+	projection := scopeFields + `,(SELECT COUNT(*) FROM asset_tables t WHERE t.scope_id=s.id AND t.presence='PRESENT') "tableCount",(SELECT COUNT(*) FROM asset_columns c JOIN asset_tables t ON c.table_id=t.id WHERE t.scope_id=s.id AND t.presence='PRESENT' AND c.presence='PRESENT') "columnCount"`
+	result, e := catPage(c, s.DB, projection, " FROM asset_scopes s WHERE "+w, "s.owner,s.id", p, 0)
 	if e != nil {
 		return nil, e
 	}

@@ -69,7 +69,14 @@ func saveProfile(c *gin.Context, s *Session) (any, error) {
 			if json.Unmarshal(v, &text) != nil {
 				return invalid("资料属性应为文本或空值")
 			}
-			set = append(set, f[1]+"="+p.bind(text))
+			var value any = text
+			switch f[0] {
+			case "businessDefinition", "nullMeaning", "valueRule", "sourceNote", "exampleText":
+				if text != nil {
+					value = textLob(*text)
+				}
+			}
+			set = append(set, f[1]+"="+p.bind(value))
 			delete(body.Changes, f[0])
 		}
 		if v, ok := body.Changes["enumValues"]; ok {
@@ -89,7 +96,7 @@ func saveProfile(c *gin.Context, s *Session) (any, error) {
 					return invalid("枚举代码须唯一且有显示名称")
 				}
 				seen[i.Code] = true
-				if _, e = tx.ExecContext(ctx, "INSERT INTO asset_column_enum_values(column_id,code,label,sort_order,note) VALUES(:1,:2,:3,:4,:5)", col, i.Code, i.Label, i.SortOrder, i.Note); e != nil {
+				if _, e = tx.ExecContext(ctx, "INSERT INTO asset_column_enum_values(column_id,code,label,sort_order,note) VALUES(:1,:2,:3,:4,:5)", col, i.Code, i.Label, i.SortOrder, textLob(i.Note)); e != nil {
 					return e
 				}
 			}

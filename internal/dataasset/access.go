@@ -106,7 +106,7 @@ func assetRows(ctx context.Context, db queryDB, q string, args ...any) ([]gin.H,
 			}
 			if v != nil {
 				switch k {
-				case "version", "tagVersion", "profileVersion", "position", "sort", "sortOrder", "generation", "dataScale", "dataLength", "dataPrecision", "charLength", "totalCount", "businessCount", "technicalCount", "filledCount", "attempt":
+				case "version", "tagVersion", "profileVersion", "position", "sort", "sortOrder", "generation", "dataScale", "dataLength", "dataPrecision", "charLength", "totalCount", "businessCount", "technicalCount", "filledCount", "attempt", "tableCount", "columnCount", "declaredLength", "defaultLength", "internalPosition", "segmentPosition":
 					n, err := strconv.Atoi(fmt.Sprint(v))
 					if err != nil {
 						return nil, err
@@ -160,5 +160,5 @@ func auditJSON(b []byte) any {
 	if string(b) == "null" {
 		return nil
 	}
-	return string(b)
+	return textLob(string(b))
 }

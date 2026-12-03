@@ -72,7 +72,7 @@ func saveMeanings(c *gin.Context, s *Session) (any, error) {
 				return invalid("不支持的释义操作")
 			}
 			name, _, _ := targetInTable(item.Type)
-			_, e = tx.ExecContext(ctx, "UPDATE "+name+" SET meaning_mode=:1,local_text=:2,base_comment=:3,updated_by=:4,updated_at=SYSTIMESTAMP,version=version+1 WHERE id=:5", mode, local, base, s.Actor, item.ID)
+			_, e = tx.ExecContext(ctx, "UPDATE "+name+" SET meaning_mode=:1,local_text=:2,base_comment=:3,updated_by=:4,updated_at=SYSTIMESTAMP,version=version+1 WHERE id=:5", mode, meaningLOB(local), meaningLOB(base), s.Actor, item.ID)
 			if e != nil {
 				return e
 			}
@@ -90,3 +90,5 @@ func saveMeanings(c *gin.Context, s *Session) (any, error) {
 	})
 	return gin.H{"items": out}, e
 }
+
+func meaningLOB(value any) any { s, _ := value.(string); return textLob(s) }
