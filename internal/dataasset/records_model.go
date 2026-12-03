@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -190,17 +189,6 @@ func recContains(all, required []string) bool {
 }
 func recIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 
-var recLinkPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_$#]*(\.[A-Za-z][A-Za-z0-9_$#]*)*$`)
-
-func recSuffix(path string) (string, error) {
-	if path == "DIRECT" {
-		return "", nil
-	}
-	if !recLinkPattern.MatchString(path) {
-		return "", recStale
-	}
-	return "@" + path, nil
-}
 func recDataKind(s string) string {
 	switch s {
 	case "NUMBER", "FLOAT":

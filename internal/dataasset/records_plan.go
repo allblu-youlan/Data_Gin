@@ -149,6 +149,9 @@ func buildRecPlan(t recTable, filters []recFilter, relation string, after []stri
 	for _, cond := range conds {
 		fields = append(fields, "CASE WHEN "+cond+" THEN 1 ELSE 0 END")
 	}
+	for i := range fields {
+		fields[i] += " AS v" + strconv.Itoa(i+1)
+	}
 	where := []string{"(" + strings.Join(conds, " OR ") + ")"}
 	filterSQL, e := p.equal(t, filters)
 	if e != nil {
@@ -170,7 +173,7 @@ func buildRecPlan(t recTable, filters []recFilter, relation string, after []stri
 		}
 		order = append(order, recIdent(col.Name))
 	}
-	suffix, e := recSuffix(t.path)
+	suffix, e := dictionarySuffix(t.path)
 	if e != nil {
 		return p, e
 	}
