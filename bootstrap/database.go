@@ -112,7 +112,7 @@ func ApplySchemaMigrations() (resultErr error) {
 	}
 	if currentApplied {
 		console.Info("database schema is current: %s", schemaMigrationVersion)
-		return applyOpenMonitoringPermissionMigration(db)
+		return applyModulePermissions(db)
 	}
 	baselineVersion, baselineApplied, err := appliedSchemaMigrationBaseline(
 		db,
@@ -147,7 +147,7 @@ func ApplySchemaMigrations() (resultErr error) {
 	if err := db.Create(&marker).Error; err != nil {
 		return fmt.Errorf("write schema migration marker: %w", err)
 	}
-	return applyOpenMonitoringPermissionMigration(db)
+	return applyModulePermissions(db)
 }
 
 func finalizeOfficeMessageMigration(db *gorm.DB) error {
