@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gin-biz-web-api/pkg/responses"
 	"github.com/gin-gonic/gin"
 )
 
@@ -17,11 +18,14 @@ type Access struct {
 	Require func(string) gin.HandlerFunc
 }
 type Session struct {
-	DB      *sql.DB
-	Acquire func(context.Context, string) (*sql.DB, func(), error)
-	Actor   string
-	Roles   []string
-	Close   func()
+	Manage, Writeback bool
+	Admin             bool
+	ValidateRoles     func(context.Context, []string) error
+	DB                *sql.DB
+	Acquire           func(context.Context, string) (*sql.DB, func(), error)
+	Actor             string
+	Roles             []string
+	Close             func()
 }
 type apiError struct {
 	status  int
@@ -44,7 +48,7 @@ func (a Access) handle(status int, fn endpoint) gin.HandlerFunc {
 			result, err = fn(c, s)
 		}
 		if err == nil {
-			c.JSON(status, gin.H{"code": 0, "msg": "成功", "data": result})
+			responses.New(c).ToResponseWithStatus(status, result)
 			return
 		}
 		e := apiError{503, "资产服务暂时不可用", nil}
@@ -148,6 +152,13 @@ func audit(ctx context.Context, tx *sql.Tx, scope, actor, kind, id, action strin
 	if e != nil {
 		return e
 	}
-	_, e = tx.ExecContext(ctx, "INSERT INTO asset_audit_events(scope_id,actor_id,target_type,target_id,action,before_json,after_json,result) VALUES(:1,:2,:3,:4,:5,:6,:7,'SUCCESS')", scope, actor, kind, id, action, string(b), string(a))
+	_, e = tx.ExecContext(ctx, "INSERT INTO asset_audit_events(scope_id,actor_id,target_type,target_id,action,before_json,after_json,result) VALUES(:1,:2,:3,:4,:5,:6,:7,'SUCCESS')", scope, actor, kind, id, action, auditJSON(b), auditJSON(a))
 	return e
+}
+
+func auditJSON(b []byte) any {
+	if string(b) == "null" {
+		return nil
+	}
+	return string(b)
 }
