@@ -114,7 +114,22 @@ func TestWritebackPreviewPartialReadbackAndRetry(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	// Simulate a process loss after source DDL but before catalog accounting.
+	item, claimed, err := claimWriteItem(ctx, catalog, retryID, "lost-worker")
+	if err != nil || !claimed {
+		t.Fatal(claimed, err)
+	}
+	retailExec(t, source, "UPDATE all_col_comments SET comments='销售区域名称' WHERE column_name='NO_GRANT'")
+	retailExec(t, catalog, "UPDATE asset_runs SET lease_until='2000-01-01' WHERE id=:1", retryID)
+	retailExec(t, catalog, "UPDATE asset_columns SET version=version+1,local_text='更新的本地标题' WHERE id='2'")
 	worker()
+	var recovered, latest string
+	if e = catalog.QueryRow("SELECT status FROM asset_run_items WHERE id=:1", item.id).Scan(&recovered); e != nil || recovered != "ALREADY_APPLIED" {
+		t.Fatal(recovered, e)
+	}
+	if e = catalog.QueryRow("SELECT local_text FROM asset_columns WHERE id='2'").Scan(&latest); e != nil || latest != "更新的本地标题" {
+		t.Fatal(latest, e)
+	}
 	if e = catalog.QueryRow("SELECT status FROM asset_runs WHERE id=:1", retryID).Scan(&state); e != nil || state != "SUCCEEDED" {
 		t.Fatal(state, e)
 	}

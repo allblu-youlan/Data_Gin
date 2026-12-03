@@ -96,12 +96,43 @@ func (i writeItem) unavailable(msg string) writeResult {
 	return writeResult{status: status, reason: msg}
 }
 
+const availableWrite = `kind='WRITEBACK' AND (status='QUEUED' OR (status='RUNNING' AND lease_until<=SYSTIMESTAMP))`
+
+// Mark the item before crossing the catalog/source transaction boundary. If the
+// process dies after COMMENT, a replacement knows that a readback is outstanding.
+func claimWriteItem(ctx context.Context, db *sql.DB, run, token string) (writeItem, bool, error) {
+	var item writeItem
+	var claimed bool
+	e := inTx(ctx, db, func(tx *sql.Tx) error {
+		res, e := tx.ExecContext(ctx, "UPDATE asset_runs SET status='RUNNING',lease_token=:1,lease_until=SYSTIMESTAMP+INTERVAL '45' SECOND,started_at=COALESCE(started_at,SYSTIMESTAMP),attempt=attempt+1 WHERE id=:2 AND "+availableWrite, token, run)
+		if e != nil {
+			return e
+		}
+		n, e := res.RowsAffected()
+		if e != nil || n != 1 {
+			return e
+		}
+		claimed = true
+		e = tx.QueryRowContext(ctx, `SELECT id,target_type,target_id,action,object_id,internal_column_id,status,expected_version,old_text,desired_text FROM asset_run_items WHERE run_id=:1 AND status IN ('QUEUED','VERIFY_PENDING') ORDER BY CASE WHEN status='QUEUED' THEN 0 ELSE 1 END,id FETCH FIRST 1 ROW ONLY`, run).Scan(&item.id, &item.kind, &item.target, &item.action, &item.object, &item.column, &item.status, &item.version, &item.old, &item.desired)
+		if e == sql.ErrNoRows {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		if item.status == "QUEUED" {
+			_, e = tx.ExecContext(ctx, "UPDATE asset_run_items SET status='VERIFY_PENDING' WHERE id=:1", item.id)
+		}
+		return e
+	})
+	return item, claimed, e
+}
+
 // One item is committed at a time. A live transaction locks the run while
 // touching the source. Expired claims can be taken over after a replica exits.
 func ProcessNextWrite(ctx context.Context, db *sql.DB, session WorkerSession) (bool, error) {
-	const available = `kind='WRITEBACK' AND (status='QUEUED' OR (status='RUNNING' AND lease_until<=SYSTIMESTAMP))`
 	var run, actor, scopeID string
-	e := db.QueryRowContext(ctx, "SELECT id,actor_id,scope_id FROM asset_runs WHERE "+available+" ORDER BY id FETCH FIRST 1 ROW ONLY").Scan(&run, &actor, &scopeID)
+	e := db.QueryRowContext(ctx, "SELECT id,actor_id,scope_id FROM asset_runs WHERE "+availableWrite+" ORDER BY id FETCH FIRST 1 ROW ONLY").Scan(&run, &actor, &scopeID)
 	if e == sql.ErrNoRows {
 		return false, nil
 	}
@@ -109,12 +140,8 @@ func ProcessNextWrite(ctx context.Context, db *sql.DB, session WorkerSession) (b
 		return false, e
 	}
 	token := uuid.NewString()
-	res, e := db.ExecContext(ctx, "UPDATE asset_runs SET status='RUNNING',lease_token=:1,lease_until=SYSTIMESTAMP+INTERVAL '45' SECOND,started_at=COALESCE(started_at,SYSTIMESTAMP),attempt=attempt+1 WHERE id=:2 AND "+available, token, run)
-	if e != nil {
-		return false, e
-	}
-	n, e := res.RowsAffected()
-	if n == 0 || e != nil {
+	item, claimed, e := claimWriteItem(ctx, db, run, token)
+	if !claimed || e != nil {
 		return false, e
 	}
 	s, authErr := session(ctx, actor)
@@ -132,7 +159,12 @@ func ProcessNextWrite(ctx context.Context, db *sql.DB, session WorkerSession) (b
 		var scope gin.H
 		var e error
 		if authErr == nil {
-			scope, e = scopeInfo(ctx, tx, s, scopeID, true)
+			// All registered paths to the same physical OWNER share this lock order.
+			_, e = assetRows(ctx, tx, `SELECT s.id "id" FROM asset_scopes s WHERE (s.target_fingerprint,s.owner) IN (SELECT target_fingerprint,owner FROM asset_scopes WHERE id=:1) ORDER BY s.id FOR UPDATE`, scopeID)
+			if e != nil {
+				return e
+			}
+			scope, e = scopeInfo(ctx, tx, s, scopeID, false)
 			if errors.Is(e, sql.ErrNoRows) {
 				authErr = errWriterDenied
 			} else if e != nil {
@@ -144,24 +176,17 @@ func ProcessNextWrite(ctx context.Context, db *sql.DB, session WorkerSession) (b
 			if e != nil {
 				return e
 			}
-		} else {
-			var item writeItem
-			e = tx.QueryRowContext(ctx, `SELECT id,target_type,target_id,action,object_id,internal_column_id,status,expected_version,old_text,desired_text FROM asset_run_items WHERE run_id=:1 AND status IN ('QUEUED','VERIFY_PENDING') ORDER BY CASE WHEN status='QUEUED' THEN 0 ELSE 1 END,id FETCH FIRST 1 ROW ONLY`, run).Scan(&item.id, &item.kind, &item.target, &item.action, &item.object, &item.column, &item.status, &item.version, &item.old, &item.desired)
-			if e != nil && e != sql.ErrNoRows {
+		} else if item.id != "" {
+			out, e := item.reconcile(ctx, tx, s, scope)
+			if e != nil {
 				return e
 			}
-			if e == nil {
-				out, e := item.reconcile(ctx, tx, s, scope)
-				if e != nil {
-					return e
-				}
-				_, e = tx.ExecContext(ctx, "UPDATE asset_run_items SET status=:1,error_message=:2,readback_text=:3 WHERE id=:4", out.status, out.reason, nullableText(out.readback), item.id)
-				if e != nil {
-					return e
-				}
-				if e = audit(ctx, tx, scopeID, actor, item.kind, item.target, "WRITEBACK_RESULT", gin.H{"runId": run, "old": nullableText(item.old), "desired": nullableText(item.desired)}, gin.H{"readback": nullableText(out.readback), "status": out.status}); e != nil {
-					return e
-				}
+			_, e = tx.ExecContext(ctx, "UPDATE asset_run_items SET status=:1,error_message=:2,readback_text=:3 WHERE id=:4", out.status, out.reason, nullableText(out.readback), item.id)
+			if e != nil {
+				return e
+			}
+			if e = audit(ctx, tx, scopeID, actor, item.kind, item.target, "WRITEBACK_RESULT", gin.H{"runId": run, "old": nullableText(item.old), "desired": nullableText(item.desired)}, gin.H{"readback": nullableText(out.readback), "status": out.status}); e != nil {
+				return e
 			}
 		}
 		var remaining, pending, success, total int
