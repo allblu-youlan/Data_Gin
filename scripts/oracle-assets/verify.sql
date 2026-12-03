@@ -15,11 +15,44 @@ DECLARE
     IF found=0 THEN raise_application_error(-20005,p_table||' missing '||p_type||'('||p_cols||')'); END IF;
   END;
   PROCEDURE require_index(p_table VARCHAR2,p_index VARCHAR2,p_cols VARCHAR2) IS
-    actual VARCHAR2(1000);
+    pos PLS_INTEGER := 0;
+    expected_col VARCHAR2(128);
+    utc_expr VARCHAR2(32767);
+    tz_col_count PLS_INTEGER;
+    PROCEDURE unexpected IS
+    BEGIN
+      raise_application_error(-20006,p_index||' unexpected definition at position '||pos||', expected '||p_cols);
+    END;
   BEGIN
-    SELECT LISTAGG(column_name,',') WITHIN GROUP (ORDER BY column_position) INTO actual
-      FROM user_ind_columns WHERE table_name=p_table AND index_name=p_index;
-    IF actual IS NULL OR actual<>p_cols THEN raise_application_error(-20006,p_index||' missing or unexpected definition'); END IF;
+    FOR k IN (SELECT column_name,column_position,descend FROM user_ind_columns
+               WHERE table_name=p_table AND index_name=p_index ORDER BY column_position) LOOP
+      pos := pos+1;
+      expected_col := REGEXP_SUBSTR(p_cols,'[^,]+',1,pos);
+      IF expected_col IS NULL OR k.column_name IS NULL OR NVL(k.column_position,0)<>pos OR NVL(k.descend,'?')<>'ASC' THEN
+        unexpected;
+      END IF;
+      IF k.column_name<>expected_col THEN
+        -- Oracle can implement a TIMESTAMP WITH TIME ZONE key as an ascending
+        -- index on SYS_EXTRACT_UTC of that column. Inspect the LONG separately.
+        SELECT COUNT(*) INTO tz_col_count FROM user_tab_columns
+         WHERE table_name=p_table AND column_name=expected_col AND data_type LIKE 'TIMESTAMP% WITH TIME ZONE';
+        IF tz_col_count<>1 OR NOT REGEXP_LIKE(k.column_name,'^SYS_NC[0-9]+[$]$','c') THEN
+          unexpected;
+        END IF;
+        BEGIN
+          SELECT column_expression INTO utc_expr FROM user_ind_expressions
+           WHERE table_name=p_table AND index_name=p_index AND column_position=pos;
+        EXCEPTION WHEN NO_DATA_FOUND THEN
+          unexpected;
+        END;
+        IF utc_expr IS NULL OR utc_expr<>'SYS_EXTRACT_UTC("'||expected_col||'")' THEN
+          unexpected;
+        END IF;
+      END IF;
+    END LOOP;
+    IF pos<>REGEXP_COUNT(p_cols,',')+1 THEN
+      unexpected;
+    END IF;
   END;
 BEGIN
   SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name='ASSET_SCOPES' AND column_name IN ('ID','READ_DS_ID','WRITE_DS_ID','TARGET_FINGERPRINT','ACCESS_PATH','OWNER','ENABLED','GENERATION','LAST_SUCCESS_AT','VERSION');
