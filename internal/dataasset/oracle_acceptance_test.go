@@ -84,6 +84,29 @@ func TestOracleAssetMigrateAndPull(t *testing.T) {
 		}
 		return db, func() {}, nil
 	}
+	var writer *sql.DB
+	if os.Getenv("DATA_ASSET_TEST_WRITE_DSN") != "" {
+		writer = connect("DATA_ASSET_TEST_WRITE_DSN")
+		var user string
+		if e := writer.QueryRowContext(ctx, "SELECT USER FROM dual").Scan(&user); e != nil || user != ownerA {
+			t.Fatal("专用测试写连接必须属于测试 OWNER A", e)
+		}
+		readFP, e := ReadFingerprint(ctx, sourceA, "DIRECT")
+		if e != nil {
+			t.Fatal(e)
+		}
+		writeFP, e := ReadFingerprint(ctx, writer, "DIRECT")
+		if e != nil || writeFP != readFP {
+			t.Fatal("写连接目标库与 OWNER A 不符", e)
+		}
+		// Start every repeat with known comments on the two fixture columns.
+		for _, q := range []string{"COMMENT ON COLUMN ASSET_DEMO_REGIONS.REGION_NAME IS '区域名称'", "COMMENT ON COLUMN ASSET_DEMO_REGIONS.REGION_ID IS '区域编码'"} {
+			if _, e := writer.ExecContext(ctx, q); e != nil {
+				t.Fatal(e)
+			}
+		}
+		connections["710003"] = writer
+	}
 	var wideTableIDs []string
 	for _, entry := range []struct{ id, owner string }{{"710001", ownerA}, {"710002", ownerB}} {
 		src := connections[entry.id]
@@ -153,6 +176,15 @@ func TestOracleAssetMigrateAndPull(t *testing.T) {
 		if e := asset.QueryRowContext(ctx, "SELECT generation FROM asset_scopes WHERE id=:1", scope).Scan(&after); e != nil || after != generation {
 			t.Fatal("中断后代次发生变化", e)
 		}
+		if entry.id == "710001" {
+			t.Run("ExplicitCommentWriteback", func(t *testing.T) {
+				if writer == nil {
+					t.Skip("未设置获授权的 DATA_ASSET_TEST_WRITE_DSN")
+				}
+				verifyOracleCommentWriteback(t, ctx, asset, sourceA, writer, scope, acquire)
+			})
+		}
+
 	}
 	if wideTableIDs[0] == wideTableIDs[1] {
 		t.Fatal("不同 OWNER 的同名表被合并")
