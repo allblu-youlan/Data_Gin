@@ -40,6 +40,7 @@ type AccessLogWriter struct {
 	gin.ResponseWriter
 	body      *bytes.Buffer
 	truncated bool
+	omitBody  bool
 }
 
 // Write records a bounded textual response preview and always streams the original bytes.
@@ -54,7 +55,7 @@ func (w *AccessLogWriter) WriteString(value string) (int, error) {
 }
 
 func (w *AccessLogWriter) capture(p []byte) {
-	if w == nil || w.body == nil || len(p) == 0 ||
+	if w == nil || w.omitBody || w.body == nil || len(p) == 0 ||
 		!accessLogTextualContentType(w.Header().Get("Content-Type")) {
 		return
 	}
@@ -100,12 +101,13 @@ func AccessLog() gin.HandlerFunc {
 		responseBodyWriter := &AccessLogWriter{
 			ResponseWriter: c.Writer,
 			body:           bytes.NewBufferString(""),
+			omitBody:       strings.HasPrefix(c.FullPath(), "/api/v1/data-assets/"),
 		}
 		c.Writer = responseBodyWriter
 
 		accessLogEnabled := logger.Logger != nil && logger.Logger.Core().Enabled(zap.InfoLevel)
 		var requestBody []byte
-		if accessLogEnabled {
+		if accessLogEnabled && !responseBodyWriter.omitBody {
 			requestBody = accessLogRequestBody(c.Request)
 		}
 
@@ -145,16 +147,18 @@ func AccessLog() gin.HandlerFunc {
 		}
 
 		// 记录已经脱敏的结构化请求体；无法可靠解析的正文不写入日志。
-		logRequestBody := sanitizedAccessLogRequestBody(c.ContentType(), requestBody, c.Request.PostForm)
-		logFields = append(logFields, zap.String("request_body", logRequestBody))
+		if !responseBodyWriter.omitBody {
+			logRequestBody := sanitizedAccessLogRequestBody(c.ContentType(), requestBody, c.Request.PostForm)
+			logFields = append(logFields, zap.String("request_body", logRequestBody))
 
-		// 响应的内容同样按结构化字段脱敏，避免登录等接口把凭证写入访问日志。
-		logResponseBody := sanitizedAccessLogBody(
-			responseBodyWriter.Header().Get("Content-Type"),
-			responseBodyWriter.body.Bytes(),
-			nil,
-		)
-		logFields = append(logFields, zap.String("response_body", logResponseBody))
+			// 响应的内容同样按结构化字段脱敏，避免登录等接口把凭证写入访问日志。
+			logResponseBody := sanitizedAccessLogBody(
+				responseBodyWriter.Header().Get("Content-Type"),
+				responseBodyWriter.body.Bytes(),
+				nil,
+			)
+			logFields = append(logFields, zap.String("response_body", logResponseBody))
+		}
 
 		// 记录访问日志
 		logger.Info("HTTP Access Log [ "+cast.ToString(responseStatus)+" ]", logFields...)
