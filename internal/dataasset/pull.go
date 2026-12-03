@@ -1,0 +1,267 @@
+package dataasset
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"strings"
+	"time"
+
+	"github.com/godror/godror"
+	"github.com/google/uuid"
+)
+
+// EnqueuePull persists intent before a worker can see it. A scope has at most
+// one unfinished pull, including a worker whose lease is awaiting recovery.
+func EnqueuePull(ctx context.Context, db *sql.DB, scopeID, tableID, actorID, requestKey string) (string, error) {
+	if strings.TrimSpace(requestKey) == "" || len(requestKey) > 128 {
+		return "", invalid("请求键不能为空或超过128字节")
+	}
+	var id string
+	err := inTx(ctx, db, func(tx *sql.Tx) error {
+		var generation int64
+		if err := tx.QueryRowContext(ctx, "SELECT generation FROM asset_scopes WHERE id=:1 AND enabled=1 FOR UPDATE", scopeID).Scan(&generation); err != nil {
+			return err
+		}
+		var scope string
+		var table sql.NullString
+		err := tx.QueryRowContext(ctx, "SELECT id,scope_id,table_id FROM asset_runs WHERE actor_id=:1 AND kind='PULL' AND request_key=:2", actorID, requestKey).Scan(&id, &scope, &table)
+		if err == nil {
+			if scope != scopeID || table.String != tableID {
+				return stale("请求键已用于其他采集范围")
+			}
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if tableID != "" {
+			var n int
+			if err := tx.QueryRowContext(ctx, "SELECT 1 FROM asset_tables WHERE id=:1 AND scope_id=:2 AND identity_slot=0", tableID, scopeID).Scan(&n); err != nil {
+				return err
+			}
+		}
+		var count int
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM asset_runs WHERE scope_id=:1 AND kind IN ('PULL','WRITEBACK') AND status IN ('QUEUED','RUNNING')", scopeID).Scan(&count); err != nil {
+			return err
+		}
+		if count > 0 {
+			return stale("该范围有任务正在执行")
+		}
+		var newID int64
+		_, err = tx.ExecContext(ctx, "INSERT INTO asset_runs(scope_id,table_id,actor_id,kind,request_key,generation) VALUES(:1,:2,:3,'PULL',:4,:5) RETURNING id INTO :6", scopeID, tableID, actorID, requestKey, generation, sql.Out{Dest: &newID})
+		id = fmt.Sprint(newID)
+		return err
+	})
+	return id, err
+}
+
+type pullJob struct {
+	id, scope, tableID, table, actor, reader, owner, path, fingerprint, token string
+	generation                                                                int64
+}
+
+const claimablePull = `kind='PULL' AND (status='QUEUED' OR (status='RUNNING' AND lease_until<SYSTIMESTAMP))`
+
+func ProcessNextPull(ctx context.Context, db *sql.DB, acquire func(context.Context, string) (*sql.DB, func(), error)) (bool, error) {
+	var j pullJob
+	err := db.QueryRowContext(ctx, "SELECT id FROM asset_runs WHERE "+claimablePull+" ORDER BY id FETCH FIRST 1 ROW ONLY").Scan(&j.id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	j.token = uuid.NewString()
+	res, err := db.ExecContext(ctx, `UPDATE asset_runs SET status='RUNNING', lease_token=:1,lease_until=SYSTIMESTAMP+INTERVAL '90' SECOND,
+started_at=COALESCE(started_at,SYSTIMESTAMP),attempt=attempt+1 WHERE id=:2 AND `+claimablePull, j.token, j.id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	work, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(25 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-work.Done():
+				return
+			case <-ticker.C:
+				hb, stop := context.WithTimeout(work, 15*time.Second)
+				r, e := db.ExecContext(hb, "UPDATE asset_runs SET lease_until=SYSTIMESTAMP+INTERVAL '90' SECOND WHERE id=:1 AND lease_token=:2 AND status='RUNNING'", j.id, j.token)
+				stop()
+				if e != nil {
+					cancel()
+					return
+				}
+				n, e := r.RowsAffected()
+				if e != nil || n == 0 {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	err = j.execute(work, db, acquire)
+	cancel()
+	<-done
+	if err != nil && ctx.Err() == nil {
+		note := "采集或目录核对失败，请检查读取授权与任务日志"
+		if errors.Is(err, errCatalogChanged) {
+			note = "源端表或字段身份发生变化，请重新同步"
+		} else if errors.Is(err, errEmptyCatalog) {
+			note = "未发现预期表，请复核范围与源账号权限"
+		}
+		_, reportErr := db.ExecContext(ctx, "UPDATE asset_runs SET status='FAILED',error_message=:1,finished_at=SYSTIMESTAMP,lease_until=NULL WHERE id=:2 AND lease_token=:3 AND status='RUNNING'", note, j.id, j.token)
+		return true, errors.Join(err, reportErr)
+	}
+	return true, err
+}
+
+var errEmptyCatalog = errors.New("意外空清单")
+var errCatalogChanged = errors.New("字典或范围已变化")
+
+func (j *pullJob) execute(ctx context.Context, db *sql.DB, acquire func(context.Context, string) (*sql.DB, func(), error)) error {
+	var tid, tname sql.NullString
+	err := db.QueryRowContext(ctx, `SELECT s.id,r.table_id,t.table_name,r.actor_id,s.read_ds_id,s.owner,s.access_path,s.target_fingerprint,r.generation
+FROM asset_runs r JOIN asset_scopes s ON s.id=r.scope_id LEFT JOIN asset_tables t ON t.id=r.table_id
+WHERE r.id=:1 AND s.enabled=1 AND s.generation=r.generation`, j.id).Scan(&j.scope, &tid, &tname, &j.actor, &j.reader, &j.owner, &j.path, &j.fingerprint, &j.generation)
+	if err != nil {
+		return err
+	}
+	j.tableID = tid.String
+	j.table = tname.String
+	src, release, err := acquire(ctx, j.reader)
+	if err != nil {
+		return err
+	}
+	defer release()
+	fp, err := ReadFingerprint(ctx, src, j.path)
+	if err != nil {
+		return err
+	}
+	if fp != j.fingerprint {
+		return errors.New("源库指纹与范围配置不一致")
+	}
+	link, err := dictionarySuffix(j.path)
+	if err != nil {
+		return err
+	}
+	snapshot, e := src.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if e != nil {
+		return e
+	}
+	defer snapshot.Rollback()
+	s := sourceDirectory{func(c context.Context, q string, a ...any) ([]dictionaryRow, error) {
+		return fetchDictionary(c, snapshot, q, a...)
+	}, j.owner, link, j.table}
+	tables, err := s.tables(ctx)
+	if err != nil {
+		return err
+	}
+	if len(tables) == 0 {
+		if j.tableID != "" {
+			return errEmptyCatalog
+		}
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM asset_tables WHERE scope_id=:1 AND presence='PRESENT'", j.scope).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return errEmptyCatalog
+		}
+	}
+	identities := map[string]map[string]string{}
+	tableIDs := map[string]string{}
+	for _, h := range tables {
+		meta, cols, err := s.scanTable(ctx, h)
+		if err != nil {
+			return err
+		}
+		name := h["table_name"]
+		identities[name], err = columnIdentityMap(cols)
+		if err != nil {
+			return err
+		}
+		tableIDs[name] = h["object_id"]
+		err = inTx(ctx, db, func(tx *sql.Tx) error {
+			if err := j.stage(ctx, tx, "TABLE", name, "", meta); err != nil {
+				return err
+			}
+			for _, col := range cols {
+				if err := j.stage(ctx, tx, "COLUMN", name, col["column_name"], col); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if e := s.verify(ctx, tableIDs, identities); e != nil {
+		return e
+	}
+	if e := snapshot.Commit(); e != nil {
+		return e
+	}
+	return j.publish(ctx, db, tableIDs, identities)
+}
+func columnIdentityMap(cols []dictionaryRow) (map[string]string, error) {
+	keys := map[string]string{}
+	for _, col := range cols {
+		n, id := col["column_name"], col["internal_column_id"]
+		if n == "" || id == "" {
+			return nil, errCatalogChanged
+		}
+		if _, dup := keys[n]; dup {
+			return nil, errCatalogChanged
+		}
+		keys[n] = id
+	}
+	return keys, nil
+}
+func (j pullJob) stage(ctx context.Context, tx *sql.Tx, kind, table, col string, obj any) error {
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO asset_scan_staging(run_id,lease_token,object_type,table_name,column_name,attributes_json) VALUES(:1,:2,:3,:4,:5,:6)", j.id, j.token, kind, table, col, godror.Lob{Reader: strings.NewReader(string(b)), IsClob: true})
+	return err
+}
+
+func (s sourceDirectory) verify(ctx context.Context, tableIDs map[string]string, identities map[string]map[string]string) error {
+	again, err := s.tables(ctx)
+	if err != nil {
+		return err
+	}
+	verified := map[string]string{}
+	for _, h := range again {
+		name := h["table_name"]
+		verified[name] = h["object_id"]
+		cols, e := s.query(ctx, "SELECT column_name,internal_column_id FROM all_tab_cols# WHERE owner=:1 AND table_name=:2", s.owner, name)
+		if e != nil {
+			return e
+		}
+		keys, e := columnIdentityMap(cols)
+		if e != nil {
+			return e
+		}
+		if !maps.Equal(keys, identities[name]) {
+			return errCatalogChanged
+		}
+	}
+	if !maps.Equal(verified, tableIDs) {
+		return errCatalogChanged
+	}
+	return nil
+}

@@ -13,5 +13,6 @@ END;
 /
 @@v001.sql
 @@v002.sql
+@@v003.sql
 @@verify.sql
 EXIT SUCCESS
