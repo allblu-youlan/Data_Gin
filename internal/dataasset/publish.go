@@ -246,6 +246,10 @@ var structureGroups = []structureGroup{
 }
 
 func (j pullJob) replaceStructure(ctx context.Context, tx *sql.Tx, tid string, ids map[string]string, data map[string][]dictionaryRow) error {
+	// A skipped LONG projection must not erase a previously observed expression.
+	if err := retainIndexExpressions(ctx, tx, tid, data["index_columns"], ids); err != nil {
+		return err
+	}
 	for _, g := range structureGroups {
 		// An unavailable dictionary group retains its last complete snapshot.
 		if _, ok := data[g.table]; !ok {
@@ -333,6 +337,34 @@ func (j pullJob) replaceStructure(ctx context.Context, tx *sql.Tx, tid string, i
 	for _, d := range data["partition_keys"] {
 		if _, e := tx.ExecContext(ctx, "INSERT INTO asset_partition_keys(table_id,position,key_level,column_name,column_id) VALUES(:1,:2,:3,:4,:5)", tid, d["position"], d["key_level"], d["column_name"], ids[d["column_name"]]); e != nil {
 			return e
+		}
+	}
+	return nil
+}
+
+func retainIndexExpressions(ctx context.Context, tx *sql.Tx, tableID string, cols []dictionaryRow, ids map[string]string) error {
+	if len(cols) == 0 {
+		return nil
+	}
+	// The collector emits this key on every member after a successful query,
+	// including a known NULL value on plain indexes.
+	if _, read := cols[0]["column_expression"]; read {
+		return nil
+	}
+	rows, e := fetchDictionary(ctx, tx, `SELECT i.owner,i.index_name,c.position,c.column_id,c.column_name,c.column_expression
+ FROM asset_indexes i JOIN asset_index_columns c ON c.index_id=i.id WHERE i.table_id=:1 AND c.column_expression IS NOT NULL`, tableID)
+	if e != nil {
+		return e
+	}
+	type member struct{ owner, index, position, columnID, columnName string }
+	observed := map[member]string{}
+	for _, row := range rows {
+		observed[member{row["owner"], row["index_name"], row["position"], row["column_id"], row["column_name"]}] = row["column_expression"]
+	}
+	for _, col := range cols {
+		key := member{col["owner"], col["index_name"], col["position"], ids[col["column_name"]], col["column_name"]}
+		if expression, found := observed[key]; found {
+			col["column_expression"] = expression
 		}
 	}
 	return nil

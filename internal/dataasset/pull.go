@@ -203,7 +203,7 @@ WHERE r.id=:1 AND s.enabled=1 AND s.generation=r.generation`, j.id).Scan(&j.scop
 	}
 	identities := map[string]map[string]string{}
 	tableIDs := map[string]string{}
-	for _, h := range tables {
+	for idx, h := range tables {
 		meta, cols, err := s.scanTable(ctx, h)
 		if err != nil {
 			return err
@@ -222,6 +222,18 @@ WHERE r.id=:1 AND s.enabled=1 AND s.generation=r.generation`, j.id).Scan(&j.scop
 				if err := j.stage(ctx, tx, "COLUMN", name, col["column_name"], col); err != nil {
 					return err
 				}
+			}
+			progress := fmt.Sprintf(`{"tablesScanned":%d,"tablesExpected":%d}`, idx+1, len(tables))
+			res, e := tx.ExecContext(ctx, "UPDATE asset_runs SET counts_json=:1 WHERE id=:2 AND lease_token=:3 AND status='RUNNING'", textLob(progress), j.id, j.token)
+			if e != nil {
+				return e
+			}
+			n, e := res.RowsAffected()
+			if e != nil {
+				return e
+			}
+			if n != 1 {
+				return errors.New("任务已被接管")
 			}
 			return nil
 		})
