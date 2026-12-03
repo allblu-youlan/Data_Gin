@@ -38,7 +38,14 @@ type recSystem struct {
 	Enabled bool   `json:"enabled"`
 	Version int    `json:"version"`
 }
+type recSort struct {
+	Column    string `json:"columnId"`
+	Direction string `json:"direction"`
+}
 type recMember struct {
+	Sort      []recSort `json:"sort"`
+	CanBrowse bool      `json:"canBrowse"`
+
 	ID      string   `json:"id"`
 	TableID string   `json:"tableId"`
 	Name    string   `json:"displayName"`
@@ -115,6 +122,7 @@ type recRow struct {
 	grants []recPolicy
 }
 type recPage struct {
+	Sort    []recSort   `json:"sort"`
 	Kind    string      `json:"kind"`
 	Member  string      `json:"memberId"`
 	TableID string      `json:"tableId"`
@@ -125,6 +133,8 @@ type recPage struct {
 	Next    string      `json:"nextCursor"`
 }
 type recToken struct {
+	Position []*string
+
 	Purpose, Actor, System, Member, Object, Criteria string
 	Version                                          int
 	Keys                                             []string

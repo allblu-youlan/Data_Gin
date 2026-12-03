@@ -82,31 +82,75 @@ func (p *recPlan) equal(t recTable, filters []recFilter) (string, error) {
 	}
 	return "(" + strings.Join(terms, " AND ") + ")", nil
 }
-func (p *recPlan) afterKeys(t recTable, keys []string) (string, error) {
-	if len(keys) != len(t.Keys) || len(keys) == 0 {
+func recOrder(t recTable, requested []recSort) ([]recSort, error) {
+	if requested == nil {
+		requested = t.Sort
+	}
+	if len(requested) > 16 {
+		return nil, recBad("最多可选 16 个排序字段")
+	}
+	order := slices.Clone(requested)
+	seen := map[string]bool{}
+	for _, item := range order {
+		c, ok := t.cols[item.Column]
+		if !ok || !slices.Contains(t.Display, item.Column) || !recKeyable(c) || seen[item.Column] || (item.Direction != "ASC" && item.Direction != "DESC") {
+			return nil, recBad("排序字段、类型或方向无效")
+		}
+		seen[item.Column] = true
+	}
+	for _, id := range t.Keys {
+		if !seen[id] {
+			if !recKeyable(t.cols[id]) || !slices.Contains(t.Display, id) {
+				return nil, recStale
+			}
+			order = append(order, recSort{id, "ASC"})
+		}
+	}
+	return order, nil
+}
+
+// NULL is always last, independently of the direction. If the cursor column
+// is already NULL, only subsequent tie-breakers can advance inside that group.
+func (p *recPlan) afterKeys(t recTable, order []recSort, position []*string) (string, error) {
+	if len(position) != len(order) || len(order) == 0 {
 		return "", recStale
 	}
 	equals, terms := []string{}, []string{}
-	for i, id := range t.Keys {
-		col := t.cols[id]
-		operand, e := p.operand(col, keys[i])
+	for i, item := range order {
+		col := t.cols[item.Column]
+		name := recIdent(col.Name)
+		if position[i] == nil {
+			equals = append(equals, name+" IS NULL")
+			continue
+		}
+		operand, e := p.operand(col, *position[i])
 		if e != nil {
 			return "", e
 		}
-		n := recIdent(col.Name)
-		terms = append(terms, "("+strings.Join(append(slices.Clone(equals), n+" > "+operand), " AND ")+")")
-		equals = append(equals, n+" = "+operand)
+		op := " > "
+		if item.Direction == "DESC" {
+			op = " < "
+		}
+		next := "(" + name + op + operand + " OR " + name + " IS NULL)"
+		terms = append(terms, "("+strings.Join(append(slices.Clone(equals), next), " AND ")+")")
+		equals = append(equals, name+" = "+operand)
+	}
+	if len(terms) == 0 {
+		return "1=0", nil
 	}
 	return "(" + strings.Join(terms, " OR ") + ")", nil
 }
 
 // Each role grants a projection only on rows that match that role's own conditions.
-func buildRecPlan(t recTable, filters []recFilter, relation string, after []string, take int) (recPlan, error) {
+func buildRecPlan(t recTable, filters []recFilter, relation string, order []recSort, after []*string, take int) (recPlan, error) {
 	var p recPlan
 	if take < 1 || take > 101 || len(filters) > 32 {
 		return p, recBad("分页大小或筛选项数量超出限制")
 	}
 	required := slices.Clone(t.Keys)
+	for _, o := range order {
+		required = append(required, o.Column)
+	}
 	for _, f := range filters {
 		if !slices.Contains(t.Display, f.Column) {
 			return p, recDenied
@@ -162,27 +206,23 @@ func buildRecPlan(t recTable, filters []recFilter, relation string, after []stri
 	}
 	where = append(where, filterSQL)
 	if after != nil {
-		af, e := p.afterKeys(t, after)
+		af, e := p.afterKeys(t, order, after)
 		if e != nil {
 			return p, e
 		}
 		where = append(where, af)
 	}
-	order := []string{}
-	for _, id := range t.Keys {
-		col, ok := t.cols[id]
-		if !ok || !recKeyable(col) || !slices.Contains(t.Display, id) {
-			return p, recStale
-		}
-		order = append(order, recIdent(col.Name))
+	terms := make([]string, len(order))
+	for i, item := range order {
+		terms[i] = "src." + recIdent(t.cols[item.Column].Name) + " " + item.Direction + " NULLS LAST"
 	}
 	suffix, e := dictionarySuffix(t.path)
 	if e != nil {
 		return p, e
 	}
-	p.statement = "SELECT " + strings.Join(fields, ",") + " FROM " + recIdent(t.owner) + "." + recIdent(t.table) + suffix + " WHERE " + strings.Join(where, " AND ")
-	if len(order) > 0 {
-		p.statement += " ORDER BY " + strings.Join(order, ",")
+	p.statement = "SELECT " + strings.Join(fields, ",") + " FROM " + recIdent(t.owner) + "." + recIdent(t.table) + suffix + " src WHERE " + strings.Join(where, " AND ")
+	if len(terms) > 0 {
+		p.statement += " ORDER BY " + strings.Join(terms, ",")
 	}
 	p.statement += fmt.Sprintf(" FETCH FIRST %d ROWS ONLY", take)
 	return p, nil

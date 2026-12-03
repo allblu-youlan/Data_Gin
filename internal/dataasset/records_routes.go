@@ -60,15 +60,8 @@ func RegisterRecords(g *gin.RouterGroup, a Access) {
 	}
 	register("GET", "/systems", "asset.read", func(ctx context.Context, c *gin.Context, s *Session) (any, error) { return recReadSystems(ctx, s) })
 	register("GET", "/systems/:systemId/members", "asset.read", func(ctx context.Context, c *gin.Context, s *Session) (any, error) {
-		ts, e := recMembers(ctx, s, c.Param("systemId"), "")
-		if e != nil {
-			return nil, e
-		}
-		ms := []recMember{}
-		for _, t := range ts {
-			ms = append(ms, t.recMember)
-		}
-		return gin.H{"items": ms}, nil
+		members, e := recMemberList(ctx, s, c.Param("systemId"))
+		return gin.H{"items": members}, e
 	})
 	register("GET", "/systems/:systemId/relations", "asset.read", func(ctx context.Context, c *gin.Context, s *Session) (any, error) {
 		items, e := recRelations(ctx, s, c.Param("systemId"))

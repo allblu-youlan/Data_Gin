@@ -191,7 +191,7 @@ INSERT INTO organizations VALUES('M1','管理组织一'),('M2','管理组织二'
 const retailAssetSchema = `
 CREATE TABLE asset_scopes(id TEXT,owner,read_ds_id,access_path,target_fingerprint,enabled,generation DEFAULT 1);
 CREATE TABLE asset_systems(id TEXT,name,system_code,enabled,version,updated_by);
-CREATE TABLE asset_system_tables(id TEXT,system_id TEXT,table_id TEXT,display_name,browse_enabled,row_key_json,display_columns_json,version);
+CREATE TABLE asset_system_tables(id TEXT,system_id TEXT,table_id TEXT,display_name,browse_enabled,row_key_json,display_columns_json,version,sort_json);
 CREATE TABLE asset_tables(id TEXT,scope_id TEXT,table_name,object_id,presence,tag_version DEFAULT 1,version DEFAULT 1,meaning_mode DEFAULT 'FOLLOW',source_comment,local_text,base_comment);
 CREATE TABLE asset_columns(id TEXT,table_id TEXT,column_name,data_type,internal_column_id,version,source_comment,meaning_mode,local_text,presence,hidden_column,user_generated,column_id,base_comment,updated_by,updated_at);
 CREATE TABLE asset_scope_roles(scope_id TEXT,role_id TEXT,record_policy_json);
@@ -209,7 +209,8 @@ func retailExec(t *testing.T, db *sql.DB, q string, args ...any) {
 		t.Fatal(e)
 	}
 }
-func TestRetailRecordAPI(t *testing.T) {
+func retailEnvironment(t *testing.T) (*Session, *sql.DB, map[string]recPolicy) {
+	t.Helper()
 	if _, e := exec.LookPath("python3"); e != nil {
 		t.Skip("requires Python 3 with SQLite for the local API fixture")
 	}
@@ -237,7 +238,7 @@ func TestRetailRecordAPI(t *testing.T) {
 			retailExec(t, assets, `INSERT INTO asset_columns(id,table_id,column_name,data_type,internal_column_id,version,source_comment,meaning_mode,local_text,presence,hidden_column,user_generated,column_id) VALUES(:1,:2,:3,'VARCHAR2',:4,1,:3,'FOLLOW',NULL,'PRESENT',0,1,:4)`, cid, id, name, j+1)
 			retailExec(t, src, `INSERT INTO all_tab_cols VALUES('main',:1,:2,:3,'VARCHAR2')`, sample.name, name, j+1)
 		}
-		retailExec(t, assets, `INSERT INTO asset_system_tables VALUES(:1,'1',:1,:2,1,:3,:4,1)`, id, sample.name, recArray(sample.keys), recArray(cols))
+		retailExec(t, assets, `INSERT INTO asset_system_tables VALUES(:1,'1',:1,:2,1,:3,:4,1,NULL)`, id, sample.name, recArray(sample.keys), recArray(cols))
 		grants[id] = recPolicy{Columns: cols, Relations: []string{"1", "2", "3", "4"}}
 	}
 	// The same number exists in two organisations. Authorise both to test the actual composite join.
@@ -247,6 +248,11 @@ func TestRetailRecordAPI(t *testing.T) {
 	if err := recAdminSystem(context.Background(), sess, "1"); err != nil {
 		t.Fatal(err)
 	}
+	return sess, src, grants
+}
+func TestRetailRecordAPI(t *testing.T) {
+	sess, src, grants := retailEnvironment(t)
+	assets := sess.DB
 	engine := gin.New()
 	readAllowed := true
 	access := Access{Open: func(*gin.Context) (*Session, error) { return sess, nil }, Require: func(perm string) gin.HandlerFunc {
@@ -300,6 +306,15 @@ func TestRetailRecordAPI(t *testing.T) {
 	if *first.Items[0].Values["12"] != "O100" || *second.Items[0].Values["12"] != "O101" {
 		t.Fatal("reverse page")
 	}
+	reverse.Sort = []recSort{{"12", "DESC"}}
+	reverse.Cursor = ""
+	desc := call("relations/1/follow", reverse, 200)
+	reverse.Cursor = desc.Next
+	if *desc.Items[0].Values["12"] != "O102" || *call("relations/1/follow", reverse, 200).Items[0].Values["12"] != "O101" {
+		t.Fatal("反向降序分页")
+	}
+	retailExec(t, assets, "UPDATE asset_relations SET version=version+1 WHERE id='1'")
+	call("relations/1/follow", reverse, 409)
 	region := call("relations/2/follow", link(customer, "2", "forward"), 200).Items[0]
 	parent := call("relations/3/follow", link(region, "3", "forward"), 200).Items[0]
 	org := call("relations/4/follow", link(parent, "4", "forward"), 200).Items[0]
@@ -338,7 +353,7 @@ func TestRetailRecordAPI(t *testing.T) {
 	p := grants["3"]
 	p.Relations = []string{"3", "4"}
 	grants["3"] = p
-	policy, _ = json.Marshal(map[string]any{"members": grants})
+	policy, _ := json.Marshal(map[string]any{"members": grants})
 	retailExec(t, assets, "UPDATE asset_scope_roles SET record_policy_json=:1", string(policy))
 	call("relations/2/follow", link(customer, "2", "forward"), 403)
 	readAllowed = false

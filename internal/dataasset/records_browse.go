@@ -8,11 +8,13 @@ import (
 )
 
 type recQuery struct {
-	Limit     int         `json:"limit"`
-	Cursor    string      `json:"cursor"`
-	Filters   []recFilter `json:"filters"`
-	Ref       string      `json:"rowRef"`
-	Direction string      `json:"direction"`
+	Sort            []recSort `json:"sort"`
+	relationVersion int
+	Limit           int         `json:"limit"`
+	Cursor          string      `json:"cursor"`
+	Filters         []recFilter `json:"filters"`
+	Ref             string      `json:"rowRef"`
+	Direction       string      `json:"direction"`
 }
 
 func recFilterKeys(ids, keys []string) ([]recFilter, error) {
@@ -65,17 +67,27 @@ func recQueryRows(ctx context.Context, s *Session, t recTable, relations []recRe
 	take := q.Limit + 1
 	if kind == "record" {
 		take = 2
+		// A point lookup does not require a grant for the list sort.
+		q.Sort = []recSort{}
 	}
-	criteria := recStamp([]any{q.Filters, relation, q.Direction, t.policies})
-	var after []string
+	order, e := recOrder(t, q.Sort)
+	if e != nil {
+		return page, e
+	}
+	page.Sort = order
+	criteria := recStamp([]any{q.Filters, relation, q.Direction, q.relationVersion, t.policies, order})
+	var after []*string
 	if q.Cursor != "" {
 		tok, e := recOpen(q.Cursor, t.token(s.Actor, "cursor", criteria, nil))
 		if e != nil {
 			return page, e
 		}
-		after = tok.Keys
+		after = tok.Position
+		if after == nil {
+			return page, recStale
+		}
 	}
-	plan, e := buildRecPlan(t, q.Filters, relation, after, take)
+	plan, e := buildRecPlan(t, q.Filters, relation, order, after, take)
 	if e != nil {
 		return page, e
 	}
@@ -117,8 +129,13 @@ func recQueryRows(ctx context.Context, s *Session, t recTable, relations []recRe
 		}
 	} else if len(page.Items) > q.Limit {
 		page.Items = page.Items[:q.Limit]
-		if keys, ok := t.rowKeys(page.Items[q.Limit-1].Values); ok {
-			page.Next, e = recSeal(t.token(s.Actor, "cursor", criteria, keys))
+		last := page.Items[q.Limit-1]
+		if _, ok := t.rowKeys(last.Values); ok {
+			token := t.token(s.Actor, "cursor", criteria, nil)
+			for _, item := range order {
+				token.Position = append(token.Position, last.Values[item.Column])
+			}
+			page.Next, e = recSeal(token)
 			if e != nil {
 				return page, e
 			}
@@ -193,6 +210,7 @@ func recFollow(ctx context.Context, s *Session, sys, id string, q recQuery, rela
 	if !granted {
 		return recPage{}, recDenied
 	}
+	q.relationVersion = relation.Version
 	q.Filters = nil
 	for i, col := range cols {
 		v, ok := row.Values[col]

@@ -41,14 +41,14 @@ func TestRecordAdminScopeAndCandidateDatabaseIdentity(t *testing.T) {
  CREATE TABLE asset_systems(id TEXT,enabled,updated_by);
  CREATE TABLE asset_scopes(id TEXT,owner,enabled,read_ds_id,access_path,target_fingerprint);
  CREATE TABLE asset_tables(id TEXT,scope_id TEXT,table_name,object_id,presence);
- CREATE TABLE asset_system_tables(id TEXT,system_id TEXT,table_id TEXT,display_name,browse_enabled,row_key_json,display_columns_json,version);
+ CREATE TABLE asset_system_tables(id TEXT,system_id TEXT,table_id TEXT,display_name,browse_enabled,row_key_json,display_columns_json,version,sort_json);
  CREATE TABLE asset_scope_roles(scope_id TEXT,role_id TEXT);
  CREATE TABLE asset_constraints(id TEXT,scope_id TEXT,owner,constraint_name,table_id TEXT,r_owner,r_constraint_name,constraint_type,status,validated);
  CREATE TABLE asset_constraint_columns(constraint_id TEXT,column_id TEXT,position);
  INSERT INTO asset_systems VALUES('1',1,'7');
  INSERT INTO asset_scopes VALUES('1','SALES',1,'1','DIRECT','dbA'),('2','BASE',1,'2','DIRECT','dbB');
  INSERT INTO asset_tables VALUES('1','1','ORDERS',111,'PRESENT'),('2','2','CUSTOMERS',112,'PRESENT');
- INSERT INTO asset_system_tables VALUES('1','1','1','订单',1,'["11"]','["11"]',1),('2','1','2','客户',1,'["21"]','["21"]',1);
+ INSERT INTO asset_system_tables VALUES('1','1','1','订单',1,'["11"]','["11"]',1,NULL),('2','1','2','客户',1,'["21"]','["21"]',1,NULL);
  INSERT INTO asset_scope_roles VALUES('1','10');
  INSERT INTO asset_constraints VALUES('11','1','SALES','FK_CUSTOMER','1','BASE','PK_CUSTOMER','R','ENABLED','VALIDATED'),('21','2','BASE','PK_CUSTOMER','2',NULL,NULL,'P','ENABLED','VALIDATED');
  INSERT INTO asset_constraint_columns VALUES('11','11',1),('21','21',1);

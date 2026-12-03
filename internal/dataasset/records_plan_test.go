@@ -14,11 +14,16 @@ func sampleRecTable() recTable {
 }
 func TestRecPlanPerRoleProjectionAndCompositeCursor(t *testing.T) {
 	tab := sampleRecTable()
-	p, e := buildRecPlan(tab, nil, "", []string{"orgB", "01"}, 21)
+	order, e := recOrder(tab, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
-	for _, frag := range []string{`"ORG" > :`, `"CUSTOMER_ID" > :`, `ORDER BY "ORG","CUSTOMER_ID"`, `"ORG" = :v1)) THEN TO_CHAR("Amount"`, `"ORG" = :v2)) THEN "REGION"`} {
+	org, id := "orgB", "01"
+	p, e := buildRecPlan(tab, nil, "", order, []*string{&org, &id}, 21)
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, frag := range []string{`"ORG" > :`, `"CUSTOMER_ID" > :`, `ORDER BY src."ORG" ASC NULLS LAST,src."CUSTOMER_ID" ASC NULLS LAST`, `"ORG" = :v1)) THEN TO_CHAR("Amount"`, `"ORG" = :v2)) THEN "REGION"`} {
 		if !strings.Contains(p.statement, frag) {
 			t.Errorf("missing %v in %v", frag, p.statement)
 		}
@@ -26,12 +31,12 @@ func TestRecPlanPerRoleProjectionAndCompositeCursor(t *testing.T) {
 	if strings.Contains(p.statement, "orgA") || strings.Contains(p.statement, "orgB") {
 		t.Fatal("inlined values")
 	}
-	p, e = buildRecPlan(tab, []recFilter{{"3", "10"}}, "9", nil, 2)
+	p, e = buildRecPlan(tab, []recFilter{{"3", "10"}}, "9", order, nil, 2)
 	if e != recDenied {
 		t.Fatalf("combined grants: %v %v", p, e)
 	}
 	tab.policies = nil
-	if _, e = buildRecPlan(tab, nil, "", nil, 2); e != recDenied {
+	if _, e = buildRecPlan(tab, nil, "", order, nil, 2); e != recDenied {
 		t.Fatal("revocation ignored")
 	}
 }

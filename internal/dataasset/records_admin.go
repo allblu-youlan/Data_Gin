@@ -111,6 +111,9 @@ func recValidateMember(ctx context.Context, s *Session, t recTable) error {
 		}
 		seen[id] = true
 	}
+	if _, err := recOrder(t, t.Sort); err != nil {
+		return err
+	}
 	if !recContains(t.Display, t.Keys) {
 		return recBad("浏览列须包含完整行键")
 	}
@@ -159,7 +162,7 @@ func recValidateMember(ctx context.Context, s *Session, t recTable) error {
 	}
 	return recBad("行键含空值或重复组合，请复核所有维度")
 }
-func recArray(a []string) string {
+func recArray[T any](a []T) string {
 	if a == nil {
 		return "[]"
 	}
@@ -181,6 +184,9 @@ func recSaveMember(ctx context.Context, s *Session, sys, id string, b recMember)
 		if len(old) != 1 || old[0].TableID != b.TableID {
 			return nil, recDenied
 		}
+		if b.Sort == nil {
+			b.Sort = old[0].Sort
+		}
 	}
 	t, e := recTableForMember(ctx, s, b)
 	if e != nil {
@@ -192,14 +198,14 @@ func recSaveMember(ctx context.Context, s *Session, sys, id string, b recMember)
 	e = inTx(ctx, s.DB, func(tx *sql.Tx) error {
 		if id == "" {
 			var n int64
-			_, err := tx.ExecContext(ctx, `INSERT INTO asset_system_tables(system_id,table_id,display_name,browse_enabled,row_key_json,display_columns_json) VALUES(:1,:2,:3,:4,:5,:6) RETURNING id INTO :7`, sys, b.TableID, b.Name, recBit(b.Enabled), recArray(b.Keys), recArray(b.Display), sql.Out{Dest: &n})
+			_, err := tx.ExecContext(ctx, `INSERT INTO asset_system_tables(system_id,table_id,display_name,browse_enabled,row_key_json,display_columns_json,sort_json) VALUES(:1,:2,:3,:4,:5,:6,:7) RETURNING id INTO :8`, sys, b.TableID, b.Name, recBit(b.Enabled), recArray(b.Keys), recArray(b.Display), recArray(b.Sort), sql.Out{Dest: &n})
 			if err != nil {
 				return err
 			}
 			b.ID = strconv.FormatInt(n, 10)
 			b.Version = 1
 		} else {
-			err := recUpdated(tx.ExecContext(ctx, `UPDATE asset_system_tables SET display_name=:1,browse_enabled=:2,row_key_json=:3,display_columns_json=:4,version=version+1 WHERE id=:5 AND system_id=:6 AND table_id=:7 AND version=:8`, b.Name, recBit(b.Enabled), recArray(b.Keys), recArray(b.Display), id, sys, b.TableID, b.Version))
+			err := recUpdated(tx.ExecContext(ctx, `UPDATE asset_system_tables SET display_name=:1,browse_enabled=:2,row_key_json=:3,display_columns_json=:4,sort_json=:5,version=version+1 WHERE id=:6 AND system_id=:7 AND table_id=:8 AND version=:9`, b.Name, recBit(b.Enabled), recArray(b.Keys), recArray(b.Display), recArray(b.Sort), id, sys, b.TableID, b.Version))
 			if err != nil {
 				return err
 			}

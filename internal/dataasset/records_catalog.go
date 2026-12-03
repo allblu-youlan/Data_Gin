@@ -12,7 +12,7 @@ import (
 )
 
 // Use separate placeholders so role IDs never become SQL identifiers.
-func recRoleClause(s *Session, alias string, args *[]any) string {
+func recRoleMatch(s *Session, args *[]any) string {
 	slots := []string{}
 	for i, id := range s.Roles {
 		name := "role" + strconv.Itoa(i+1)
@@ -22,7 +22,10 @@ func recRoleClause(s *Session, alias string, args *[]any) string {
 	if len(slots) == 0 {
 		return "1=0"
 	}
-	return "EXISTS (SELECT 1 FROM asset_scope_roles ar WHERE ar.scope_id=" + alias + ".scope_id AND ar.role_id IN (" + strings.Join(slots, ",") + "))"
+	return "ar.role_id IN (" + strings.Join(slots, ",") + ")"
+}
+func recRoleClause(s *Session, alias string, args *[]any) string {
+	return "EXISTS (SELECT 1 FROM asset_scope_roles ar WHERE ar.scope_id=" + alias + ".scope_id AND " + recRoleMatch(s, args) + ")"
 }
 func recReadSystems(ctx context.Context, s *Session) (any, error) {
 	args := []any{sql.Named("actor", s.Actor), sql.Named("admin", recBit(s.Admin))}
@@ -45,7 +48,7 @@ func recReadSystems(ctx context.Context, s *Session) (any, error) {
 	return map[string]any{"items": items}, rows.Err()
 }
 
-const recMemberSelect = `SELECT m.id,m.table_id,NVL(m.display_name,t.table_name),m.browse_enabled,m.row_key_json,m.display_columns_json,m.version,t.table_name,t.object_id,t.scope_id,sc.owner,sc.read_ds_id,sc.access_path,sc.target_fingerprint
+const recMemberSelect = `SELECT m.id,m.table_id,NVL(m.display_name,t.table_name),m.browse_enabled,m.row_key_json,m.display_columns_json,m.sort_json,m.version,t.table_name,t.object_id,t.scope_id,sc.owner,sc.read_ds_id,sc.access_path,sc.target_fingerprint
  FROM asset_system_tables m JOIN asset_tables t ON t.id=m.table_id JOIN asset_scopes sc ON sc.id=t.scope_id JOIN asset_systems y ON y.id=m.system_id WHERE y.enabled=1 AND sc.enabled=1 AND t.presence='PRESENT' AND m.system_id=:system_id AND `
 
 func recMembers(ctx context.Context, s *Session, sys, member string) ([]recTable, error) {
@@ -63,9 +66,9 @@ func recMembers(ctx context.Context, s *Session, sys, member string) ([]recTable
 	out := []recTable{}
 	for rows.Next() {
 		t := recTable{system: sys}
-		var keys, disp sql.NullString
+		var keys, disp, sortJSON sql.NullString
 		var enabled int
-		if e = rows.Scan(&t.ID, &t.TableID, &t.Name, &enabled, &keys, &disp, &t.Version, &t.table, &t.objectID, &t.scope, &t.owner, &t.datasource, &t.path, &t.fingerprint); e != nil {
+		if e = rows.Scan(&t.ID, &t.TableID, &t.Name, &enabled, &keys, &disp, &sortJSON, &t.Version, &t.table, &t.objectID, &t.scope, &t.owner, &t.datasource, &t.path, &t.fingerprint); e != nil {
 			return nil, e
 		}
 		t.Enabled = enabled == 1
@@ -74,6 +77,12 @@ func recMembers(ctx context.Context, s *Session, sys, member string) ([]recTable
 		}
 		if disp.Valid && json.Unmarshal([]byte(disp.String), &t.Display) != nil {
 			return nil, recStale
+		}
+		if sortJSON.Valid && json.Unmarshal([]byte(sortJSON.String), &t.Sort) != nil {
+			return nil, recStale
+		}
+		if t.Sort == nil {
+			t.Sort = []recSort{}
 		}
 		out = append(out, t)
 	}
@@ -114,40 +123,83 @@ func recLoad(ctx context.Context, s *Session, sys, member string, browse bool) (
 	if e = recColumns(ctx, s, &t); e != nil || !browse {
 		return t, e
 	}
-	rows, e := s.DB.QueryContext(ctx, `SELECT role_id,record_policy_json FROM asset_scope_roles WHERE scope_id=:1 ORDER BY role_id`, t.scope)
+	policy, e := recScopePolicies(ctx, s, t.scope)
 	if e != nil {
 		return t, e
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		var blob sql.NullString
-		if e = rows.Scan(&id, &blob); e != nil {
-			return t, e
-		}
-		if !slices.Contains(s.Roles, id) || !blob.Valid {
-			continue
-		}
-		var policies struct {
-			Members map[string]recPolicy `json:"members"`
-		}
-		decoder := json.NewDecoder(strings.NewReader(blob.String))
-		decoder.DisallowUnknownFields()
-		if decoder.Decode(&policies) != nil || decoder.Decode(new(any)) != io.EOF {
-			return t, recDenied
-		}
-		if p, ok := policies.Members[member]; ok && len(p.Columns) > 0 {
-			t.policies = append(t.policies, p)
-		}
-	}
-	if e = rows.Err(); e != nil {
-		return t, e
-	}
+	t.policies = policy[member]
 	if len(t.policies) == 0 {
 		return t, recDenied
 	}
 	return t, nil
 }
+func recScopePolicies(ctx context.Context, s *Session, scope string) (map[string][]recPolicy, error) {
+	args := []any{sql.Named("scope", scope)}
+	roles := recRoleMatch(s, &args)
+	rows, e := s.DB.QueryContext(ctx, "SELECT ar.record_policy_json FROM asset_scope_roles ar WHERE ar.scope_id=:scope AND "+roles+" ORDER BY ar.role_id", args...)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	out := map[string][]recPolicy{}
+	for rows.Next() {
+		var raw sql.NullString
+		if e = rows.Scan(&raw); e != nil {
+			return nil, e
+		}
+		if !raw.Valid {
+			continue
+		}
+		var policy struct {
+			Members map[string]recPolicy `json:"members"`
+		}
+		dec := json.NewDecoder(strings.NewReader(raw.String))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&policy) != nil || dec.Decode(new(any)) != io.EOF {
+			continue
+		} // Malformed grants grant no access.
+		for member, p := range policy.Members {
+			if len(p.Columns) > 0 {
+				out[member] = append(out[member], p)
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
+func recMemberList(ctx context.Context, s *Session, sys string) ([]recMember, error) {
+	ts, e := recMembers(ctx, s, sys, "")
+	if e != nil {
+		return nil, e
+	}
+	byScope := map[string]map[string][]recPolicy{}
+	out := make([]recMember, 0, len(ts))
+	for _, t := range ts {
+		if t.Enabled && s.RecordsRead {
+			grants, loaded := byScope[t.scope]
+			if !loaded {
+				grants, e = recScopePolicies(ctx, s, t.scope)
+				if e != nil {
+					return nil, e
+				}
+				byScope[t.scope] = grants
+			}
+			t.policies = grants[t.ID]
+			if len(t.policies) > 0 {
+				if e = recColumns(ctx, s, &t); e != nil {
+					return nil, e
+				}
+				if order, err := recOrder(t, nil); err == nil {
+					_, err = buildRecPlan(t, nil, "", order, nil, 1)
+					t.CanBrowse = err == nil
+				}
+			}
+		}
+		out = append(out, t.recMember)
+	}
+	return out, nil
+}
+
 func recRelations(ctx context.Context, s *Session, sys string) ([]recRelation, error) {
 	// Resolve both memberships through the scope grant before exposing edges.
 	ms, e := recMembers(ctx, s, sys, "")
