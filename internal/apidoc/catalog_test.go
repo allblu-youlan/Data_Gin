@@ -176,13 +176,29 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 		filters string
 	}{
 		"youzan.orders.read": {
-			path:    "/api/open/youzan/orders/query",
-			fields:  "ID TID STATUS STATUS_STR TYPE NODE_KDT_ID ROOT_KDT_ID SHOP_NAME CREATED UPDATE_TIME PAY_TIME SUCCESS_TIME CONSIGN_TIME CONFIRM_TIME TOTAL_FEE POST_FEE PAYMENT REFUND_STATE CREATED_DWD MODIFIED_DWD",
+			path: "/api/open/youzan/orders/query",
+			fields: `ID TID STATUS STATUS_STR TYPE NODE_KDT_ID ROOT_KDT_ID SHOP_NAME CREATED UPDATE_TIME PAY_TIME SUCCESS_TIME
+				CONSIGN_TIME CONFIRM_TIME TOTAL_FEE POST_FEE PAYMENT REFUND_STATE CREATED_DWD MODIFIED_DWD PAY_TYPE
+				TEAM_TYPE CLOSE_TYPE EXPRESS_TYPE ORDER_TAGS_IS_MEMBER IS_SETTLE IS_PAYED IS_SECURED_TRANSACTIONS
+				IS_FEEDBACK IS_REFUND IS_FROM_CART SETTLE_TIME IS_POINTS_ORDER BUYER_NAME ORDER_EXTRA_IS_MEMBER
+				SERVICE_GUIDE_STAFF SERVICE_GUIDE_NAME SERVICE_GUIDE_SHOP_NO ORDER_SALES_STAFF ORDER_SALES_NAME
+				ORDER_SALES_SHOP_NO SERIAL_NO EXPIRED_TIME IS_RETAIL_ORDER PAY_TYPE_STR PAY_TYPE_DESC IS_OFFLINE_ORDER
+				PLATFORM WX_ENTRANCE ORDER_MARK BOOK_KEY BIZ_SOURCE YZ_OPEN_ID BUYER_PHONE FANS_TYPE FANS_ID
+				FANS_NICKNAME OUTER_USER_ID TRANSACTION OUTER_TRANSACTIONS BUYER_MESSAGE STAR TRADE_MEMO RECEIVER_NAME
+				RECEIVER_TEL DELIVERY_PROVINCE DELIVERY_CITY DELIVERY_DISTRICT DELIVERY_ADDRESS ADDRESS_EXTRA
+				DELIVERY_POSTAL_CODE SELF_FETCH_INFO TOTAL_RESULTS TRACE_ID ETL_PLATFORM_JSON_ID INTERFACE_FLAG
+				PLATFORM_NAME ODS_YOUZAN_ORDERS_ID`,
 			filters: "TID STATUS NODE_KDT_ID ROOT_KDT_ID",
 		},
 		"youzan.order_items.read": {
-			path:    "/api/open/youzan/orders/items/query",
-			fields:  "ID TID OID TITLE NUM ITEM_ID SKU_ID ITEM_NO SKU_NO ITEM_BARCODE SKU_BARCODE PRICE DISCOUNT_PRICE TOTAL_FEE PAYMENT CREATED UPDATE_TIME CREATED_DWD MODIFIED_DWD",
+			path: "/api/open/youzan/orders/items/query",
+			fields: `ID TID OID TITLE NUM ITEM_ID SKU_ID ITEM_NO SKU_NO ITEM_BARCODE SKU_BARCODE PRICE DISCOUNT_PRICE
+				TOTAL_FEE PAYMENT CREATED UPDATE_TIME CREATED_DWD MODIFIED_DWD ITEM_TYPE OUTER_SKU_ID BUYER_MESSAGES
+				ROOT_ITEM_ID ROOT_SKU_ID UNIFIED_ITEM_ID UNIFIED_SKU_ID SKU_PROPERTIES_NAME OUTER_ITEM_ID POINTS_PRICE
+				EXPRESS_PAY_MODE PIC_PATH GOODS_URL ALIAS IS_PRESENT IS_COMBO SKU_UNIQUE_CODE PRE_SALE_TYPE IS_PRE_SALE
+				IS_CROSS_BORDER CUSTOMS_CODE CROSS_BORDER_TRADE_MODE ORIGIN_PLACE_CODE SUB_ORDER_NO FENXIAO_PRICE
+				FENXIAO_PAYMENT WEIGHT IS_DELIVER_GOODS SHOP_ORG_ID ETL_PLATFORM_JSON_ID INTERFACE_FLAG PLATFORM_NAME
+				ODS_YOUZAN_ORDERS_ITEM_ID SKU_8 ORIGINAL_SKU_ID IS_COMBINE`,
 			filters: "TID OID ITEM_ID SKU_ID SKU_NO",
 		},
 	}
@@ -197,10 +213,16 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 				t.Fatalf("unexpected route contract: %+v", operation)
 			}
 			items := findField(operation.ResponseFields, "data", "items")
-			if items == nil || len(items.Children) != len(strings.Fields(contract.fields)) {
-				t.Fatalf("unexpected Youzan projection: %+v", items)
+			if items == nil {
+				t.Fatal("missing Youzan items contract")
 			}
-			for _, name := range strings.Fields(contract.fields) {
+			if len(items.Children) != len(strings.Fields(contract.fields)) {
+				t.Fatalf("expected %d Youzan fields, got %d", len(strings.Fields(contract.fields)), len(items.Children))
+			}
+			for i, name := range strings.Fields(contract.fields) {
+				if items.Children[i].Name != name {
+					t.Errorf("field %d = %s, want %s", i, items.Children[i].Name, name)
+				}
 				field := findField(items.Children, name)
 				if field == nil || field.Type != "string" || field.Nullable || !field.Required {
 					t.Errorf("%s must be a required string field without null: %+v", name, field)
@@ -237,9 +259,18 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 			if err := json.Unmarshal(operation.ResponseExample, &response); err != nil || response.Code != 0 || response.Msg != "请求成功" || len(response.Data.Items) != 1 {
 				t.Fatalf("unexpected response example: %+v, %v", response, err)
 			}
-			for name, value := range response.Data.Items[0] {
+			example := response.Data.Items[0]
+			if len(example) != len(items.Children) {
+				t.Errorf("example contains %d fields, want %d", len(example), len(items.Children))
+			}
+			for _, field := range items.Children {
+				value, exists := example[field.Name]
+				if !exists {
+					t.Errorf("example is missing %s", field.Name)
+					continue
+				}
 				if _, ok := value.(string); !ok {
-					t.Errorf("%s is not a string", name)
+					t.Errorf("%s is not a string", field.Name)
 				}
 			}
 		})

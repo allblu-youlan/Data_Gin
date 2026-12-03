@@ -1,6 +1,6 @@
 {
   "title": "allblu开放接口文档",
-  "version": "2.4",
+  "version": "2.5",
   "operations": [
     {
       "description": "查询账号商场范围内已启用天气、状态有效、坐标已确认且有效的商场，按mallId升序。",
@@ -24202,7 +24202,7 @@
       "method": "POST",
       "path": "/api/open/youzan/orders/query",
       "title": "查询有赞订单主表",
-      "description": "查询已落库的有赞订单主表公开字段；支持仓库修改时间或源创建时间范围，以及白名单字段精确过滤。主表与明细独立分页。",
+      "description": "查询已落库的有赞订单主表，返回文档列出的全部 78 个源表字段，包含买家、收货、留言及 ETL 字段；支持仓库修改时间或源创建时间范围，以及白名单字段精确过滤。主表与明细独立分页。",
       "permission": "youzan.orders.read",
       "parentPermission": "youzan.read",
       "authentication": "请求头 token 填写唯一、完整的 dg_open_ 开放接口凭证；不加 Bearer 前缀。业务调用需有效凭证及 youzan.read 或本接口二级权限；二级权限不覆盖兄弟接口。",
@@ -24332,7 +24332,7 @@
               "name": "items",
               "type": "object[]",
               "required": true,
-              "description": "当前页数据，空结果为 []；仅返回下列公开字段。",
+              "description": "当前页数据，空结果为 []；返回下列 78 个已定义源表字段，字段值均为字符串。",
               "nullable": false,
               "children": [
                 {
@@ -24474,6 +24474,412 @@
                   "required": true,
                   "description": "字段必返；源值为空时返回空字符串。仓库记录修改时间；默认时间过滤字段，ETL 更新覆盖范围仍待有数据时验证。 格式 YYYY-MM-DD HH:mm:ss，按数据库本地时间返回，不附加时区后缀或自动转换 UTC。",
                   "nullable": false
+                },
+                {
+                  "name": "PAY_TYPE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。支付类型。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "TEAM_TYPE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。店铺类型。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "CLOSE_TYPE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单关闭类型。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "EXPRESS_TYPE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。物流类型。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORDER_TAGS_IS_MEMBER",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。会员订单标记（订单标签）。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_SETTLE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否结算。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_PAYED",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否支付。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_SECURED_TRANSACTIONS",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否担保交易。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_FEEDBACK",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否有维权。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_REFUND",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否有退款。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_FROM_CART",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否来自购物车。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SETTLE_TIME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。结算时间（待确认，已废弃）。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。该源列为 VARCHAR2，按原文返回，不套用 DATE 格式。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_POINTS_ORDER",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否积分订单。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "BUYER_NAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。下单人昵称。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORDER_EXTRA_IS_MEMBER",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。会员订单标记（订单扩展）。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SERVICE_GUIDE_STAFF",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。专属导购员工编号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SERVICE_GUIDE_NAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。专属导购名称。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SERVICE_GUIDE_SHOP_NO",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。专属导购所在门店编码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORDER_SALES_STAFF",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单级销售导购员工编号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORDER_SALES_NAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单级销售导购名称。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORDER_SALES_SHOP_NO",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单级销售导购门店编码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SERIAL_NO",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。零售订单流水号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "EXPIRED_TIME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单过期时间。格式 YYYY-MM-DD HH:mm:ss，按数据库本地时间返回，不附加时区后缀或自动转换 UTC。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_RETAIL_ORDER",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否零售订单。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "PAY_TYPE_STR",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。支付渠道。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "PAY_TYPE_DESC",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。支付方式描述。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_OFFLINE_ORDER",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否线下订单。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "PLATFORM",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单来源平台。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "WX_ENTRANCE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。微信来源入口。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORDER_MARK",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单来源端。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "BOOK_KEY",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单唯一识别码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "BIZ_SOURCE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。活动类型。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "YZ_OPEN_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。有赞对外统一用户标识。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "BUYER_PHONE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。买家手机号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "FANS_TYPE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。粉丝类型。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "FANS_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。粉丝ID。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "FANS_NICKNAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。粉丝昵称。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "OUTER_USER_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。外部用户标识。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "TRANSACTION",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。有赞支付流水号列表。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "OUTER_TRANSACTIONS",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。外部支付单号列表。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "BUYER_MESSAGE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单买家留言。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "STAR",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单标星等级。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "TRADE_MEMO",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单商家备注。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "RECEIVER_NAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。收货人姓名。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "RECEIVER_TEL",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。收货人手机号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "DELIVERY_PROVINCE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。收货省份。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "DELIVERY_CITY",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。收货城市。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "DELIVERY_DISTRICT",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。收货区。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "DELIVERY_ADDRESS",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。收货详细地址。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ADDRESS_EXTRA",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。地址扩展信息。CLOB 完整原文字符串，不截断，不解析为 JSON 对象或数组；原文中的引号、换行按 JSON 字符串规则转义。",
+                  "nullable": false
+                },
+                {
+                  "name": "DELIVERY_POSTAL_CODE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。邮政编码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SELF_FETCH_INFO",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。到店自提信息。CLOB 完整原文字符串，不截断，不解析为 JSON 对象或数组；原文中的引号、换行按 JSON 字符串规则转义。",
+                  "nullable": false
+                },
+                {
+                  "name": "TOTAL_RESULTS",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。搜索订单总条数。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "TRACE_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。响应跟踪标识（含义待确认）。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ETL_PLATFORM_JSON_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。ETL平台JSON记录ID。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "INTERFACE_FLAG",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。接口标识。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "PLATFORM_NAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。平台名称。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ODS_YOUZAN_ORDERS_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。源表字段 ODS_YOUZAN_ORDERS_ID；数据库未提供字段注释，业务含义待确认。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
                 }
               ]
             },
@@ -24542,7 +24948,65 @@
               "PAYMENT": "188.12345678",
               "REFUND_STATE": "0",
               "CREATED_DWD": "2026-11-12 09:04:00",
-              "MODIFIED_DWD": "2026-11-12 09:06:00"
+              "MODIFIED_DWD": "2026-11-12 09:06:00",
+              "PAY_TYPE": "",
+              "TEAM_TYPE": "",
+              "CLOSE_TYPE": "",
+              "EXPRESS_TYPE": "",
+              "ORDER_TAGS_IS_MEMBER": "",
+              "IS_SETTLE": "",
+              "IS_PAYED": "",
+              "IS_SECURED_TRANSACTIONS": "",
+              "IS_FEEDBACK": "",
+              "IS_REFUND": "",
+              "IS_FROM_CART": "",
+              "SETTLE_TIME": "",
+              "IS_POINTS_ORDER": "",
+              "BUYER_NAME": "示例买家",
+              "ORDER_EXTRA_IS_MEMBER": "",
+              "SERVICE_GUIDE_STAFF": "DEMO_STAFF_01",
+              "SERVICE_GUIDE_NAME": "示例专属导购",
+              "SERVICE_GUIDE_SHOP_NO": "DEMO_SHOP_01",
+              "ORDER_SALES_STAFF": "DEMO_STAFF_02",
+              "ORDER_SALES_NAME": "示例销售导购",
+              "ORDER_SALES_SHOP_NO": "DEMO_SHOP_02",
+              "SERIAL_NO": "DEMO_SERIAL_001",
+              "EXPIRED_TIME": "2026-11-13 09:00:00",
+              "IS_RETAIL_ORDER": "",
+              "PAY_TYPE_STR": "示例支付渠道",
+              "PAY_TYPE_DESC": "示例支付方式",
+              "IS_OFFLINE_ORDER": "",
+              "PLATFORM": "DEMO_PLATFORM",
+              "WX_ENTRANCE": "DEMO_ENTRANCE",
+              "ORDER_MARK": "DEMO_ORDER_MARK",
+              "BOOK_KEY": "DEMO_BOOK_KEY_001",
+              "BIZ_SOURCE": "DEMO_BIZ_SOURCE",
+              "YZ_OPEN_ID": "DEMO_YZ_USER_001",
+              "BUYER_PHONE": "00000000000",
+              "FANS_TYPE": "",
+              "FANS_ID": "DEMO_FANS_001",
+              "FANS_NICKNAME": "示例粉丝昵称",
+              "OUTER_USER_ID": "DEMO_OUTER_USER_001",
+              "TRANSACTION": "DEMO_TRANSACTION_001",
+              "OUTER_TRANSACTIONS": "DEMO_OUTER_TRANSACTION_001",
+              "BUYER_MESSAGE": "示例买家留言：请联系确认配送时间。",
+              "STAR": "",
+              "TRADE_MEMO": "示例商家备注",
+              "RECEIVER_NAME": "示例收货人",
+              "RECEIVER_TEL": "00000000000",
+              "DELIVERY_PROVINCE": "示例省",
+              "DELIVERY_CITY": "示例市",
+              "DELIVERY_DISTRICT": "示例区",
+              "DELIVERY_ADDRESS": "示例路 1 号",
+              "ADDRESS_EXTRA": "{\"demo\":\"地址扩展原文示例\"}",
+              "DELIVERY_POSTAL_CODE": "000000",
+              "SELF_FETCH_INFO": "{\"demo\":\"到店自提原文示例\"}",
+              "TOTAL_RESULTS": "1",
+              "TRACE_ID": "DEMO_TRACE_001",
+              "ETL_PLATFORM_JSON_ID": "900000000000000003",
+              "INTERFACE_FLAG": "DEMO_INTERFACE",
+              "PLATFORM_NAME": "示例平台",
+              "ODS_YOUZAN_ORDERS_ID": "900000000000000004"
             }
           ],
           "pagination": {
@@ -24587,7 +25051,7 @@
       "notes": [
         {
           "title": "请求与权限",
-          "body": "业务参数只放 JSON Body；拒绝未知字段、无效 JSON、第二个 JSON 值、URL query 和超过 1 MiB 的请求体。授予 youzan.read 覆盖主表与明细；仅授予 youzan.orders.read 只开放本接口。示例均为结构示意，不是当前环境实测数据。"
+          "body": "业务参数只放 JSON Body；拒绝未知字段、无效 JSON、第二个 JSON 值、URL query 和超过 1 MiB 的请求体。授予 youzan.read 覆盖主表与明细；仅授予 youzan.orders.read 只开放本接口。示例均为合成数据，不是当前环境实测数据；示例中的编码、标记、原文演示键不定义源系统的枚举或内部结构。"
         },
         {
           "title": "时间范围与精确订单查询",
@@ -24599,7 +25063,7 @@
         },
         {
           "title": "字段与金额",
-          "body": "全部数据字段以string返回，源值缺失时返回空字符串，保留大写源字段名；DATE 为 YYYY-MM-DD HH:mm:ss，无时区后缀。标识、编码、数量和金额均不要自动转为 JavaScript Number。金额保持原值和精度，不在接口中约定为元或分；空字符串不等于0，不承诺单价乘数量等于总额或实付。主表与明细可用 TID 精确筛选关联，本接口不执行联表。"
+          "body": "全部 78 个已定义数据字段必返，以 string 返回；源值缺失时返回空字符串，保留大写源字段名。DATE 为 YYYY-MM-DD HH:mm:ss，无时区后缀；VARCHAR2 / CHAR 保留源文本。ADDRESS_EXTRA、SELF_FETCH_INFO 为 CLOB 完整原文字符串，不截断、不解析为子对象或数组；原文中的引号和换行按 JSON 字符串规则转义。标识、编码、数量和金额均不要自动转为 JavaScript Number。金额保持原值和精度，不在接口中约定为元或分；空字符串不等于 0，不承诺单价乘数量等于总额或实付。买家、留言、地址或 ETL 字段如属于本表均随行返回，含义以字段字典及已确认的源表注释为准；数据库未提供注释的字段明确标为待确认。主表与明细可用 TID 精确筛选关联，本接口不执行联表。"
         },
         {
           "title": "限流与重试",
@@ -24612,7 +25076,7 @@
       "method": "POST",
       "path": "/api/open/youzan/orders/items/query",
       "title": "查询有赞订单明细",
-      "description": "查询已落库的有赞订单明细公开字段；支持仓库修改时间或源创建时间范围，以及白名单字段精确过滤。主表与明细独立分页。",
+      "description": "查询已落库的有赞订单明细，返回文档列出的全部 55 个源表字段，包含商品留言、规格原文及 ETL 字段；支持仓库修改时间或源创建时间范围，以及白名单字段精确过滤。主表与明细独立分页。",
       "permission": "youzan.order_items.read",
       "parentPermission": "youzan.read",
       "authentication": "请求头 token 填写唯一、完整的 dg_open_ 开放接口凭证；不加 Bearer 前缀。业务调用需有效凭证及 youzan.read 或本接口二级权限；二级权限不覆盖兄弟接口。",
@@ -24750,7 +25214,7 @@
               "name": "items",
               "type": "object[]",
               "required": true,
-              "description": "当前页数据，空结果为 []；仅返回下列公开字段。",
+              "description": "当前页数据，空结果为 []；返回下列 55 个已定义源表字段，字段值均为字符串。",
               "nullable": false,
               "children": [
                 {
@@ -24862,14 +25326,14 @@
                   "name": "CREATED",
                   "type": "string",
                   "required": true,
-                  "description": "字段必返；源值为空时返回空字符串。订单源创建时间。 格式 YYYY-MM-DD HH:mm:ss，按数据库本地时间返回，不附加时区后缀或自动转换 UTC。",
+                  "description": "字段必返；源值为空时返回空字符串。源表字段 CREATED；数据库未提供字段注释，业务含义待确认。传入时间范围且 timeField=created 时按此列过滤和排序。格式 YYYY-MM-DD HH:mm:ss，按数据库本地时间返回，不附加时区后缀或自动转换 UTC。",
                   "nullable": false
                 },
                 {
                   "name": "UPDATE_TIME",
                   "type": "string",
                   "required": true,
-                  "description": "字段必返；源值为空时返回空字符串。订单源更新时间；与仓库 MODIFIED_DWD 不同。 格式 YYYY-MM-DD HH:mm:ss，按数据库本地时间返回，不附加时区后缀或自动转换 UTC。",
+                  "description": "字段必返；源值为空时返回空字符串。源表字段 UPDATE_TIME；数据库未提供字段注释，业务含义待确认。格式 YYYY-MM-DD HH:mm:ss，按数据库本地时间返回，不附加时区后缀或自动转换 UTC。",
                   "nullable": false
                 },
                 {
@@ -24884,6 +25348,258 @@
                   "type": "string",
                   "required": true,
                   "description": "字段必返；源值为空时返回空字符串。仓库记录修改时间；默认时间过滤字段，ETL 更新覆盖范围仍待有数据时验证。 格式 YYYY-MM-DD HH:mm:ss，按数据库本地时间返回，不附加时区后缀或自动转换 UTC。",
+                  "nullable": false
+                },
+                {
+                  "name": "ITEM_TYPE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。订单商品类型。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "OUTER_SKU_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。外部规格编码或条码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "BUYER_MESSAGES",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品留言。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ROOT_ITEM_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。总部商品ID。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ROOT_SKU_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。总部商品规格ID。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "UNIFIED_ITEM_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品唯一ID。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "UNIFIED_SKU_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品唯一规格ID。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SKU_PROPERTIES_NAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品规格信息。CLOB 完整原文字符串，不截断，不解析为 JSON 对象或数组；原文中的引号、换行按 JSON 字符串规则转义。",
+                  "nullable": false
+                },
+                {
+                  "name": "OUTER_ITEM_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。外部规格编码或条码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "POINTS_PRICE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品积分价。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "EXPRESS_PAY_MODE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否运费到付。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "PIC_PATH",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品图片地址。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "GOODS_URL",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品详情链接。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ALIAS",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品别名。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_PRESENT",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否赠品。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_COMBO",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否套餐商品。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SKU_UNIQUE_CODE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品唯一编码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "PRE_SALE_TYPE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。预售类型。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_PRE_SALE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否预售商品。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_CROSS_BORDER",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否跨境海淘订单。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "CUSTOMS_CODE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。海关编号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "CROSS_BORDER_TRADE_MODE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。海淘商品贸易模式。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORIGIN_PLACE_CODE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。原产地编码。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SUB_ORDER_NO",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。海淘子订单号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "FENXIAO_PRICE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。分销单金额。以字符串保留源数值及精度，不转换为 JSON number。金额不在接口中约定为元或分。",
+                  "nullable": false
+                },
+                {
+                  "name": "FENXIAO_PAYMENT",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。分销单实付金额。以字符串保留源数值及精度，不转换为 JSON number。金额不在接口中约定为元或分。",
+                  "nullable": false
+                },
+                {
+                  "name": "WEIGHT",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品重量。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_DELIVER_GOODS",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否已发货。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "SHOP_ORG_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。商品店内组织ID列表。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ETL_PLATFORM_JSON_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。ETL平台JSON记录ID。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "INTERFACE_FLAG",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。接口标识。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "PLATFORM_NAME",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。平台名称。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ODS_YOUZAN_ORDERS_ITEM_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。源表字段 ODS_YOUZAN_ORDERS_ITEM_ID；数据库未提供字段注释，业务含义待确认。以字符串保留源数值及精度，不转换为 JSON number。",
+                  "nullable": false
+                },
+                {
+                  "name": "SKU_8",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。前八位货号。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "ORIGINAL_SKU_ID",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。解析前sku。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
+                  "nullable": false
+                },
+                {
+                  "name": "IS_COMBINE",
+                  "type": "string",
+                  "required": true,
+                  "description": "字段必返；源值为空时返回空字符串。是否组合装商品。保留源字符串；编码和标记值不在接口中重新映射为枚举或布尔值。",
                   "nullable": false
                 }
               ]
@@ -24952,7 +25668,43 @@
               "CREATED": "2026-11-12 09:00:00",
               "UPDATE_TIME": "2026-11-12 09:05:00",
               "CREATED_DWD": "2026-11-12 09:04:00",
-              "MODIFIED_DWD": "2026-11-12 09:06:00"
+              "MODIFIED_DWD": "2026-11-12 09:06:00",
+              "ITEM_TYPE": "",
+              "OUTER_SKU_ID": "DEMO_OUTER_SKU_001",
+              "BUYER_MESSAGES": "示例商品留言",
+              "ROOT_ITEM_ID": "DEMO_ROOT_ITEM_001",
+              "ROOT_SKU_ID": "DEMO_ROOT_SKU_001",
+              "UNIFIED_ITEM_ID": "DEMO_UNIFIED_ITEM_001",
+              "UNIFIED_SKU_ID": "DEMO_UNIFIED_SKU_001",
+              "SKU_PROPERTIES_NAME": "[{\"demo\":\"规格原文示例\"}]",
+              "OUTER_ITEM_ID": "DEMO_OUTER_ITEM_001",
+              "POINTS_PRICE": "100",
+              "EXPRESS_PAY_MODE": "",
+              "PIC_PATH": "https://example.com/demo-product.jpg",
+              "GOODS_URL": "https://example.com/demo-product",
+              "ALIAS": "demo-product",
+              "IS_PRESENT": "",
+              "IS_COMBO": "",
+              "SKU_UNIQUE_CODE": "DEMO_SKU_UNIQUE_001",
+              "PRE_SALE_TYPE": "",
+              "IS_PRE_SALE": "",
+              "IS_CROSS_BORDER": "",
+              "CUSTOMS_CODE": "DEMO_CUSTOMS_001",
+              "CROSS_BORDER_TRADE_MODE": "DEMO_TRADE_MODE",
+              "ORIGIN_PLACE_CODE": "DEMO_ORIGIN",
+              "SUB_ORDER_NO": "DEMO_SUB_ORDER_001",
+              "FENXIAO_PRICE": "188.12345678",
+              "FENXIAO_PAYMENT": "180.12345678",
+              "WEIGHT": "1.25",
+              "IS_DELIVER_GOODS": "",
+              "SHOP_ORG_ID": "DEMO_SHOP_ORG_001",
+              "ETL_PLATFORM_JSON_ID": "900000000000000003",
+              "INTERFACE_FLAG": "DEMO_INTERFACE",
+              "PLATFORM_NAME": "示例平台",
+              "ODS_YOUZAN_ORDERS_ITEM_ID": "900000000000000005",
+              "SKU_8": "DEMO0001",
+              "ORIGINAL_SKU_ID": "DEMO_ORIGINAL_SKU_001",
+              "IS_COMBINE": ""
             }
           ],
           "pagination": {
@@ -24997,7 +25749,7 @@
       "notes": [
         {
           "title": "请求与权限",
-          "body": "业务参数只放 JSON Body；拒绝未知字段、无效 JSON、第二个 JSON 值、URL query 和超过 1 MiB 的请求体。授予 youzan.read 覆盖主表与明细；仅授予 youzan.order_items.read 只开放本接口。示例均为结构示意，不是当前环境实测数据。"
+          "body": "业务参数只放 JSON Body；拒绝未知字段、无效 JSON、第二个 JSON 值、URL query 和超过 1 MiB 的请求体。授予 youzan.read 覆盖主表与明细；仅授予 youzan.order_items.read 只开放本接口。示例均为合成数据，不是当前环境实测数据；示例中的编码、标记、原文演示键不定义源系统的枚举或内部结构。"
         },
         {
           "title": "时间范围与精确订单查询",
@@ -25009,7 +25761,7 @@
         },
         {
           "title": "字段与金额",
-          "body": "全部数据字段以string返回，源值缺失时返回空字符串，保留大写源字段名；DATE 为 YYYY-MM-DD HH:mm:ss，无时区后缀。标识、编码、数量和金额均不要自动转为 JavaScript Number。金额保持原值和精度，不在接口中约定为元或分；空字符串不等于0，不承诺单价乘数量等于总额或实付。主表与明细可用 TID 精确筛选关联，本接口不执行联表。"
+          "body": "全部 55 个已定义数据字段必返，以 string 返回；源值缺失时返回空字符串，保留大写源字段名。DATE 为 YYYY-MM-DD HH:mm:ss，无时区后缀；VARCHAR2 / CHAR 保留源文本。SKU_PROPERTIES_NAME 为 CLOB 完整原文字符串，不截断、不解析为子对象或数组；原文中的引号和换行按 JSON 字符串规则转义。标识、编码、数量和金额均不要自动转为 JavaScript Number。金额保持原值和精度，不在接口中约定为元或分；空字符串不等于 0，不承诺单价乘数量等于总额或实付。买家、留言、地址或 ETL 字段如属于本表均随行返回，含义以字段字典及已确认的源表注释为准；数据库未提供注释的字段明确标为待确认。主表与明细可用 TID 精确筛选关联，本接口不执行联表。"
         },
         {
           "title": "限流与重试",

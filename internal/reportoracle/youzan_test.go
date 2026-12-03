@@ -3,7 +3,9 @@ package reportoracle
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -85,50 +87,74 @@ func TestQueryYouzanRejectsInvalidQueriesBeforeDatabase(t *testing.T) {
 
 func TestQueryYouzanProjectionBindingsAndExactValues(t *testing.T) {
 	for _, test := range []struct {
-		name       string
-		dataset    YouzanDataset
-		table      string
-		columns    string
-		dates      string
-		timeField  string
-		timeColumn string
-		filters    map[string]string
-		bindings   []any
+		name        string
+		dataset     YouzanDataset
+		table       string
+		columns     string
+		columnCount int
+		timeField   string
+		timeColumn  string
+		filters     map[string]string
+		bindings    []any
 	}{
 		{
 			name: "orders modified time", dataset: YouzanOrders, table: "YL_DBS.DWD_YOUZAN_ORDERS",
-			columns:    "ID,TID,STATUS,STATUS_STR,TYPE,NODE_KDT_ID,ROOT_KDT_ID,SHOP_NAME,CREATED,UPDATE_TIME,PAY_TIME,SUCCESS_TIME,CONSIGN_TIME,CONFIRM_TIME,TOTAL_FEE,POST_FEE,PAYMENT,REFUND_STATE,CREATED_DWD,MODIFIED_DWD",
-			dates:      "CREATED,UPDATE_TIME,PAY_TIME,SUCCESS_TIME,CONSIGN_TIME,CONFIRM_TIME,CREATED_DWD,MODIFIED_DWD",
-			timeColumn: "MODIFIED_DWD", filters: map[string]string{"TID": "001' OR 1=1 --", "STATUS": "WAIT_BUYER_PAY", "ROOT_KDT_ID": "002", "NODE_KDT_ID": "001"},
+			columns:     "ID,TID,STATUS,STATUS_STR,TYPE,NODE_KDT_ID,ROOT_KDT_ID,SHOP_NAME,CREATED,UPDATE_TIME,PAY_TIME,SUCCESS_TIME,CONSIGN_TIME,CONFIRM_TIME,TOTAL_FEE,POST_FEE,PAYMENT,REFUND_STATE,CREATED_DWD,MODIFIED_DWD",
+			columnCount: 78,
+			timeColumn:  "MODIFIED_DWD", filters: map[string]string{"TID": "001' OR 1=1 --", "STATUS": "WAIT_BUYER_PAY", "ROOT_KDT_ID": "002", "NODE_KDT_ID": "001"},
 			bindings: []any{"2026-10-01 00:00:00", "2026-10-02 00:00:00", "001", "002", "WAIT_BUYER_PAY", "001' OR 1=1 --", 40, 21},
 		},
 		{
 			name: "items created time", dataset: YouzanOrderItems, table: "YL_DBS.DWD_YOUZAN_ORDERS_ITEM",
-			columns: "ID,TID,OID,TITLE,NUM,ITEM_ID,SKU_ID,ITEM_NO,SKU_NO,ITEM_BARCODE,SKU_BARCODE,PRICE,DISCOUNT_PRICE,TOTAL_FEE,PAYMENT,CREATED,UPDATE_TIME,CREATED_DWD,MODIFIED_DWD",
-			dates:   "CREATED,UPDATE_TIME,CREATED_DWD,MODIFIED_DWD", timeField: "created", timeColumn: "CREATED",
+			columns:     "ID,TID,OID,TITLE,NUM,ITEM_ID,SKU_ID,ITEM_NO,SKU_NO,ITEM_BARCODE,SKU_BARCODE,PRICE,DISCOUNT_PRICE,TOTAL_FEE,PAYMENT,CREATED,UPDATE_TIME,CREATED_DWD,MODIFIED_DWD",
+			columnCount: 55, timeField: "created", timeColumn: "CREATED",
 			filters:  map[string]string{"TID": "E001", "OID": "0002", "ITEM_ID": "0003", "SKU_ID": "0004", "SKU_NO": "SKU-5"},
 			bindings: []any{"2026-10-01 00:00:00", "2026-10-02 00:00:00", "0003", "0002", "0004", "SKU-5", "E001", 40, 21},
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			columns := strings.Split(test.columns, ",")
+			schema := youzanSchemaProjection(t, strings.TrimPrefix(test.table, "YL_DBS."), test.columns)
+			if len(schema) != test.columnCount {
+				t.Fatalf("schema has %d columns, want %d", len(schema), test.columnCount)
+			}
+			columns := make([]string, len(schema))
 			values := make([]driver.Value, len(columns))
 			projection := make([]string, len(columns))
-			for i, column := range columns {
+			largeCLOB := `{"详情":"` + strings.Repeat("有赞地址及规格详情🌟", 1024) + `","tail":"complete"}`
+			for i, field := range schema {
+				column := field.Name
+				columns[i] = column
 				projection[i] = "a." + column
-				if strings.Contains(","+test.dates+",", ","+column+",") {
+				values[i] = "value-" + column
+				switch field.DataType {
+				case "DATE":
 					projection[i] = "TO_CHAR(a." + column + ", 'YYYY-MM-DD HH24:MI:SS')"
+					values[i] = "2026-12-02 23:59:58"
+				case "NUMBER":
+					values[i] = "1"
+				case "CLOB":
+					values[i] = largeCLOB
 				}
 				switch column {
-				case "ID":
+				case "ID", "ETL_PLATFORM_JSON_ID", "ODS_YOUZAN_ORDERS_ID", "ODS_YOUZAN_ORDERS_ITEM_ID":
 					values[i] = "12345678901234567890"
-				case "PAYMENT":
+				case "PAYMENT", "FENXIAO_PRICE", "FENXIAO_PAYMENT":
 					values[i] = "123456789012.12345678"
 				case "TID":
 					values[i] = "001"
+				case "SKU_8":
+					values[i] = "00123456"
+				case "ORIGINAL_SKU_ID":
+					values[i] = "000123456789012345"
+				case "IS_COMBINE":
+					values[i] = "N"
+				case "BUYER_PHONE", "RECEIVER_TEL":
+					values[i] = "00000123456"
+				case "UPDATE_TIME":
+					values[i] = nil
 				}
 			}
-			rows := &bojunQueryTestRows{columns: columns, values: [][]driver.Value{values}}
+			rows := &bojunQueryTestRows{columns: columns, values: [][]driver.Value{values, make([]driver.Value, len(columns))}}
 			adapter := newBojunQueryTestAdapter(t, func(ctx context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 				if ctx != t.Context() {
 					t.Fatal("query did not propagate request context")
@@ -158,9 +184,27 @@ func TestQueryYouzanProjectionBindingsAndExactValues(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(got) != 1 || len(got[0]) != len(columns) || !rows.closed || *got[0]["ID"] != "12345678901234567890" ||
-				*got[0]["PAYMENT"] != "123456789012.12345678" || *got[0]["TID"] != "001" || got[0]["UPDATE_TIME"] != nil {
-				t.Fatalf("unexpected rows or precision/NULL mapping: %#v", got)
+			if len(got) != 2 || !rows.closed {
+				t.Fatalf("returned %d rows; closed=%v", len(got), rows.closed)
+			}
+			for rowIndex, row := range got {
+				if len(row) != test.columnCount {
+					t.Fatalf("row %d has %d fields, want %d", rowIndex, len(row), test.columnCount)
+				}
+				for i, column := range columns {
+					value, present := row[column]
+					if !present {
+						t.Errorf("row %d is missing %s", rowIndex, column)
+						continue
+					}
+					if rowIndex == 1 || values[i] == nil {
+						if value != nil {
+							t.Errorf("row %d %s must preserve NULL", rowIndex, column)
+						}
+					} else if value == nil || *value != values[i] {
+						t.Errorf("row %d %s lost its exact value", rowIndex, column)
+					}
+				}
 			}
 		})
 	}
@@ -208,7 +252,7 @@ func TestQueryYouzanPropagatesDatabaseErrorsAndClosesRows(t *testing.T) {
 
 func assertYouzanBindings(t *testing.T, args []driver.NamedValue, want []any) {
 	t.Helper()
-	if len(args) != len(want)+1 {
+	if len(args) != len(want)+2 {
 		t.Fatalf("unexpected arguments: %#v", args)
 	}
 	got := make([]any, len(want))
@@ -218,7 +262,53 @@ func assertYouzanBindings(t *testing.T, args []driver.NamedValue, want []any) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("bindings = %#v, want %#v", got, want)
 	}
-	if _, ok := args[len(args)-1].Value.(godror.Option); !ok {
-		t.Fatal("query is missing godror.NumberAsString")
+	for _, argument := range args[len(want):] {
+		if _, ok := argument.Value.(godror.Option); !ok {
+			t.Fatal("query must include Oracle number and CLOB string options")
+		}
 	}
+}
+
+type youzanSchemaTestColumn struct {
+	TableName string `json:"TABLE_NAME"`
+	Name      string `json:"COLUMN_NAME"`
+	DataType  string `json:"DATA_TYPE"`
+}
+
+// The fixture is the 2026-12-03 Oracle dictionary export, independent of the
+// implementation. Existing API fields stay first; added fields follow DB order.
+func youzanSchemaProjection(t *testing.T, table, existingColumns string) []youzanSchemaTestColumn {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/youzan_schema_20261203.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var columns []youzanSchemaTestColumn
+	if err := json.Unmarshal(raw, &columns); err != nil {
+		t.Fatal(err)
+	}
+	byName := make(map[string]youzanSchemaTestColumn)
+	for _, column := range columns {
+		if column.TableName == table {
+			byName[column.Name] = column
+		}
+	}
+	ordered := make([]youzanSchemaTestColumn, 0, len(byName))
+	for _, name := range strings.Split(existingColumns, ",") {
+		column, ok := byName[name]
+		if !ok {
+			t.Fatalf("existing column %s is absent from %s schema", name, table)
+		}
+		ordered = append(ordered, column)
+		delete(byName, name)
+	}
+	for _, column := range columns {
+		if column.TableName == table {
+			if _, remaining := byName[column.Name]; remaining {
+				ordered = append(ordered, column)
+				delete(byName, column.Name)
+			}
+		}
+	}
+	return ordered
 }
