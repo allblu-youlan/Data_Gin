@@ -46,6 +46,7 @@ class OracleAPIFixture:
             "R01": ("13", {"5":"R01", "6":"全国", "7":None, "8":"A01"}, [link("24","8","管理组织")]),
             "A01": ("14", {"9":"A01"}, []),
         }
+        self.column_queries=[]
         self.revoked = False
         self.metadata_only=False
         self.sorted_inputs = []
@@ -102,8 +103,9 @@ class OracleAPIFixture:
         if path=="/tags":
             return {"items":[]}
         if path=="/tables/13":
-            return table
+            return dict(table,businessCount=4,technicalCount=1,filledCount=3)
         if path=="/tables/13/columns":
+            self.column_queries.append(query)
             second=query.get("cursor")==["next"]
             return dict(items=[self.columns[6] if second else self.columns[5]],total=2,generation=1,
                         nextCursor="" if second else "next")
@@ -112,7 +114,13 @@ class OracleAPIFixture:
             self.profile.update(body["changes"],profileVersion=1)
             return self.profile
         if path=="/tables/13/columns/6":
-            return dict(self.columns[5],profile=self.profile)
+            return dict(self.columns[5],profile=self.profile,typeSpec="VARCHAR2(30 CHAR)",constraints=[{
+                "name":"FK_AREA","type":"R","position":2,"parentOwner":"RETAIL","parentConstraint":"PK_AREA",
+                "members":[{"position":1,"columnName":"ORG_ID"},{"position":2,"columnName":"REGION_ID"}],
+                "parentMembers":[{"position":1,"columnName":"ORG_ID","tableName":"REGIONS","columnId":"80"},
+                                 {"position":2,"columnName":"REGION_ID","tableName":"REGIONS","columnId":"81"}]}],
+                indexes=[{"name":"IDX_AREA","members":[{"position":1,"columnName":"NAME","direction":"DESC","expression":"UPPER(NAME)"}]}],
+                partitionKeys=[{"level":"PARTITION","position":1,"name":"REGION_ID"}])
         if path.startswith("/tables/13/columns/"):
             return next(c for c in self.columns if c["id"]==path.split("/")[-1])
         if path=="/tables/13/meanings" and method=="PATCH":
@@ -234,7 +242,15 @@ def main():
         page.reload()
         click("REGIONS")
         expect(page.get_by_role("cell").filter(has_text="销售区域名称")).to_be_visible()
+        expect(page.get_by_text("填报率 75.0%",exact=False)).to_be_visible()
+        page.get_by_label("字段可见性").select_option("TECHNICAL")
+        expect(button("REGION_NAME")).to_be_visible()
+        assert api.column_queries[-1]["visibility"]==["TECHNICAL"]
+        page.get_by_label("字段可见性").select_option("BUSINESS")
         click("REGION_NAME")
+        page.get_by_text("物理属性与键",exact=True).click()
+        for value in ["VARCHAR2(30 CHAR)","RETAIL.REGIONS.ORG_ID","RETAIL.REGIONS.REGION_ID","UPPER(NAME)","PARTITION · 第 1 列 · REGION_ID"]:
+            expect(page.get_by_text(value,exact=False).last).to_be_visible()
         page.get_by_role("textbox",name="业务单位").fill("区")
         page.get_by_role("textbox",name="空值说明").fill("未划定区域")
         click("添加枚举项")

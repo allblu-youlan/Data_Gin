@@ -31,7 +31,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
     table = useResource<AssetTable>(tablePath, rev).data || initial
   const [generation, setGen] = useState<number | undefined>(),
     [missing, setMissing] = useState(false)
-  const [visibility, setVisibility] = useState(''),
+  const [visibility, setVisibility] = useState('BUSINESS'),
     [presence, setPresence] = useState('PRESENT')
   function resetColumnPage() {
     setCursors([''])
@@ -170,7 +170,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
         title="字段目录"
         description={
           table.businessCount !== undefined &&
-          `业务字段 ${table.businessCount} · 已填写释义 ${table.filledCount} · 技术字段 ${table.technicalCount} · 标签 ${table.tags?.map((t) => t.name).join('、') || '未打标'}`
+          `业务字段 ${table.businessCount} · 已填写释义 ${table.filledCount} · 填报率 ${table.businessCount && table.filledCount !== undefined ? ((100 * table.filledCount) / table.businessCount).toFixed(1) + '%' : '—'} · 技术字段 ${table.technicalCount} · 标签 ${table.tags?.map((t) => t.name).join('、') || '未打标'}`
         }
         actions={
           <div className={s.actions}>
@@ -228,6 +228,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
               resetColumnPage()
             }}
           >
+            <option value="BUSINESS">业务字段（含用户不可见列）</option>
             <option value="">全部字段</option>
             <option value="VISIBLE">可见字段</option>
             <option value="INVISIBLE">用户不可见列</option>
@@ -321,13 +322,14 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
                 </td>
                 <td>{edit('COLUMN', c, c.columnName)}</td>
                 <td>{c.sourceComment || '—'}</td>
-                <td>{c.dataType}</td>
+                <td>{c.typeSpec || c.dataType}</td>
                 <td>{c.diffStatus || c.mode}</td>
                 {write && <td>{target('COLUMN', c, c.columnName)}</td>}
               </tr>
             ))}
           </tbody>
         </DataTable>
+        {cols.data && <p className={s.muted}>当前筛选共 {cols.data.total} 个字段</p>}
         <CursorPager
           page={page}
           next={cols.data?.nextCursor}

@@ -19,7 +19,20 @@ type Attribute = keyof typeof fields
 type EnumItem = { code: string; label: string; sortOrder: number; note?: string }
 type Profile = Partial<Record<Attribute, string | null>> & { profileVersion: number; enumValues?: EnumItem[] }
 export type ProfileDraft = { baseline: number; changes: Partial<Profile> }
+interface KeyMember {
+  columnId?: string
+  columnName: string
+  position: number
+  direction?: string
+  expression?: string
+  tableName?: string
+}
 interface KeyAttribute {
+  members?: KeyMember[]
+  parentMembers?: KeyMember[]
+  parentOwner?: string
+  parentConstraint?: string
+  uniqueness?: string
   name: string
   type?: string
   position: number
@@ -31,9 +44,10 @@ type Detail = Column & {
   profile?: Profile
   constraints?: KeyAttribute[]
   indexes?: KeyAttribute[]
-  partitionKeys?: Record<string, unknown>[]
+  partitionKeys?: { level: string; position: number; name: string }[]
 }
 const technicalFields = {
+  typeSpec: '类型签名',
   dataType: '物理类型',
   dataLength: '字节长度',
   charLength: '字符长度',
@@ -41,6 +55,12 @@ const technicalFields = {
   dataPrecision: '精度',
   dataScale: '小数位',
   nullable: '允许空值',
+  visibility: '可见性',
+  position: '列顺序',
+  internalPosition: '内部列顺序',
+  segmentPosition: '存储顺序',
+  collation: '排序规则',
+  characterSetName: '字符集',
   defaultExpression: '默认表达式',
   defaultOnNull: '空值使用默认值',
   virtualColumn: '虚拟列',
@@ -200,7 +220,27 @@ export default function ColumnProfile({
                 <ul>
                   {result.data?.[kind]?.map((v, i) => (
                     <li key={i}>
-                      {v.name} · 第 {v.position} 列 {v.type} {v.direction} {v.status} {v.expression}
+                      <strong>{v.name}</strong> · {v.type} {v.uniqueness} {v.status} {v.expression}
+                      <ol>
+                        {v.members?.map((m, n) => (
+                          <li key={n}>
+                            {m.expression || m.columnName} {m.direction}
+                            {v.parentMembers
+                              ?.filter((parent) => parent.position === m.position)
+                              .map((parent) => (
+                                <span key={parent.columnId}>
+                                  {' '}
+                                  → {v.parentOwner}.{parent.tableName}.{parent.columnName}
+                                </span>
+                              ))}
+                          </li>
+                        ))}
+                      </ol>
+                      {v.parentConstraint && (
+                        <small>
+                          引用约束 {v.parentOwner}.{v.parentConstraint}
+                        </small>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -211,7 +251,9 @@ export default function ColumnProfile({
                 <strong>分区键</strong>
                 <ul>
                   {result.data.partitionKeys.map((v, i) => (
-                    <li key={i}>{Object.values(v).join(' · ')}</li>
+                    <li key={i}>
+                      {v.level} · 第 {v.position} 列 · {v.name}
+                    </li>
                   ))}
                 </ul>
               </div>

@@ -9,6 +9,7 @@ export interface Meaning {
 }
 export interface Column extends Meaning {
   columnName: string
+  typeSpec?: string
   dataType?: string
   isKey?: boolean
   visibility?: string
