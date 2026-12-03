@@ -66,10 +66,7 @@ export default function RunStatus({
     permissions.includes('asset.writeback')
   const canRetryPull = data?.kind === 'PULL' && data.status === 'FAILED' && permissions.includes('asset.manage')
   const canConfirm =
-    canRetryPull &&
-    !data?.tableId &&
-    permissions.includes('asset.admin') &&
-    data?.errorCode==='EMPTY_REVIEW'
+    canRetryPull && !data?.tableId && permissions.includes('asset.admin') && data?.errorCode === 'EMPTY_REVIEW'
   async function rerun(confirmEmpty = false) {
     setBusy(true)
     setActionError('')

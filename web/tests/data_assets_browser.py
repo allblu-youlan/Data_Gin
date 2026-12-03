@@ -52,6 +52,7 @@ class OracleAPIFixture:
         self.errors = []
         self.reviewed=False
         self.retried=False
+        self.profile={"profileVersion":0,"enumValues":[]}
 
     def page(self, refs, kind="list", cursor=""):
         member_id, values, _ = self.rows[refs[0]]
@@ -101,6 +102,12 @@ class OracleAPIFixture:
             second=query.get("cursor")==["next"]
             return dict(items=[self.columns[6] if second else self.columns[5]],total=2,generation=1,
                         nextCursor="" if second else "next")
+        if path=="/tables/13/columns/6/profile" and method=="PATCH":
+            assert body["profileVersion"]==self.profile["profileVersion"]
+            self.profile.update(body["changes"],profileVersion=1)
+            return self.profile
+        if path=="/tables/13/columns/6":
+            return dict(self.columns[5],profile=self.profile)
         if path.startswith("/tables/13/columns/"):
             return next(c for c in self.columns if c["id"]==path.split("/")[-1])
         if path=="/tables/13/meanings" and method=="PATCH":
@@ -222,6 +229,20 @@ def main():
         page.reload()
         click("REGIONS")
         expect(page.get_by_role("cell").filter(has_text="销售区域名称")).to_be_visible()
+        click("REGION_NAME")
+        page.get_by_role("textbox",name="业务单位").fill("区")
+        page.get_by_role("textbox",name="空值说明").fill("未划定区域")
+        click("添加枚举项")
+        page.get_by_label("代码1").fill("01")
+        page.get_by_label("标签1").fill("国内")
+        page.keyboard.press("Escape")
+        click("下一页")
+        click("上一页")
+        click("REGION_NAME · 资料草稿")
+        expect(page.get_by_role("textbox",name="业务单位")).to_have_value("区")
+        click("保存业务资料")
+        expect(button("REGION_NAME")).to_be_visible()
+        assert api.profile["enumValues"][0]["code"]=="01"
         edit("REGION_NAME","销售区域名称（已复核）","保留草稿")
         click("下一页")
         edit("PARENT_REGION_ID","上级区域","保留草稿")

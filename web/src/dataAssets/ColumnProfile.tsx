@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, Drawer } from '../ui'
-import { request, useAssets, useResource } from './api'
+import { AssetError, request, useAssets, useResource } from './api'
 import { Notice } from './Common'
 import type { Column } from './contracts'
 import s from './assets.module.css'
@@ -13,43 +13,120 @@ const fields = {
   valueRule: '取值规则',
   sourceNote: '资料来源',
   exampleText: '示例',
+  stewardId: '责任人账号 ID',
 }
 type Attribute = keyof typeof fields
 type EnumItem = { code: string; label: string; sortOrder: number; note?: string }
 type Profile = Partial<Record<Attribute, string | null>> & { profileVersion: number; enumValues?: EnumItem[] }
-type Detail = Column & { profile?: Profile; generationInfo?: unknown; constraints?: unknown; indexes?: unknown }
+export type ProfileDraft = { baseline: number; changes: Partial<Profile> }
+interface KeyAttribute {
+  name: string
+  type?: string
+  position: number
+  direction?: string
+  expression?: string
+  status?: string
+}
+type Detail = Column & {
+  profile?: Profile
+  constraints?: KeyAttribute[]
+  indexes?: KeyAttribute[]
+  partitionKeys?: Record<string, unknown>[]
+}
+const technicalFields = {
+  dataType: '物理类型',
+  dataLength: '字节长度',
+  charLength: '字符长度',
+  charUsed: '长度语义',
+  dataPrecision: '精度',
+  dataScale: '小数位',
+  nullable: '允许空值',
+  defaultExpression: '默认表达式',
+  defaultOnNull: '空值使用默认值',
+  virtualColumn: '虚拟列',
+  virtualExpression: '虚拟表达式',
+  identityColumn: '标识列',
+  identityGenerationType: '生成方式',
+  identitySequenceName: '序列',
+  identityOptions: '序列选项',
+  readState: '表达式读取状态',
+}
+function renderProperty(value: unknown) {
+  if (value === null || value === undefined) return '未声明'
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  return String(value)
+}
 export default function ColumnProfile({
   tableId,
   column,
+  draft,
+  onDraft,
   close,
 }: {
   tableId: string
   column: Column
+  draft?: ProfileDraft
+  onDraft: (next?: ProfileDraft) => void
   close: () => void
 }) {
   const { client, permissions } = useAssets(),
     manage = permissions.includes('asset.manage')
   const path = `/tables/${tableId}/columns/${column.id}`,
-    result = useResource<Detail>(path)
-  const [changes, setChanges] = useState<Partial<Profile>>({}),
+    [revision, setRevision] = useState(0),
+    result = useResource<Detail>(path, revision)
+  const changes = draft?.changes ?? {},
+    [conflict, setConflict] = useState(false),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   const profile = result.data?.profile,
     vals = changes.enumValues ?? profile?.enumValues ?? []
+  function setChanges(next: Partial<Profile>) {
+    onDraft({ baseline: draft?.baseline ?? profile?.profileVersion ?? 0, changes: next })
+  }
   async function save() {
     setBusy(true)
     try {
-      await request(client, path + '/profile', 'PATCH', { profileVersion: profile?.profileVersion || 0, changes })
+      await request(client, path + '/profile', 'PATCH', {
+        profileVersion: draft?.baseline ?? profile?.profileVersion ?? 0,
+        changes,
+      })
+      onDraft()
       close()
     } catch (e) {
       setError((e as Error).message)
+      if (e instanceof AssetError && e.status === 409) {
+        setConflict(true)
+        setRevision((v) => v + 1)
+      }
     } finally {
       setBusy(false)
     }
   }
   return (
-    <Drawer open title={column.columnName + ' · 字段资料'} onClose={close}>
+    <Drawer open closeDisabled={busy} title={column.columnName + ' · 字段资料'} onClose={close}>
       <Notice error={result.error || error} />
+      {conflict && result.data && (
+        <div className={s.form}>
+          <p>下列已修改项仍使用您的草稿。核对当前资料后可合并保存。</p>
+          <dl>
+            {Object.keys(changes).map((key) => (
+              <div key={key}>
+                <dt>{fields[key as Attribute] || '枚举'}</dt>
+                <dd>{JSON.stringify(profile?.[key as keyof Profile] ?? null)}</dd>
+              </div>
+            ))}
+          </dl>
+          <Button
+            onClick={() => {
+              onDraft({ baseline: profile?.profileVersion ?? 0, changes })
+              setConflict(false)
+              setError('')
+            }}
+          >
+            使用当前版本继续编辑
+          </Button>
+        </div>
+      )}
       {result.data && (
         <form
           className={s.form}
@@ -109,10 +186,50 @@ export default function ColumnProfile({
           </fieldset>
           <details>
             <summary>物理属性与键</summary>
-            <pre>{JSON.stringify({ ...result.data, profile: undefined }, null, 2)}</pre>
+            <dl className={s.details}>
+              {Object.entries(technicalFields).map(([key, label]) => (
+                <div className={s.property} key={key}>
+                  <dt>{label}</dt>
+                  <dd>{renderProperty((result.data as unknown as Record<string, unknown>)[key])}</dd>
+                </div>
+              ))}
+            </dl>
+            {(['constraints', 'indexes'] as const).map((kind) => (
+              <div key={kind}>
+                <strong>{kind === 'constraints' ? '约束' : '索引'}</strong>
+                <ul>
+                  {result.data?.[kind]?.map((v, i) => (
+                    <li key={i}>
+                      {v.name} · 第 {v.position} 列 {v.type} {v.direction} {v.status} {v.expression}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {!!result.data.partitionKeys?.length && (
+              <div>
+                <strong>分区键</strong>
+                <ul>
+                  {result.data.partitionKeys.map((v, i) => (
+                    <li key={i}>{Object.values(v).join(' · ')}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </details>
+          {draft && (
+            <Button
+              onClick={() => {
+                onDraft()
+                setConflict(false)
+                setError('')
+              }}
+            >
+              丢弃资料草稿
+            </Button>
+          )}
           {manage && (
-            <Button disabled={busy || !Object.keys(changes).length} type="submit" variant="primary">
+            <Button disabled={conflict || busy || !Object.keys(changes).length} type="submit" variant="primary">
               保存业务资料
             </Button>
           )}

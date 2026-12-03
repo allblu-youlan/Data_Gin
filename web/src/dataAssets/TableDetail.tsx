@@ -4,7 +4,7 @@ import { AssetError, query, request, useAssets, useResource } from './api'
 import { CursorPager, MeaningEditor, Notice } from './Common'
 import { draftKey, type AssetTable, type Column, type Draft, type Meaning, type Page } from './contracts'
 import RunStatus from './RunStatus'
-import ColumnProfile from './ColumnProfile'
+import ColumnProfile, { type ProfileDraft } from './ColumnProfile'
 import s from './assets.module.css'
 
 interface Preview {
@@ -31,11 +31,20 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
     table = useResource<AssetTable>(tablePath, rev).data || initial
   const [generation, setGen] = useState<number | undefined>(),
     [missing, setMissing] = useState(false)
+  const [visibility, setVisibility] = useState(''),
+    [presence, setPresence] = useState('PRESENT')
+  function resetColumnPage() {
+    setCursors([''])
+    setFocus('')
+    setGen(undefined)
+  }
   const cols = useResource<Page<Column>>(
     tablePath +
       '/columns' +
       query({
         q: term,
+        visibility,
+        presence,
         focusId: focus,
         cursor: cursors[cursors.length - 1],
         limit: 25,
@@ -45,8 +54,8 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
     rev,
   )
   // The backend resolves focusId to the page containing the matched column.
-  const offset=Number(cols.data?.cursor)
-  const page=Number.isFinite(offset)?Math.floor(offset/25)+1:cursors.length
+  const offset = Number(cols.data?.cursor)
+  const page = Number.isFinite(offset) ? Math.floor(offset / 25) + 1 : cursors.length
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}),
     [editing, setEditing] = useState<{ type: Draft['type']; item: Meaning; name: string } | null>(null)
   const [targets, setTargets] = useState<Record<string, Target>>({}),
@@ -57,6 +66,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [conflicts, setConflicts] = useState<(Draft & { latest: Meaning })[]>([])
+  const [profileDrafts, setProfileDrafts] = useState<Record<string, ProfileDraft>>({})
   const [requestKey, setRequestKey] = useState('')
   const refresh = useCallback(() => {
     setGen(undefined)
@@ -210,6 +220,31 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
               setGen(undefined)
             }}
           />
+          <select
+            aria-label="字段可见性"
+            value={visibility}
+            onChange={(e) => {
+              setVisibility(e.target.value)
+              resetColumnPage()
+            }}
+          >
+            <option value="">全部字段</option>
+            <option value="VISIBLE">可见字段</option>
+            <option value="INVISIBLE">用户不可见列</option>
+            <option value="TECHNICAL">系统隐藏列</option>
+          </select>
+          <select
+            aria-label="字段存在状态"
+            value={presence}
+            onChange={(e) => {
+              setPresence(e.target.value)
+              resetColumnPage()
+            }}
+          >
+            <option value="PRESENT">当前字段</option>
+            <option value="MISSING">未发现字段</option>
+            <option value="">包含历史字段</option>
+          </select>
           <label>
             <input
               type="checkbox"
@@ -233,7 +268,25 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
         />
         {conflicts.map((c) => (
           <p key={draftKey(c)} role="alert">
-            {c.type} {c.id} 当前释义「{c.latest.effectiveText}」，草稿「{c.text}」。
+            {c.type === 'COLUMN' ? (
+              <button
+                className={s.link}
+                onClick={() => {
+                  setTerm('')
+                  setMissing(false)
+                  setVisibility('')
+                  setPresence('')
+                  setFocus(c.id)
+                  setGen(undefined)
+                  setCursors([''])
+                }}
+              >
+                定位字段 {c.id}
+              </button>
+            ) : (
+              table.tableName
+            )}{' '}
+            当前释义「{c.latest.effectiveText}」，草稿「{c.text}」。
             <Button
               onClick={() => {
                 setDrafts({ ...drafts, [draftKey(c)]: { ...drafts[draftKey(c)], version: c.latest.version } })
@@ -259,10 +312,11 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
           </thead>
           <tbody>
             {cols.data?.items.map((c) => (
-              <tr key={c.id}>
+              <tr key={c.id} className={focus === c.id ? s.selected : undefined}>
                 <td>
                   <button className={s.link} onClick={() => setProfile(c)}>
                     {c.columnName}
+                    {profileDrafts[c.id] ? ' · 资料草稿' : ''}
                   </button>
                 </td>
                 <td>{edit('COLUMN', c, c.columnName)}</td>
@@ -279,7 +333,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
           next={cols.data?.nextCursor}
           previous={() => {
             setFocus('')
-            setCursors(Number.isFinite(offset)?[String(Math.max(0,offset-25))]:cursors.slice(0,-1))
+            setCursors(Number.isFinite(offset) ? [String(Math.max(0, offset - 25))] : cursors.slice(0, -1))
           }}
           advance={(c) => {
             setFocus('')
@@ -301,7 +355,22 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
           close={() => setEditing(null)}
         />
       )}
-      {profile && <ColumnProfile tableId={table.id} column={profile} close={() => setProfile(null)} />}
+      {profile && (
+        <ColumnProfile
+          tableId={table.id}
+          column={profile}
+          draft={profileDrafts[profile.id]}
+          onDraft={(d) =>
+            setProfileDrafts((all) => {
+              const next = { ...all }
+              if (d) next[profile.id] = d
+              else delete next[profile.id]
+              return next
+            })
+          }
+          close={() => setProfile(null)}
+        />
+      )}
       {pv && (
         <Dialog open title="写回 Oracle 注释" description={scopeName} onClose={() => setPv(null)} closeDisabled={busy}>
           <DataTable minWidth={420}>
