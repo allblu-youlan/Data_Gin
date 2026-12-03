@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/godror/godror"
 )
 
 // Exercise real predicates, joins, projections and keyset pagination with two separate
@@ -82,8 +83,12 @@ func (retailFixtureDriver) Open(path string) (driver.Conn, error) {
 	}
 	return &retailFixtureConn{process, input, json.NewEncoder(input), json.NewDecoder(output)}, nil
 }
-func (c *retailFixtureConn) Close() error                        { c.input.Close(); return c.process.Wait() }
-func (c *retailFixtureConn) Begin() (driver.Tx, error)           { _, e := c.run("BEGIN", nil); return c, e }
+func (c *retailFixtureConn) Close() error              { c.input.Close(); return c.process.Wait() }
+func (c *retailFixtureConn) Begin() (driver.Tx, error) { _, e := c.run("BEGIN", nil); return c, e }
+func (c *retailFixtureConn) BeginTx(_ context.Context, _ driver.TxOptions) (driver.Tx, error) {
+	return c.Begin()
+}
+
 func (c *retailFixtureConn) Commit() error                       { _, e := c.run("COMMIT", nil); return e }
 func (c *retailFixtureConn) Rollback() error                     { _, e := c.run("ROLLBACK", nil); return e }
 func (c *retailFixtureConn) Prepare(string) (driver.Stmt, error) { return nil, driver.ErrSkip }
@@ -109,6 +114,14 @@ func (c *retailFixtureConn) run(query string, args []driver.NamedValue) (*retail
 	return &r, nil
 }
 func (c *retailFixtureConn) CheckNamedValue(v *driver.NamedValue) error {
+	if lob, ok := v.Value.(godror.Lob); ok {
+		b, e := io.ReadAll(lob.Reader)
+		if e != nil {
+			return e
+		}
+		v.Value = string(b)
+		return nil
+	}
 	if _, ok := v.Value.(sql.Out); ok {
 		return nil
 	}

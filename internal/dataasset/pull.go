@@ -73,7 +73,11 @@ func enqueuePull(ctx context.Context, db *sql.DB, scopeID, tableID, actorID, req
 			}
 		}
 		var newID int64
-		_, err = tx.ExecContext(ctx, "INSERT INTO asset_runs(scope_id,table_id,actor_id,kind,request_key,generation,confirm_empty) VALUES(:1,:2,:3,'PULL',:4,:5,:6) RETURNING id INTO :7", scopeID, tableID, actorID, requestKey, generation, confirm, sql.Out{Dest: &newID})
+		var member any
+		if tableID != "" {
+			member = tableID
+		}
+		_, err = tx.ExecContext(ctx, "INSERT INTO asset_runs(scope_id,table_id,actor_id,kind,request_key,generation,confirm_empty) VALUES(:1,:2,:3,'PULL',:4,:5,:6) RETURNING id INTO :7", scopeID, member, actorID, requestKey, generation, confirm, sql.Out{Dest: &newID})
 		id = fmt.Sprint(newID)
 		return err
 	})
