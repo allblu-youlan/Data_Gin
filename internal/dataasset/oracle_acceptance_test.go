@@ -72,6 +72,7 @@ func TestOracleAssetMigrateAndPull(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		apply("v002")
 		apply("v003")
+		apply("v004")
 		apply("verify")
 	}
 	// Distinct datasource IDs ensure the scope key is independent of table names.

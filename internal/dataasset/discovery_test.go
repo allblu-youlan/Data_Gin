@@ -92,3 +92,22 @@ func TestDiscoveryInterruptNeverAcceptsPartialKeyset(t *testing.T) {
 		}
 	}
 }
+
+func TestPullEmptyScopeRequiresReview(t *testing.T) {
+	for _, tc := range []struct {
+		name            string
+		job             pullJob
+		found, previous int
+		ok              bool
+	}{
+		{"first_scan", pullJob{}, 0, 0, true}, {"unexpected_empty", pullJob{}, 0, 4, false},
+		{"admin_reviewed", pullJob{confirm: 1}, 0, 4, true}, {"no_longer_empty", pullJob{confirm: 1}, 3, 4, false},
+		{"single_table_lost", pullJob{tableID: "9"}, 0, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if e := tc.job.checkTableCount(tc.found, tc.previous); (e == nil) != tc.ok {
+				t.Fatal(e)
+			}
+		})
+	}
+}

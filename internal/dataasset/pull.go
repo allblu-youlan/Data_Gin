@@ -17,6 +17,16 @@ import (
 // EnqueuePull persists intent before a worker can see it. A scope has at most
 // one unfinished pull, including a worker whose lease is awaiting recovery.
 func EnqueuePull(ctx context.Context, db *sql.DB, scopeID, tableID, actorID, requestKey string) (string, error) {
+	return enqueuePull(ctx, db, scopeID, tableID, actorID, requestKey, 0)
+}
+
+// EnqueueConfirmedEmptyPull is for administrators who reviewed a failed full
+// scan at the current generation. The worker still reads and verifies the owner.
+func EnqueueConfirmedEmptyPull(ctx context.Context, db *sql.DB, scopeID, actorID, requestKey string) (string, error) {
+	return enqueuePull(ctx, db, scopeID, "", actorID, requestKey, 1)
+}
+
+func enqueuePull(ctx context.Context, db *sql.DB, scopeID, tableID, actorID, requestKey string, confirm int) (string, error) {
 	if strings.TrimSpace(requestKey) == "" || len(requestKey) > 128 {
 		return "", invalid("请求键不能为空或超过128字节")
 	}
@@ -28,9 +38,10 @@ func EnqueuePull(ctx context.Context, db *sql.DB, scopeID, tableID, actorID, req
 		}
 		var scope string
 		var table sql.NullString
-		err := tx.QueryRowContext(ctx, "SELECT id,scope_id,table_id FROM asset_runs WHERE actor_id=:1 AND kind='PULL' AND request_key=:2", actorID, requestKey).Scan(&id, &scope, &table)
+		var priorConfirm int
+		err := tx.QueryRowContext(ctx, "SELECT id,scope_id,table_id,confirm_empty FROM asset_runs WHERE actor_id=:1 AND kind='PULL' AND request_key=:2", actorID, requestKey).Scan(&id, &scope, &table, &priorConfirm)
 		if err == nil {
-			if scope != scopeID || table.String != tableID {
+			if scope != scopeID || table.String != tableID || confirm != priorConfirm {
 				return stale("请求键已用于其他采集范围")
 			}
 			return nil
@@ -51,8 +62,18 @@ func EnqueuePull(ctx context.Context, db *sql.DB, scopeID, tableID, actorID, req
 		if count > 0 {
 			return stale("该范围有任务正在执行")
 		}
+		if confirm == 1 {
+			var code sql.NullString
+			e := tx.QueryRowContext(ctx, "SELECT error_code FROM asset_runs WHERE scope_id=:1 AND generation=:2 AND kind='PULL' AND table_id IS NULL ORDER BY id DESC FETCH FIRST 1 ROW ONLY", scopeID, generation).Scan(&code)
+			if e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return e
+			}
+			if code.String != "EMPTY_REVIEW" {
+				return stale("请先运行全量同步并复核意外空清单")
+			}
+		}
 		var newID int64
-		_, err = tx.ExecContext(ctx, "INSERT INTO asset_runs(scope_id,table_id,actor_id,kind,request_key,generation) VALUES(:1,:2,:3,'PULL',:4,:5) RETURNING id INTO :6", scopeID, tableID, actorID, requestKey, generation, sql.Out{Dest: &newID})
+		_, err = tx.ExecContext(ctx, "INSERT INTO asset_runs(scope_id,table_id,actor_id,kind,request_key,generation,confirm_empty) VALUES(:1,:2,:3,'PULL',:4,:5,:6) RETURNING id INTO :7", scopeID, tableID, actorID, requestKey, generation, confirm, sql.Out{Dest: &newID})
 		id = fmt.Sprint(newID)
 		return err
 	})
@@ -62,6 +83,7 @@ func EnqueuePull(ctx context.Context, db *sql.DB, scopeID, tableID, actorID, req
 type pullJob struct {
 	id, scope, tableID, table, actor, reader, owner, path, fingerprint, token string
 	generation                                                                int64
+	confirm                                                                   int
 }
 
 const claimablePull = `kind='PULL' AND (status='QUEUED' OR (status='RUNNING' AND lease_until<SYSTIMESTAMP))`
@@ -115,13 +137,15 @@ started_at=COALESCE(started_at,SYSTIMESTAMP),attempt=attempt+1 WHERE id=:2 AND `
 	cancel()
 	<-done
 	if err != nil && ctx.Err() == nil {
+		code := "PULL_FAILED"
 		note := "采集或目录核对失败，请检查读取授权与任务日志"
 		if errors.Is(err, errCatalogChanged) {
 			note = "源端表或字段身份发生变化，请重新同步"
 		} else if errors.Is(err, errEmptyCatalog) {
+			code = "EMPTY_REVIEW"
 			note = "未发现预期表，请复核范围与源账号权限"
 		}
-		_, reportErr := db.ExecContext(ctx, "UPDATE asset_runs SET status='FAILED',error_message=:1,finished_at=SYSTIMESTAMP,lease_until=NULL WHERE id=:2 AND lease_token=:3 AND status='RUNNING'", note, j.id, j.token)
+		_, reportErr := db.ExecContext(ctx, "UPDATE asset_runs SET status='FAILED',error_message=:1,error_code=:2,finished_at=SYSTIMESTAMP,lease_until=NULL WHERE id=:3 AND lease_token=:4 AND status='RUNNING'", note, code, j.id, j.token)
 		return true, errors.Join(err, reportErr)
 	}
 	return true, err
@@ -132,9 +156,9 @@ var errCatalogChanged = errors.New("字典或范围已变化")
 
 func (j *pullJob) execute(ctx context.Context, db *sql.DB, acquire func(context.Context, string) (*sql.DB, func(), error)) error {
 	var tid, tname sql.NullString
-	err := db.QueryRowContext(ctx, `SELECT s.id,r.table_id,t.table_name,r.actor_id,s.read_ds_id,s.owner,s.access_path,s.target_fingerprint,r.generation
+	err := db.QueryRowContext(ctx, `SELECT s.id,r.table_id,t.table_name,r.actor_id,s.read_ds_id,s.owner,s.access_path,s.target_fingerprint,r.generation,r.confirm_empty
 FROM asset_runs r JOIN asset_scopes s ON s.id=r.scope_id LEFT JOIN asset_tables t ON t.id=r.table_id
-WHERE r.id=:1 AND s.enabled=1 AND s.generation=r.generation`, j.id).Scan(&j.scope, &tid, &tname, &j.actor, &j.reader, &j.owner, &j.path, &j.fingerprint, &j.generation)
+WHERE r.id=:1 AND s.enabled=1 AND s.generation=r.generation`, j.id).Scan(&j.scope, &tid, &tname, &j.actor, &j.reader, &j.owner, &j.path, &j.fingerprint, &j.generation, &j.confirm)
 	if err != nil {
 		return err
 	}
@@ -168,17 +192,14 @@ WHERE r.id=:1 AND s.enabled=1 AND s.generation=r.generation`, j.id).Scan(&j.scop
 	if err != nil {
 		return err
 	}
+	var previous int
 	if len(tables) == 0 {
-		if j.tableID != "" {
-			return errEmptyCatalog
+		if e := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM asset_tables WHERE scope_id=:1 AND presence='PRESENT'", j.scope).Scan(&previous); e != nil {
+			return e
 		}
-		var n int
-		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM asset_tables WHERE scope_id=:1 AND presence='PRESENT'", j.scope).Scan(&n); err != nil {
-			return err
-		}
-		if n > 0 {
-			return errEmptyCatalog
-		}
+	}
+	if e := j.checkTableCount(len(tables), previous); e != nil {
+		return e
 	}
 	identities := map[string]map[string]string{}
 	tableIDs := map[string]string{}
@@ -262,6 +283,18 @@ func (s sourceDirectory) verify(ctx context.Context, tableIDs map[string]string,
 	}
 	if !maps.Equal(verified, tableIDs) {
 		return errCatalogChanged
+	}
+	return nil
+}
+
+// checkTableCount keeps a disappearing OWNER under review until an administrator
+// confirms the same generation. A single-table failure never unpublishes it.
+func (j pullJob) checkTableCount(found, previous int) error {
+	if found > 0 && j.confirm == 1 {
+		return stale("源清单已恢复，请重新运行普通全量同步")
+	}
+	if found == 0 && (j.tableID != "" || previous > 0 && j.confirm != 1) {
+		return errEmptyCatalog
 	}
 	return nil
 }

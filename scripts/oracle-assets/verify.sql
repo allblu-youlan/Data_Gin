@@ -46,8 +46,8 @@ BEGIN
   IF n<>6 THEN raise_application_error(-20002,'Unexpected columns in ASSET_INDEX_COLUMNS'); END IF;
   SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name='ASSET_PARTITION_KEYS' AND column_name IN ('TABLE_ID','POSITION','KEY_LEVEL','COLUMN_NAME','COLUMN_ID');
   IF n<>5 THEN raise_application_error(-20002,'Unexpected columns in ASSET_PARTITION_KEYS'); END IF;
-  SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name='ASSET_RUNS' AND column_name IN ('ID','SCOPE_ID','TABLE_ID','KIND','REQUEST_KEY','REQUEST_HASH','ACTOR_ID','GENERATION','STATUS','LEASE_TOKEN','LEASE_UNTIL','ATTEMPT','CREATED_AT','STARTED_AT','FINISHED_AT','ERROR_MESSAGE','COUNTS_JSON');
-  IF n<>17 THEN raise_application_error(-20002,'Unexpected columns in ASSET_RUNS'); END IF;
+  SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name='ASSET_RUNS' AND column_name IN ('ID','SCOPE_ID','TABLE_ID','KIND','REQUEST_KEY','REQUEST_HASH','ACTOR_ID','GENERATION','STATUS','LEASE_TOKEN','LEASE_UNTIL','ATTEMPT','CREATED_AT','STARTED_AT','FINISHED_AT','ERROR_MESSAGE','COUNTS_JSON','CONFIRM_EMPTY','ERROR_CODE');
+  IF n<>19 THEN raise_application_error(-20002,'Unexpected columns in ASSET_RUNS'); END IF;
   SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name='ASSET_RUN_ITEMS' AND column_name IN ('ID','RUN_ID','TARGET_TYPE','TARGET_ID','EXPECTED_VERSION','OBJECT_ID','INTERNAL_COLUMN_ID','BASE_TEXT','OLD_TEXT','DESIRED_TEXT','READBACK_TEXT','ACTION','STATUS','ERROR_CODE','ERROR_MESSAGE');
   IF n<>15 THEN raise_application_error(-20002,'Unexpected columns in ASSET_RUN_ITEMS'); END IF;
   SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name='ASSET_SCAN_STAGING' AND column_name IN ('ID','RUN_ID','LEASE_TOKEN','OBJECT_TYPE','TABLE_NAME','COLUMN_NAME','ATTRIBUTES_JSON');
@@ -68,6 +68,17 @@ BEGIN
   IF n>0 THEN raise_application_error(-20003,'Disabled or unvalidated asset constraints'); END IF;
   SELECT COUNT(*) INTO n FROM user_indexes WHERE table_name IN ('ASSET_SCOPES','ASSET_TABLES','ASSET_COLUMNS','ASSET_TAGS','ASSET_TABLE_TAGS','ASSET_COLUMN_PROFILES','ASSET_COLUMN_ENUM_VALUES','ASSET_CONSTRAINTS','ASSET_CONSTRAINT_COLUMNS','ASSET_INDEXES','ASSET_INDEX_COLUMNS','ASSET_PARTITION_KEYS','ASSET_RUNS','ASSET_RUN_ITEMS','ASSET_SCAN_STAGING','ASSET_SCOPE_ROLES','ASSET_AUDIT_EVENTS','ASSET_SYSTEMS','ASSET_SYSTEM_TABLES','ASSET_RELATIONS','ASSET_RELATION_COLUMNS') AND status<>'VALID';
   IF n>0 THEN raise_application_error(-20004,'Unusable asset index'); END IF;
+  -- These identities, flag/defaults, and CLOB snapshots are used in optimistic writes.
+  SELECT COUNT(*) INTO n FROM user_tab_columns c
+   WHERE (table_name IN ('ASSET_TABLES','ASSET_COLUMNS') AND column_name IN ('SOURCE_COMMENT','BASE_COMMENT','LOCAL_TEXT') AND data_type='CLOB' AND nullable='Y')
+      OR (table_name IN ('ASSET_TABLES','ASSET_COLUMNS') AND column_name='IDENTITY_SLOT' AND data_type='NUMBER' AND data_precision=20 AND data_scale=0 AND nullable='N')
+      OR (table_name='ASSET_RUNS' AND column_name='CONFIRM_EMPTY' AND data_type='NUMBER' AND data_precision=1 AND data_scale=0 AND nullable='N')
+      OR (table_name='ASSET_SCOPE_ROLES' AND column_name='RECORD_POLICY_JSON' AND data_type='CLOB');
+  IF n<>10 THEN raise_application_error(-20007,'Invalid identity, text or run control column definition'); END IF;
+  SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name IN
+    ('ASSET_SCOPES','ASSET_TABLES','ASSET_COLUMNS','ASSET_TAGS','ASSET_SYSTEMS','ASSET_SYSTEM_TABLES','ASSET_RELATIONS','ASSET_RUNS','ASSET_RUN_ITEMS','ASSET_SCAN_STAGING','ASSET_AUDIT_EVENTS','ASSET_CONSTRAINTS','ASSET_INDEXES')
+    AND column_name='ID' AND data_type='NUMBER' AND data_precision=20 AND data_scale=0 AND nullable='N' AND identity_column='YES';
+  IF n<>13 THEN raise_application_error(-20008,'Invalid asset primary ID definition'); END IF;
   require_key('ASSET_SCOPES','P','ID');
   require_key('ASSET_SCOPES','U','READ_DS_ID,ACCESS_PATH,OWNER');
   require_key('ASSET_TABLES','P','ID');

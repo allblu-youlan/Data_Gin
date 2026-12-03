@@ -45,7 +45,7 @@ func TestOracleAssetMigrations(t *testing.T) {
 	if !strings.Contains(versions[1], "alter table asset_scope_roles add (record_policy_json") {
 		t.Fatal("missing upgrade for existing role grants")
 	}
-	if !strings.Contains(read("install"), "@@v001.sql\n@@v002.sql\n@@v003.sql\n@@verify.sql") {
+	if !strings.Contains(read("install"), "@@v001.sql\n@@v002.sql\n@@v003.sql\n@@v004.sql\n@@verify.sql") {
 		t.Fatal("incomplete migration entry point")
 	}
 }
