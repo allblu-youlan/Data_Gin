@@ -68,7 +68,7 @@ func catPage(c *gin.Context, db queryDB, projection, from, order string, p param
 			markDiff(r)
 		}
 	}
-	return gin.H{"items": rows, "total": total, "nextCursor": next, "generation": gen}, nil
+	return gin.H{"cursor": strconv.Itoa(offset), "items": rows, "total": total, "nextCursor": next, "generation": gen}, nil
 }
 func catGeneration(ctx context.Context, s *Session) (int64, error) {
 	var p params

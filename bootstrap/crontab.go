@@ -40,6 +40,7 @@ func setupCrontab() {
 		logger.Error("初始化定时任务分布式锁失败", zap.Error(err))
 	}
 	addScheduleTask(cronCtx, cronLocker)
+	registerAssetWorkers(cronCtx)
 
 	task.Start()
 }

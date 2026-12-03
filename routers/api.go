@@ -47,6 +47,7 @@ func RegisterAPIRoutes(r *gin.Engine) {
 	registerOpenMonitoringRoutes(api, data_ctrl.NewOpenMonitoringController())
 	// 开放接口账号与数据授权，仅可信管理员可用
 	registerDataAuthorizationRoutes(api)
+	registerDataAssets(api)
 	registerAccessRoutes(api)
 	registerTableEmailRoutes(api)
 
