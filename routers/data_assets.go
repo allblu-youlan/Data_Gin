@@ -16,6 +16,11 @@ func registerDataAssets(api *gin.RouterGroup) {
 	dataasset.Register(group, dataasset.Access{Require: middleware.RequirePermission, Open: func(c *gin.Context) (*dataasset.Session, error) {
 		value, _ := c.Get(constant.CurrentUserInfo)
 		user, _ := value.(model.User)
-		return data_svc.OpenAssetSession(c.Request.Context(), user, (strings.HasSuffix(c.FullPath(), "/scopes") && c.Request.Method == "GET") || strings.HasSuffix(c.FullPath(), "/pull-runs"), strings.HasSuffix(c.FullPath(), "/retry"))
+		path := c.FullPath()
+		get := c.Request.Method == "GET"
+		return data_svc.OpenAssetSession(c.Request.Context(), user, data_svc.AssetCapabilities{
+			Admin:   get && (strings.HasSuffix(path, "/scopes") || strings.HasSuffix(path, "/systems") || strings.HasSuffix(path, "/members")) || strings.HasSuffix(path, "/pull-runs"),
+			Records: get && strings.HasSuffix(path, "/members"), Retry: strings.HasSuffix(path, "/retry"),
+		})
 	}})
 }

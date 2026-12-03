@@ -36,19 +36,28 @@ func assetSession(ctx context.Context, user model.User) (*dataasset.Session, err
 		return nil
 	}}, nil
 }
-func OpenAssetSession(ctx context.Context, user model.User, needAdmin, needRetry bool) (*dataasset.Session, error) {
+
+type AssetCapabilities struct{ Admin, Retry, Records bool }
+
+func OpenAssetSession(ctx context.Context, user model.User, caps AssetCapabilities) (*dataasset.Session, error) {
 	s, e := assetSession(ctx, user)
 	if e != nil {
 		return nil, e
 	}
 	a := auth_svc.NewAuthorizer(database.DB)
-	if needAdmin {
+	if caps.Admin {
 		s.Admin, e = a.HasPermission(ctx, user, "asset.admin")
 		if e != nil {
 			return nil, e
 		}
 	}
-	if needRetry {
+	if caps.Records {
+		s.RecordsRead, e = a.HasPermission(ctx, user, "asset.records.read")
+		if e != nil {
+			return nil, e
+		}
+	}
+	if caps.Retry {
 		s.Manage, e = a.HasPermission(ctx, user, "asset.manage")
 		if e != nil {
 			return nil, e

@@ -18,14 +18,14 @@ type Access struct {
 	Require func(string) gin.HandlerFunc
 }
 type Session struct {
-	Manage, Writeback bool
-	Admin             bool
-	ValidateRoles     func(context.Context, []string) error
-	DB                *sql.DB
-	Acquire           func(context.Context, string) (*sql.DB, func(), error)
-	Actor             string
-	Roles             []string
-	Close             func()
+	Manage, Writeback, RecordsRead bool
+	Admin                          bool
+	ValidateRoles                  func(context.Context, []string) error
+	DB                             *sql.DB
+	Acquire                        func(context.Context, string) (*sql.DB, func(), error)
+	Actor                          string
+	Roles                          []string
+	Close                          func()
 }
 type apiError struct {
 	status  int
