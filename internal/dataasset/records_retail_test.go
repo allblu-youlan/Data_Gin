@@ -26,17 +26,27 @@ import json,re,sqlite3,sys
 db=sqlite3.connect(sys.argv[1],isolation_level=None)
 db.create_function("NVL",2,lambda a,b: b if a is None else a)
 db.create_function("TO_CHAR",1,lambda v: str(v) if v is not None else None)
+db.create_function("LENGTHB",1,lambda v: len(v.encode("utf-8")))
 for line in sys.stdin:
  try:
   q,params=json.loads(line)
-  q=re.sub(r"FETCH FIRST (\d+) ROWS ONLY",r"LIMIT \1",q)
+  q=re.sub(r"FETCH FIRST (\d+) ROWS? ONLY",r"LIMIT \1",q)
+  q=re.sub(r" FOR UPDATE OF [a-z.]+","",q)
+  q=re.sub(r"OFFSET (:\d+) ROWS FETCH NEXT (:\d+) ROWS ONLY",r"LIMIT \2 OFFSET \1",q)
+  q=re.sub(r"RETURNING id INTO :[0-9]+","",q)
+  q=re.sub(r"SYSTIMESTAMP\s*\+\s*INTERVAL '(\d+)' (SECOND|MINUTE)",lambda m:"datetime('now','+"+m[1]+" "+m[2]+"')",q)
+  comment=re.fullmatch(r"""COMMENT ON COLUMN "([^"]+)"\."([^"]+)"\."([^"]+)" IS '((?:[^']|'')*)'""",q,re.S)
+  if comment:
+   owner,table,col,value=comment.groups()
+   params=[value.replace("''","'") or None,owner,table,col]
+   q="UPDATE all_col_comments SET comments=? WHERE owner=? AND table_name=? AND column_name=?"
   q=q.replace("JSON_OBJECT('elapsedMs' VALUE", "JSON_OBJECT('elapsedMs',").replace(" FOR UPDATE", "").replace("SYSTIMESTAMP","CURRENT_TIMESTAMP")
   if q.startswith("--setup"):
    db.executescript(q)
    result={}
   else:
    cur=db.execute(q,params)
-   result={"Affected":cur.rowcount}
+   result={"Affected":cur.rowcount,"LastID":cur.lastrowid}
    if cur.description: result.update(Names=[c[0] for c in cur.description],Rows=cur.fetchall())
  except Exception as e: result={"Error":str(e)}
  print(json.dumps(result),flush=True)
@@ -52,6 +62,7 @@ type retailFixtureDriver struct{}
 type retailRows struct {
 	Names    []string
 	Rows     [][]any
+	LastID   int64
 	Affected int64
 	Error    string
 }
@@ -97,10 +108,21 @@ func (c *retailFixtureConn) run(query string, args []driver.NamedValue) (*retail
 	}
 	return &r, nil
 }
+func (c *retailFixtureConn) CheckNamedValue(v *driver.NamedValue) error {
+	if _, ok := v.Value.(sql.Out); ok {
+		return nil
+	}
+	return driver.ErrSkip
+}
 func (c *retailFixtureConn) ExecContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Result, error) {
 	r, e := c.run(q, args)
 	if e != nil {
 		return nil, e
+	}
+	for _, a := range args {
+		if o, ok := a.Value.(sql.Out); ok {
+			*o.Dest.(*int64) = r.LastID
+		}
 	}
 	return driver.RowsAffected(r.Affected), nil
 }
