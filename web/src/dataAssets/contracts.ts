@@ -66,7 +66,13 @@ export interface System {
   enabled: boolean
   version: number
 }
+export interface SortField {
+  columnId: string
+  direction: 'ASC' | 'DESC'
+}
 export interface Member {
+  sort: SortField[]
+  canBrowse: boolean
   id: string
   tableId: string
   displayName: string
@@ -103,6 +109,7 @@ export interface Row {
   links: Link[]
 }
 export interface RecordPage extends Page<Row> {
+  sort?: SortField[]
   kind: 'list' | 'record'
   memberId: string
   tableId: string
@@ -152,6 +159,9 @@ export function followFrame(systemId: string, row: Row, link: Link): Frame {
 }
 export function frameRequest(frame: Frame) {
   return { ...frame.body, cursor: frame.cursors[frame.page - 1] || undefined }
+}
+export function changeListCriteria(frame: Frame, change: { sort?: SortField[]; filters?: Filter[] }): Frame {
+  return { ...frame, body: { ...frame.body, ...change }, page: 1, cursors: [''], selected: undefined, top: 0 }
 }
 export function movePage(frame: Frame, next?: string): Frame {
   if (next)

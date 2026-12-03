@@ -55,9 +55,9 @@ export default function Systems({ entry }: { entry?: { system: System; member: M
                       {m.displayName}
                       {admin && <small className={s.detailName}>成员 ID {m.id}</small>}
                     </td>
-                    <td>{m.browseEnabled ? '已启用' : '已关闭'}</td>
+                    <td>{!m.browseEnabled ? '已关闭' : m.canBrowse ? '可浏览' : '仅元数据'}</td>
                     <td>
-                      {m.browseEnabled && permissions.includes('asset.records.read') && (
+                      {m.canBrowse && permissions.includes('asset.records.read') && (
                         <button className={s.link} onClick={() => setRecord(m)}>
                           查看数据
                         </button>

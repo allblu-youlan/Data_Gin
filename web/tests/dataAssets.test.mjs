@@ -27,3 +27,13 @@ test('释义草稿按对象类型和稳定资产 ID 区分，标签路径支持�
   const tags=[{id:'1',name:'销售',parentId:'0'},{id:'2',name:'零售',parentId:'1'},{id:'3',name:'订单',parentId:'2'}]
   assert.equal(tagPath(tags[2],tags),'销售 / 零售 / 订单')
 })
+test('反向列表改排序保留来源引用，回到第一页获取新的游标',async()=>{
+  const {changeListCriteria}=await import('../.test-dist/dataAssets/contracts.js')
+  const reverse=followFrame('1',{rowRef:'C07'},{relationId:'5',name:'订单',direction:'reverse'})
+  const sort=[{columnId:'42',direction:'DESC'}]
+  const changed=changeListCriteria(movePage(reverse,'older'),{sort})
+  assert.equal(changed.page,1)
+  assert.deepEqual(frameRequest(changed),{rowRef:'C07',direction:'reverse',limit:25,cursor:undefined,sort})
+  assert.deepEqual(frameRequest(movePage(changed,'latest')).sort,sort)
+  assert.equal(frameRequest(changeListCriteria(changed,{sort:undefined})).sort,undefined)
+})

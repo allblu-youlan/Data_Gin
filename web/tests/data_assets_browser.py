@@ -35,8 +35,8 @@ class OracleAPIFixture:
             column("9", "MANAGEMENT_ID", True),
         ]
         self.members = [
-            dict(id=i, tableId=i, displayName=name, browseEnabled=True, version=1)
-            for i, name in [("11", "订单表"), ("12", "客户表"), ("13", "区域表"), ("14", "组织表")]
+            dict(id=i, tableId=i, displayName=name, rowKey=["1"],displayColumns=["1","2"],browseEnabled=True, canBrowse=(i!="15"), sort=[], version=1)
+            for i, name in [("11", "订单表"), ("12", "客户表"), ("13", "区域表"), ("14", "组织表"), ("15","门店表")]
         ]
         self.rows = {
             "O100": ("11", {"1":"O100", "2":"C07"}, [link("21","2","客户")]),
@@ -46,6 +46,7 @@ class OracleAPIFixture:
             "R01": ("13", {"5":"R01", "6":"全国", "7":None, "8":"A01"}, [link("24","8","管理组织")]),
             "A01": ("14", {"9":"A01"}, []),
         }
+        self.sort_queries=[]
         self.column_queries=[]
         self.revoked = False
         self.metadata_only=False
@@ -76,6 +77,12 @@ class OracleAPIFixture:
             return {"items":[dict(id="1",name="零售系统",systemCode="RETAIL",enabled=True,version=1)]}
         if path.endswith('/relations'):
             return {'items':[]}
+        if path=="/systems/1/members/11" and method=="PATCH":
+            assert body["sort"]==[{"columnId":"2","direction":"DESC"}]
+            self.members[0].update(sort=body["sort"])
+            return self.members[0]
+        if path=="/tables/11/columns":
+            return {"items":self.columns[:2]}
         if path.endswith('/members'):
             return {"items":self.members}
         if path.endswith('/rows/search'):
@@ -87,6 +94,7 @@ class OracleAPIFixture:
         if path.endswith('/follow'):
             key=(body['rowRef'],path.split('/')[-2],body['direction'])
             if key==("C07","21","reverse"):
+                self.sort_queries.append((body.get("cursor"),body.get("sort")))
                 return self.page(["O126"] if body.get('cursor') else ["O100"],cursor="" if body.get('cursor') else "page2")
             if key==("C07","22","forward") and self.revoked:
                 raise PermissionError
@@ -206,6 +214,15 @@ def main():
             click(name+" 编辑含义")
             page.get_by_role("textbox",name="中文含义",exact=True).fill(text)
             click(action)
+        click("零售系统")
+        expect(page.get_by_role("row").filter(has_text="门店表").get_by_role("button",name="查看数据")).to_have_count(0)
+        page.get_by_role("row").filter(has_text="订单表").get_by_role("button", name="配置").click()
+        page.get_by_label("添加排序字段").select_option("2")
+        page.get_by_label("第 1 项排序方向").select_option("DESC")
+        click("保存配置")
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        assert api.members[0]["sort"][0]["direction"]=="DESC"
+        click("返回系统列表")
         open_orders()
         click("C07")
         click("R03")
@@ -220,10 +237,17 @@ def main():
         for _ in range(3): click("返回上一级")
         click("该客户的订单")
         click("下一页")
+        click("设置排序")
+        page.get_by_label("添加排序字段").select_option("1")
+        page.get_by_label("第 1 项排序方向").select_option("DESC")
+        click("应用排序")
+        expect(page.get_by_text("第 1 页",exact=True)).to_be_visible()
+        click("下一页")
         click("O126")
         click("返回上一级")
         expect(page.get_by_text("第 2 页",exact=True)).to_be_visible()
         expect(page.locator('tr[aria-selected=true]')).to_contain_text("O126")
+        assert api.sort_queries[-1]==("page2",[{"columnId":"1","direction":"DESC"}])
         click("返回上一级")
         api.revoked=True
         click("R03")

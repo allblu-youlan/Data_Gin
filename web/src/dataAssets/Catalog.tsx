@@ -95,7 +95,7 @@ export default function Catalog() {
         .filter((x) => x.enabled)
         .map(async (system) => {
           const members = await listAll<Member>(client, `/systems/${system.id}/members`)
-          return members.filter((m) => m.tableId === t.id && m.browseEnabled).map((member) => ({ system, member }))
+          return members.filter((m) => m.tableId === t.id && m.canBrowse).map((member) => ({ system, member }))
         }),
     )
     const rows = result.flat()

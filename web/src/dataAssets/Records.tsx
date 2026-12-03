@@ -1,14 +1,16 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import { Button, DataTable, PageHeader, Section } from '../ui'
+import { Button, DataTable, Dialog, PageHeader, Section } from '../ui'
 import { useAssets, useResource } from './api'
 import { CursorPager, MeaningEditor, Notice } from './Common'
-import { detailFrame, followFrame, frameRequest, movePage, searchFrame } from './contracts'
-import type { Column, Frame, Link, Member, RecordPage, Row, System } from './contracts'
+import { changeListCriteria, detailFrame, followFrame, frameRequest, movePage, searchFrame } from './contracts'
+import SortFields from './SortFields'
+import type { SortField, Column, Frame, Link, Member, RecordPage, Row, System } from './contracts'
 import s from './assets.module.css'
 
 export default function Records({ system, member, close }: { system: System; member: Member; close: () => void }) {
   const { permissions } = useAssets()
   const [frames, setFrames] = useState<Frame[]>(() => [searchFrame(system.id, member)])
+  const [sortDraft, setSortDraft] = useState<SortField[] | null>(null)
   const [revision, setRevision] = useState(0)
   const [editing, setEditing] = useState<Column | null>(null)
   const [filterCol, setFilterCol] = useState(''),
@@ -125,7 +127,9 @@ export default function Records({ system, member, close }: { system: System; mem
               className={s.tools}
               onSubmit={(e) => {
                 e.preventDefault()
-                updateFrame(searchFrame(system.id, member, filterCol && value ? [{ columnId: filterCol, value }] : []))
+                updateFrame(
+                  changeListCriteria(frame, { filters: filterCol && value ? [{ columnId: filterCol, value }] : [] }),
+                )
               }}
             >
               <select aria-label="筛选字段" value={filterCol} onChange={(e) => setFilterCol(e.target.value)}>
@@ -144,6 +148,43 @@ export default function Records({ system, member, close }: { system: System; mem
               />
               <Button type="submit">查询</Button>
             </form>
+          )}
+          {data.kind === 'list' && (
+            <div className={s.tools}>
+              <Button onClick={() => setSortDraft((frame.body.sort as SortField[] | undefined) ?? [])}>设置排序</Button>
+              {(data.sort || []).map((f, i) => (
+                <small className={s.muted} key={f.columnId}>
+                  {i + 1}. {data.columns.find((c) => c.id === f.columnId)?.columnName}{' '}
+                  {f.direction === 'ASC' ? '升序' : '降序'}
+                </small>
+              ))}
+            </div>
+          )}
+          {sortDraft !== null && (
+            <Dialog open title="记录排序" onClose={() => setSortDraft(null)}>
+              <div className={s.form}>
+                <SortFields title="按优先级排序" columns={data.columns} sort={sortDraft} change={setSortDraft} />
+                <div className={s.actions}>
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      updateFrame(changeListCriteria(frame, { sort: sortDraft.length ? sortDraft : undefined }))
+                      setSortDraft(null)
+                    }}
+                  >
+                    应用排序
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      updateFrame(changeListCriteria(frame, { sort: undefined }))
+                      setSortDraft(null)
+                    }}
+                  >
+                    恢复成员表默认排序
+                  </Button>
+                </div>
+              </div>
+            </Dialog>
           )}
           {!row ? (
             <p>无可查看记录</p>

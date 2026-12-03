@@ -4,6 +4,7 @@ import { useCollection, request, useAssets } from './api'
 import { Notice } from './Common'
 import type { AssetTable, Column, Member, Page, Pair, Relation, System } from './contracts'
 import s from './assets.module.css'
+import SortFields from './SortFields'
 
 function ColumnsPicker({
   columns,
@@ -71,6 +72,7 @@ export default function SystemConfig({
   const [tableId, setTable] = useState(member?.tableId ?? ''),
     [keys, setKeys] = useState(member?.rowKey || []),
     [display, setDisplay] = useState(member?.displayColumns || [])
+  const [sort, setSort] = useState(member?.sort || [])
   const [from, setFrom] = useState(relation?.fromMemberId || ''),
     [to, setTo] = useState(relation?.toMemberId || '')
   const [reverse, setReverse] = useState(relation?.reverseName || ''),
@@ -118,6 +120,7 @@ export default function SystemConfig({
           browseEnabled: enabled,
           rowKey: keys,
           displayColumns: display,
+          sort,
           version: member?.version,
         }
         break
@@ -207,6 +210,7 @@ export default function SystemConfig({
                   setTable(e.target.value)
                   setDisplay([])
                   setKeys([])
+                  setSort([])
                 }}
               >
                 <option value="">选择表</option>
@@ -218,7 +222,21 @@ export default function SystemConfig({
               </select>
             </label>
             <ColumnsPicker title="有序行键" columns={cols.items} ids={keys} onChange={setKeys} />
-            <ColumnsPicker title="可浏览字段" columns={cols.items} ids={display} onChange={setDisplay} />
+            <ColumnsPicker
+              title="可浏览字段"
+              columns={cols.items}
+              ids={display}
+              onChange={(ids) => {
+                setDisplay(ids)
+                setSort(sort.filter((f) => ids.includes(f.columnId)))
+              }}
+            />
+            <SortFields
+              title="默认排序"
+              sort={sort}
+              columns={cols.items.filter((c) => display.includes(c.id))}
+              change={setSort}
+            />
           </>
         )}
         {mode.kind === 'relation' && (
