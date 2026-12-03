@@ -47,6 +47,7 @@ class OracleAPIFixture:
             "A01": ("14", {"9":"A01"}, []),
         }
         self.revoked = False
+        self.metadata_only=False
         self.sorted_inputs = []
         self.conflict_once = True
         self.errors = []
@@ -65,7 +66,7 @@ class OracleAPIFixture:
     def respond(self, path, method, body, query):
         if path.endswith('/auth/me'):
             return dict(id=2, account="tester",nickname="测试",phone="",accountType="CONSOLE",status="ACTIVE",
-                        mallScopeMode="ALL",roles=[],mallIds=[],permissions=["asset.read","asset.admin","asset.manage","asset.records.read","asset.writeback"])
+                        mallScopeMode="ALL",roles=[],mallIds=[],permissions=["asset.read"] if self.metadata_only else ["asset.read","asset.admin","asset.manage","asset.records.read","asset.writeback"])
         if path.endswith('/auth/token/info'):
             now=int(time.time())
             return dict(user_id=2,token_type="refreshable",expire_time=now+3600,issued_time=now,ttl=3600)
@@ -77,8 +78,9 @@ class OracleAPIFixture:
         if path.endswith('/members'):
             return {"items":self.members}
         if path.endswith('/rows/search'):
+            assert not self.metadata_only
             self.sorted_inputs.append(body.get("filters"))
-            return self.page(["O100"])
+            return self.page(["R03","R01"]) if "/members/13/" in path else self.page(["O100"])
         if path.endswith('/rows/detail'):
             return self.page([body['rowRef']],"record")
         if path.endswith('/follow'):
@@ -94,7 +96,10 @@ class OracleAPIFixture:
                    effectiveText="区域",sourceComment="区域",presence="PRESENT")
         if path=="/tables":
             return {"items":[table]}
-        if path in ["/tags","/scopes"]:
+        if path=="/scopes":
+            return {"items":[dict(id="2",readDsId="20",owner="RETAIL",enabled=True,generation=5,
+                                  lastSuccessAt=None,tableCount=4,columnCount=9)]}
+        if path=="/tags":
             return {"items":[]}
         if path=="/tables/13":
             return table
@@ -272,6 +277,18 @@ def main():
         click("已核实，发布空范围")
         expect(page.get_by_role("heading",name="任务 45")).to_be_visible()
         assert api.reviewed and api.retried
+        page.get_by_label("采集范围",exact=True).select_option("2")
+        expect(page.get_by_text("4 张表",exact=False)).to_contain_text("9 个字段")
+        click("查看数据")
+        expect(page.get_by_role("columnheader").filter(has_text="销售区域名称（已复核）")).to_be_visible()
+        page.get_by_role("row").filter(has_text="全国").get_by_role("button",name="R01",exact=True).click()
+        expect(page.locator("dd").filter(has_text="全国")).to_be_visible()
+        api.metadata_only=True
+        page.reload()
+        expect(button("REGIONS")).to_be_visible()
+        expect(button("查看数据")).to_have_count(0)
+        click("REGIONS")
+        expect(button("REGION_NAME 编辑含义")).to_have_count(0)
         assert not api.errors,api.errors
         browser.close()
         print("通过：四跳、反向第二页、筛选及选中行恢复、撤权、跨记录释义、冲突草稿、显式写回部分成功。")

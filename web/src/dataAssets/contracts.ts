@@ -35,6 +35,10 @@ export interface Page<T> {
 }
 export interface Scope {
   id: string
+  generation?: number
+  lastSuccessAt?: string | null
+  tableCount?: number
+  columnCount?: number
   owner: string
   readDsId: string
   writeDsId?: string

@@ -159,6 +159,14 @@ export default function Catalog() {
       />
       <Section>
         <div className={s.stack}>
+          {scope && (
+            <p className={s.muted}>
+              {scope.owner} · {scope.enabled ? '已启用' : '停用'} · 当前代次 {scope.generation ?? 0} · 最近成功同步{' '}
+              {scope.lastSuccessAt ? new Date(scope.lastSuccessAt).toLocaleString() : '暂无'}
+              {scope.tableCount !== undefined && ` · ${scope.tableCount} 张表`}
+              {scope.columnCount !== undefined && ` · ${scope.columnCount} 个字段`}
+            </p>
+          )}
           <div className={s.tools}>
             <input
               type="search"
