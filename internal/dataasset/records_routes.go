@@ -2,7 +2,10 @@ package dataasset
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -10,10 +13,28 @@ import (
 
 func recBind[T any](c *gin.Context) (T, error) {
 	var v T
-	if err := c.ShouldBindJSON(&v); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 256<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&v); err != nil || decoder.Decode(new(any)) != io.EOF {
 		return v, recBad("请求参数无效")
 	}
 	return v, nil
+}
+
+func recInput(c *gin.Context) (recQuery, error) {
+	q, e := recBind[recQuery](c)
+	if e != nil {
+		return q, e
+	}
+	if q.Limit < 0 || q.Limit > 100 || len(q.Filters) > 32 {
+		return q, recBad("分页大小或筛选项数量无效")
+	}
+	for _, f := range q.Filters {
+		if !validAssetID(f.Column) || len(f.Value) > 32767 {
+			return q, recBad("字段 ID 或筛选值无效")
+		}
+	}
+	return q, nil
 }
 
 type recEndpoint func(context.Context, *gin.Context, *Session) (any, error)
@@ -24,6 +45,11 @@ func RegisterRecords(g *gin.RouterGroup, a Access) {
 		g.Handle(method, path, a.Require(perm), a.handle(200, func(c *gin.Context, s *Session) (any, error) {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), 8*time.Second)
 			defer cancel()
+			for _, param := range c.Params {
+				if !validAssetID(param.Value) {
+					return nil, invalid("资源 ID 无效")
+				}
+			}
 			data, e := fn(ctx, c, s)
 			var re *recError
 			if errors.As(e, &re) {
@@ -82,7 +108,7 @@ func RegisterRecords(g *gin.RouterGroup, a Access) {
 	rows := func(detail bool) recEndpoint {
 		return func(ctx context.Context, c *gin.Context, s *Session) (any, error) {
 			start := time.Now()
-			q, e := recBind[recQuery](c)
+			q, e := recInput(c)
 			if e != nil {
 				return nil, e
 			}
@@ -109,7 +135,7 @@ func RegisterRecords(g *gin.RouterGroup, a Access) {
 	register("POST", "/systems/:systemId/members/:memberId/rows/search", "asset.records.read", rows(false))
 	register("POST", "/systems/:systemId/members/:memberId/rows/detail", "asset.records.read", rows(true))
 	register("POST", "/systems/:systemId/relations/:relationId/follow", "asset.records.read", func(ctx context.Context, c *gin.Context, s *Session) (any, error) {
-		q, e := recBind[recQuery](c)
+		q, e := recInput(c)
 		if e != nil {
 			return nil, e
 		}

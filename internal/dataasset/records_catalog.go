@@ -25,9 +25,9 @@ func recRoleClause(s *Session, alias string, args *[]any) string {
 	return "EXISTS (SELECT 1 FROM asset_scope_roles ar WHERE ar.scope_id=" + alias + ".scope_id AND ar.role_id IN (" + strings.Join(slots, ",") + "))"
 }
 func recReadSystems(ctx context.Context, s *Session) (any, error) {
-	args := []any{sql.Named("actor", s.Actor)}
+	args := []any{sql.Named("actor", s.Actor), sql.Named("admin", recBit(s.Admin))}
 	roles := recRoleClause(s, "t", &args)
-	rows, e := s.DB.QueryContext(ctx, `SELECT y.id,y.system_code,y.name,y.enabled,y.version FROM asset_systems y WHERE (y.updated_by=:actor AND NOT EXISTS (SELECT 1 FROM asset_system_tables m WHERE m.system_id=y.id)) OR (EXISTS (SELECT 1 FROM asset_system_tables m JOIN asset_tables t ON t.id=m.table_id JOIN asset_scopes sc ON sc.id=t.scope_id WHERE m.system_id=y.id AND sc.enabled=1 AND `+roles+")) ORDER BY y.name,y.id", args...)
+	rows, e := s.DB.QueryContext(ctx, `SELECT y.id,y.system_code,y.name,y.enabled,y.version FROM asset_systems y WHERE (:admin=1 OR y.enabled=1) AND ((y.updated_by=:actor AND :admin=1 AND NOT EXISTS (SELECT 1 FROM asset_system_tables m WHERE m.system_id=y.id)) OR (EXISTS (SELECT 1 FROM asset_system_tables m JOIN asset_tables t ON t.id=m.table_id JOIN asset_scopes sc ON sc.id=t.scope_id WHERE m.system_id=y.id AND sc.enabled=1 AND `+roles+"))) ORDER BY y.name,y.id", args...)
 	if e != nil {
 		return nil, e
 	}

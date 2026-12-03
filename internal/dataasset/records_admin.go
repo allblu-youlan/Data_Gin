@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 func recBit(v bool) int {
@@ -37,8 +38,8 @@ func recAdminSystem(ctx context.Context, s *Session, sys string) error {
 func recSaveSystem(ctx context.Context, s *Session, id string, b recSystem) (any, error) {
 	b.Name = strings.TrimSpace(b.Name)
 	b.Code = strings.TrimSpace(b.Code)
-	if b.Name == "" || b.Code == "" {
-		return nil, recBad("请填写系统名称与编码")
+	if b.Name == "" || b.Code == "" || utf8.RuneCountInString(b.Name) > 200 || utf8.RuneCountInString(b.Code) > 128 {
+		return nil, recBad("系统名称或编码为空或过长")
 	}
 	if id == "" {
 		var n int64
@@ -124,6 +125,9 @@ func recArray(a []string) string {
 	return string(b)
 }
 func recSaveMember(ctx context.Context, s *Session, sys, id string, b recMember) (any, error) {
+	if !validAssetID(b.TableID) || utf8.RuneCountInString(b.Name) > 200 {
+		return nil, recBad("成员表 ID 或显示名称无效")
+	}
 	if e := recAdminSystem(ctx, s, sys); e != nil {
 		return nil, e
 	}
@@ -165,6 +169,9 @@ func recSaveMember(ctx context.Context, s *Session, sys, id string, b recMember)
 	return b, e
 }
 func recSaveRelation(ctx context.Context, s *Session, sys, id string, b recRelation) (any, error) {
+	if !validAssetID(b.From) || !validAssetID(b.To) || utf8.RuneCountInString(b.Name) > 200 || utf8.RuneCountInString(b.Reverse) > 200 {
+		return nil, recBad("成员表 ID 或关系名称无效")
+	}
 	if e := recAdminSystem(ctx, s, sys); e != nil {
 		return nil, e
 	}
