@@ -1,0 +1,227 @@
+"""Browser contract test. Start the Vite preview, then run:
+python -m pip install playwright
+python -m playwright install chromium
+python tests/data_assets_browser.py http://127.0.0.1:4173
+
+Set CHROME_EXECUTABLE to test an existing Chrome installation.
+"""
+import json
+import os
+import sys
+import time
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def column(id_, name, key=False):
+    return dict(id=id_, columnName=name, effectiveText=name, sourceComment=name,
+                version=1, isKey=key, dataType="VARCHAR2", mode="FOLLOW")
+
+
+def link(id_, column_id, name, reverse=False):
+    return dict(relationId=id_, columnId=column_id, name=name,
+                direction="reverse" if reverse else "forward")
+
+
+class OracleAPIFixture:
+    """Serve the public JSON contract. No Oracle connection or production data."""
+    def __init__(self):
+        self.columns = [
+            column("1", "ORDER_ID", True), column("2", "CUSTOMER_ID"),
+            column("3", "CUSTOMER_ID", True), column("4", "REGION_ID"),
+            column("5", "REGION_ID", True), column("6", "REGION_NAME"),
+            column("7", "PARENT_REGION_ID"), column("8", "MANAGEMENT_ID"),
+            column("9", "MANAGEMENT_ID", True),
+        ]
+        self.members = [
+            dict(id=i, tableId=i, displayName=name, browseEnabled=True, version=1)
+            for i, name in [("11", "订单表"), ("12", "客户表"), ("13", "区域表"), ("14", "组织表")]
+        ]
+        self.rows = {
+            "O100": ("11", {"1":"O100", "2":"C07"}, [link("21","2","客户")]),
+            "O126": ("11", {"1":"O126", "2":"C07"}, [link("21","2","客户")]),
+            "C07": ("12", {"3":"C07", "4":"R03"}, [link("22","4","所属区域"),link("21","3","该客户的订单",True)]),
+            "R03": ("13", {"5":"R03", "6":"华东", "7":"R01", "8":None}, [link("23","7","上级区域")]),
+            "R01": ("13", {"5":"R01", "6":"全国", "7":None, "8":"A01"}, [link("24","8","管理组织")]),
+            "A01": ("14", {"9":"A01"}, []),
+        }
+        self.revoked = False
+        self.sorted_inputs = []
+        self.conflict_once = True
+        self.errors = []
+
+    def page(self, refs, kind="list", cursor=""):
+        member_id, values, _ = self.rows[refs[0]]
+        return dict(kind=kind, memberId=member_id, tableId=member_id, owner="RETAIL",
+                    tableName=next(m["displayName"] for m in self.members if m["id"]==member_id),
+                    columns=[c for c in self.columns if c["id"] in values],
+                    nextCursor=cursor,
+                    items=[dict(rowRef=r,values=self.rows[r][1],links=self.rows[r][2]) for r in refs])
+
+    def respond(self, path, method, body, query):
+        if path.endswith('/auth/me'):
+            return dict(id=2, account="tester",nickname="测试",phone="",accountType="CONSOLE",status="ACTIVE",
+                        mallScopeMode="ALL",roles=[],mallIds=[],permissions=["asset.read","asset.manage","asset.records.read","asset.writeback"])
+        if path.endswith('/auth/token/info'):
+            now=int(time.time())
+            return dict(user_id=2,token_type="refreshable",expire_time=now+3600,issued_time=now,ttl=3600)
+        path=path.removeprefix("/api/v1/data-assets")
+        if path=="/systems":
+            return {"items":[dict(id="1",name="零售系统",systemCode="RETAIL",enabled=True,version=1)]}
+        if path.endswith('/members'):
+            return {"items":self.members}
+        if path.endswith('/rows/search'):
+            self.sorted_inputs.append(body.get("filters"))
+            return self.page(["O100"])
+        if path.endswith('/rows/detail'):
+            return self.page([body['rowRef']],"record")
+        if path.endswith('/follow'):
+            key=(body['rowRef'],path.split('/')[-2],body['direction'])
+            if key==("C07","21","reverse"):
+                return self.page(["O126"] if body.get('cursor') else ["O100"],cursor="" if body.get('cursor') else "page2")
+            if key==("C07","22","forward") and self.revoked:
+                raise PermissionError
+            target={("O100","21","forward"):"C07",("C07","22","forward"):"R03",
+                    ("R03","23","forward"):"R01",("R01","24","forward"):"A01"}[key]
+            return self.page([target],"record")
+        table=dict(id="13",scopeId="2",owner="RETAIL",tableName="REGIONS",version=1,tagVersion=1,
+                   effectiveText="区域",sourceComment="区域",presence="PRESENT")
+        if path=="/tables":
+            return {"items":[table]}
+        if path in ["/tags","/scopes"]:
+            return {"items":[]}
+        if path=="/tables/13":
+            return table
+        if path=="/tables/13/columns":
+            second=query.get("cursor")==["next"]
+            return dict(items=[self.columns[6] if second else self.columns[5]],total=2,generation=1,
+                        nextCursor="" if second else "next")
+        if path.startswith("/tables/13/columns/"):
+            return next(c for c in self.columns if c["id"]==path.split("/")[-1])
+        if path=="/tables/13/meanings" and method=="PATCH":
+            for item in body['items']:
+                c=next(c for c in self.columns if c["id"]==item["id"])
+                assert c["version"]==item["version"]
+                if len(body["items"])>1 and self.conflict_once:
+                    self.conflict_once=False
+                    c.update(version=c["version"]+1,effectiveText="同事刚修改")
+                    raise FileExistsError
+            for item in body['items']:
+                c=next(c for c in self.columns if c["id"]==item["id"])
+                c.update(effectiveText=item["text"],mode="CUSTOM",version=c["version"]+1)
+            return {}
+        if path=="/writebacks/preview":
+            return dict(previewToken="pv",items=[dict(id=t["id"],itemId="item"+t["id"],
+                oldText=next(c["sourceComment"] for c in self.columns if c["id"]==t["id"]),
+                targetText=next(c["effectiveText"] for c in self.columns if c["id"]==t["id"]),
+                writable=True) for t in body["items"]])
+        if path=="/writebacks":
+            assert body["previewToken"]=="pv" and body["itemIds"]==["item6","item7"]
+            self.columns[5]["sourceComment"]=self.columns[5]["effectiveText"]
+            return dict(runId="42")
+        if path=="/runs/42":
+            return dict(id="42",status="PARTIAL")
+        if path=="/runs/42/items":
+            return dict(items=[dict(id="1",targetId="6",path="REGIONS.REGION_NAME",status="APPLIED",readbackText=self.columns[5]["sourceComment"]),
+                               dict(id="2",targetId="7",path="REGIONS.PARENT_REGION_ID",status="CONFLICT",reason="源注释已更新")])
+        raise KeyError(path)
+
+    def route(self, route):
+        url=urlsplit(route.request.url)
+        try:
+            data=self.respond(url.path,route.request.method,route.request.post_data_json or {},parse_qs(url.query))
+            msg="成功"
+            status=200
+        except PermissionError:
+            data,msg,status=None,"当前记录浏览未获授权",403
+        except FileExistsError:
+            data,msg,status=None,"字段释义已更新",409
+        except Exception as e:
+            self.errors.append(str(e))
+            data,msg,status=None,str(e),500
+        route.fulfill(status=status,content_type="application/json",
+                      body=json.dumps(dict(code=0 if status==200 else 100000+status,msg=msg,data=data)))
+
+
+def main():
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path=os.getenv("CHROME_EXECUTABLE"))
+        page=browser.new_page(viewport={"width":1440,"height":980})
+        page.set_default_timeout(8000)
+        api=OracleAPIFixture()
+        page.route("**/api/**",api.route)
+        page.add_init_script("""localStorage.setItem('warehouse-token','test-user');
+            localStorage.setItem('warehouse-token-expires-at', String(Date.now()+3600000));""")
+        base=sys.argv[1].rstrip('/')
+        page.goto(base+'/#asset_systems')
+        button=lambda name:page.get_by_role('button',name=name,exact=True)
+        def click(name): button(name).click()
+        def open_orders():
+            click("零售系统")
+            page.get_by_role("row").filter(has_text="订单表").get_by_role("button",name="查看数据").click()
+            click("O100")
+        def edit(name,text,action):
+            click(name+" 编辑含义")
+            page.get_by_role("textbox",name="中文含义",exact=True).fill(text)
+            click(action)
+        open_orders()
+        click("C07")
+        click("R03")
+        edit("REGION_NAME","销售区域名称","保存修改")
+        expect(page.get_by_text('销售区域名称',exact=False).first).to_be_visible()
+        assert api.columns[5]["sourceComment"]=="REGION_NAME"
+        click("R01")
+        expect(page.get_by_text('销售区域名称',exact=False).first).to_be_visible()
+        click("A01")
+        expect(page.locator("dd").filter(has_text="A01")).to_be_visible()
+        for _ in range(3): click("返回上一级")
+        click("该客户的订单")
+        click("下一页")
+        click("O126")
+        click("返回上一级")
+        expect(page.get_by_text("第 2 页",exact=True)).to_be_visible()
+        expect(page.locator('tr[aria-selected=true]')).to_contain_text("O126")
+        click("返回上一级")
+        api.revoked=True
+        click("R03")
+        expect(page.get_by_role('alert')).to_contain_text("权限")
+        click("返回上一级")
+        click("返回上一级")
+        click("返回上一级")
+        page.get_by_label("筛选字段").select_option("1")
+        page.get_by_label("筛选值").fill("O100")
+        click("查询")
+        click("O100")
+        click("返回上一级")
+        expect(page.get_by_label("筛选值")).to_have_value("O100")
+        assert api.sorted_inputs[-1]==[{"columnId":"1","value":"O100"}]
+        page.goto(base+'/#asset_catalog')
+        page.reload()
+        click("REGIONS")
+        expect(page.get_by_role("cell").filter(has_text="销售区域名称")).to_be_visible()
+        edit("REGION_NAME","销售区域名称（已复核）","保留草稿")
+        click("下一页")
+        edit("PARENT_REGION_ID","上级区域","保留草稿")
+        click("保存修改（2）")
+        click("保留草稿并采用最新版本")
+        click("保存修改（2）")
+        expect(button("保存修改（0）")).to_be_disabled()
+        click("上一页")
+        page.get_by_label("REGION_NAME 写回选项",exact=True).select_option("WRITE")
+        click("下一页")
+        page.get_by_label("PARENT_REGION_ID 写回选项",exact=True).select_option("WRITE")
+        click("预览写回")
+        expect(page.get_by_role("dialog")).to_contain_text("销售区域名称（已复核）")
+        click("确认写回所选项")
+        expect(page.get_by_text("部分成功",exact=True)).to_be_visible()
+        expect(page.get_by_text("源注释已更新",exact=True)).to_be_visible()
+        assert api.columns[5]["sourceComment"]=="销售区域名称（已复核）"
+        assert api.columns[6]["sourceComment"]=="PARENT_REGION_ID"
+        assert not api.errors,api.errors
+        browser.close()
+        print("通过：四跳、反向第二页、筛选及选中行恢复、撤权、跨记录释义、冲突草稿、显式写回部分成功。")
+
+
+if __name__=="__main__":
+    main()
