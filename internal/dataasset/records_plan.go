@@ -108,6 +108,9 @@ func buildRecPlan(t recTable, filters []recFilter, relation string, after []stri
 	}
 	required := slices.Clone(t.Keys)
 	for _, f := range filters {
+		if !slices.Contains(t.Display, f.Column) {
+			return p, recDenied
+		}
 		required = append(required, f.Column)
 	}
 	conds := []string{}
