@@ -1,5 +1,26 @@
 DECLARE
   n NUMBER;
+  PROCEDURE require_key(p_table VARCHAR2, p_type VARCHAR2, p_cols VARCHAR2, p_parent VARCHAR2 DEFAULT NULL) IS
+    found NUMBER;
+  BEGIN
+    SELECT COUNT(*) INTO found FROM (
+      SELECT k.constraint_name
+        FROM user_constraints k
+        JOIN user_cons_columns c ON c.constraint_name=k.constraint_name AND c.table_name=k.table_name
+        LEFT JOIN user_constraints parent ON parent.constraint_name=k.r_constraint_name
+       WHERE k.table_name=p_table AND k.constraint_type=p_type AND k.status='ENABLED' AND k.validated='VALIDATED'
+         AND (p_parent IS NULL OR parent.table_name=p_parent)
+       GROUP BY k.constraint_name HAVING LISTAGG(c.column_name,',') WITHIN GROUP (ORDER BY c.position)=p_cols
+    );
+    IF found=0 THEN raise_application_error(-20005,p_table||' missing '||p_type||'('||p_cols||')'); END IF;
+  END;
+  PROCEDURE require_index(p_table VARCHAR2,p_index VARCHAR2,p_cols VARCHAR2) IS
+    actual VARCHAR2(1000);
+  BEGIN
+    SELECT LISTAGG(column_name,',') WITHIN GROUP (ORDER BY column_position) INTO actual
+      FROM user_ind_columns WHERE table_name=p_table AND index_name=p_index;
+    IF actual IS NULL OR actual<>p_cols THEN raise_application_error(-20006,p_index||' missing or unexpected definition'); END IF;
+  END;
 BEGIN
   SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name='ASSET_SCOPES' AND column_name IN ('ID','READ_DS_ID','WRITE_DS_ID','TARGET_FINGERPRINT','ACCESS_PATH','OWNER','ENABLED','GENERATION','LAST_SUCCESS_AT','VERSION');
   IF n<>10 THEN raise_application_error(-20002,'Unexpected columns in ASSET_SCOPES'); END IF;
@@ -47,5 +68,80 @@ BEGIN
   IF n>0 THEN raise_application_error(-20003,'Disabled or unvalidated asset constraints'); END IF;
   SELECT COUNT(*) INTO n FROM user_indexes WHERE table_name IN ('ASSET_SCOPES','ASSET_TABLES','ASSET_COLUMNS','ASSET_TAGS','ASSET_TABLE_TAGS','ASSET_COLUMN_PROFILES','ASSET_COLUMN_ENUM_VALUES','ASSET_CONSTRAINTS','ASSET_CONSTRAINT_COLUMNS','ASSET_INDEXES','ASSET_INDEX_COLUMNS','ASSET_PARTITION_KEYS','ASSET_RUNS','ASSET_RUN_ITEMS','ASSET_SCAN_STAGING','ASSET_SCOPE_ROLES','ASSET_AUDIT_EVENTS','ASSET_SYSTEMS','ASSET_SYSTEM_TABLES','ASSET_RELATIONS','ASSET_RELATION_COLUMNS') AND status<>'VALID';
   IF n>0 THEN raise_application_error(-20004,'Unusable asset index'); END IF;
+  require_key('ASSET_SCOPES','P','ID');
+  require_key('ASSET_SCOPES','U','READ_DS_ID,ACCESS_PATH,OWNER');
+  require_key('ASSET_TABLES','P','ID');
+  require_key('ASSET_TABLES','R','SCOPE_ID','ASSET_SCOPES');
+  require_key('ASSET_TABLES','U','SCOPE_ID,TABLE_NAME,IDENTITY_SLOT');
+  require_key('ASSET_COLUMNS','P','ID');
+  require_key('ASSET_COLUMNS','R','TABLE_ID','ASSET_TABLES');
+  require_key('ASSET_COLUMNS','U','TABLE_ID,COLUMN_NAME,IDENTITY_SLOT');
+  require_key('ASSET_TAGS','P','ID');
+  require_key('ASSET_TAGS','U','PARENT_ID,NAME');
+  require_key('ASSET_TABLE_TAGS','R','TABLE_ID','ASSET_TABLES');
+  require_key('ASSET_TABLE_TAGS','R','TAG_ID','ASSET_TAGS');
+  require_key('ASSET_TABLE_TAGS','P','TABLE_ID,TAG_ID');
+  require_key('ASSET_COLUMN_PROFILES','P','COLUMN_ID');
+  require_key('ASSET_COLUMN_PROFILES','R','COLUMN_ID','ASSET_COLUMNS');
+  require_key('ASSET_COLUMN_ENUM_VALUES','R','COLUMN_ID','ASSET_COLUMN_PROFILES');
+  require_key('ASSET_COLUMN_ENUM_VALUES','P','COLUMN_ID,CODE');
+  require_key('ASSET_CONSTRAINTS','P','ID');
+  require_key('ASSET_CONSTRAINTS','R','SCOPE_ID','ASSET_SCOPES');
+  require_key('ASSET_CONSTRAINTS','R','TABLE_ID','ASSET_TABLES');
+  require_key('ASSET_CONSTRAINTS','U','SCOPE_ID,OWNER,CONSTRAINT_NAME');
+  require_key('ASSET_CONSTRAINT_COLUMNS','R','CONSTRAINT_ID','ASSET_CONSTRAINTS');
+  require_key('ASSET_CONSTRAINT_COLUMNS','R','COLUMN_ID','ASSET_COLUMNS');
+  require_key('ASSET_CONSTRAINT_COLUMNS','P','CONSTRAINT_ID,COLUMN_NAME');
+  require_key('ASSET_INDEXES','P','ID');
+  require_key('ASSET_INDEXES','R','SCOPE_ID','ASSET_SCOPES');
+  require_key('ASSET_INDEXES','R','TABLE_ID','ASSET_TABLES');
+  require_key('ASSET_INDEXES','U','SCOPE_ID,OWNER,INDEX_NAME');
+  require_key('ASSET_INDEX_COLUMNS','R','INDEX_ID','ASSET_INDEXES');
+  require_key('ASSET_INDEX_COLUMNS','R','COLUMN_ID','ASSET_COLUMNS');
+  require_key('ASSET_INDEX_COLUMNS','P','INDEX_ID,POSITION');
+  require_key('ASSET_PARTITION_KEYS','R','TABLE_ID','ASSET_TABLES');
+  require_key('ASSET_PARTITION_KEYS','R','COLUMN_ID','ASSET_COLUMNS');
+  require_key('ASSET_PARTITION_KEYS','P','TABLE_ID,KEY_LEVEL,POSITION');
+  require_key('ASSET_RUNS','P','ID');
+  require_key('ASSET_RUNS','R','SCOPE_ID','ASSET_SCOPES');
+  require_key('ASSET_RUNS','R','TABLE_ID','ASSET_TABLES');
+  require_key('ASSET_RUNS','U','ACTOR_ID,KIND,REQUEST_KEY');
+  require_key('ASSET_RUN_ITEMS','P','ID');
+  require_key('ASSET_RUN_ITEMS','R','RUN_ID','ASSET_RUNS');
+  require_key('ASSET_RUN_ITEMS','U','RUN_ID,TARGET_TYPE,TARGET_ID');
+  require_key('ASSET_SCAN_STAGING','P','ID');
+  require_key('ASSET_SCAN_STAGING','R','RUN_ID','ASSET_RUNS');
+  require_key('ASSET_SCAN_STAGING','U','RUN_ID,LEASE_TOKEN,OBJECT_TYPE,TABLE_NAME,COLUMN_NAME');
+  require_key('ASSET_SCOPE_ROLES','R','SCOPE_ID','ASSET_SCOPES');
+  require_key('ASSET_SCOPE_ROLES','P','SCOPE_ID,ROLE_ID');
+  require_key('ASSET_AUDIT_EVENTS','P','ID');
+  require_key('ASSET_AUDIT_EVENTS','R','SCOPE_ID','ASSET_SCOPES');
+  require_key('ASSET_AUDIT_EVENTS','R','RUN_ID','ASSET_RUNS');
+  require_index('ASSET_TABLES','IX_ASSET_TABLES_CATALOG','SCOPE_ID,PRESENCE,TABLE_NAME,ID');
+  require_index('ASSET_COLUMNS','IX_ASSET_COLUMNS_PAGE','TABLE_ID,COLUMN_ID,INTERNAL_COLUMN_ID,ID');
+  require_index('ASSET_TABLE_TAGS','IX_ASSET_TAG_MEMBERS','TAG_ID,TABLE_ID');
+  require_index('ASSET_RUNS','IX_ASSET_PULL_QUEUE','KIND,STATUS,LEASE_UNTIL,ID');
+  require_index('ASSET_RUNS','IX_ASSET_SCOPE_RUNS','SCOPE_ID,STATUS,CREATED_AT');
+  require_index('ASSET_AUDIT_EVENTS','IX_ASSET_AUDIT_OBJECT','TARGET_TYPE,TARGET_ID,OCCURRED_AT');
+  require_key('ASSET_SYSTEMS','P','ID');
+  require_key('ASSET_SYSTEMS','U','SYSTEM_CODE');
+  require_key('ASSET_SYSTEM_TABLES','P','ID');
+  require_key('ASSET_SYSTEM_TABLES','R','SYSTEM_ID','ASSET_SYSTEMS');
+  require_key('ASSET_SYSTEM_TABLES','R','TABLE_ID','ASSET_TABLES');
+  require_key('ASSET_SYSTEM_TABLES','U','SYSTEM_ID,TABLE_ID');
+  require_key('ASSET_SYSTEM_TABLES','U','SYSTEM_ID,ID');
+  require_key('ASSET_RELATIONS','P','ID');
+  require_key('ASSET_RELATIONS','R','SYSTEM_ID','ASSET_SYSTEMS');
+  require_key('ASSET_RELATIONS','R','CONSTRAINT_ID','ASSET_CONSTRAINTS');
+  require_key('ASSET_RELATIONS','R','SYSTEM_ID,FROM_MEMBER_ID','ASSET_SYSTEM_TABLES');
+  require_key('ASSET_RELATIONS','R','SYSTEM_ID,TO_MEMBER_ID','ASSET_SYSTEM_TABLES');
+  require_key('ASSET_RELATION_COLUMNS','R','RELATION_ID','ASSET_RELATIONS');
+  require_key('ASSET_RELATION_COLUMNS','R','FROM_COLUMN_ID','ASSET_COLUMNS');
+  require_key('ASSET_RELATION_COLUMNS','R','TO_COLUMN_ID','ASSET_COLUMNS');
+  require_key('ASSET_RELATION_COLUMNS','P','RELATION_ID,POSITION');
+  require_key('ASSET_RELATION_COLUMNS','U','RELATION_ID,FROM_COLUMN_ID');
+  require_key('ASSET_RELATION_COLUMNS','U','RELATION_ID,TO_COLUMN_ID');
+  require_index('ASSET_RELATIONS','IX_ASSET_REL_FROM','SYSTEM_ID,FROM_MEMBER_ID,STATUS');
+  require_index('ASSET_RELATIONS','IX_ASSET_REL_TO','SYSTEM_ID,TO_MEMBER_ID,STATUS');
 END;
 /
