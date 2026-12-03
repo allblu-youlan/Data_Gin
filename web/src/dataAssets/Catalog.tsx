@@ -41,7 +41,11 @@ export default function Catalog() {
   }, [])
   const scopes = useCollection<Scope>('/scopes', rev),
     tags = useCollection<Tag>('/tags', rev)
-  const runs = useResource<Page<Run>>(history ? '/runs' + query({ scopeId: filters.scopeId }) : '', rev)
+  const [runPages, setRunPages] = useState([''])
+  const runs = useResource<Page<Run>>(
+    history ? '/runs' + query({ scopeId: filters.scopeId, cursor: runPages[runPages.length - 1], limit: 25 }) : '',
+    rev,
+  )
   const tables = useResource<Page<AssetTable>>(
     '/tables' +
       query({
@@ -61,6 +65,7 @@ export default function Catalog() {
     setCursors([''])
     setGen(undefined)
     setChosen({})
+    setRunPages([''])
   }
   async function perform(f: () => Promise<void>) {
     setBusy(true)
@@ -334,9 +339,15 @@ export default function Catalog() {
               </button>
             </div>
           ))}
+          <CursorPager
+            page={runPages.length}
+            next={runs.data?.nextCursor}
+            previous={() => setRunPages(runPages.slice(0, -1))}
+            advance={(c) => setRunPages([...runPages, c])}
+          />
         </Section>
       )}
-      {run && <RunStatus key={run} id={run} done={refresh} close={() => setRun('')} />}
+      {run && <RunStatus key={run} id={run} openRun={setRun} done={refresh} close={() => setRun('')} />}
     </>
   )
 }

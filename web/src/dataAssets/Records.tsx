@@ -18,17 +18,16 @@ export default function Records({ system, member, close }: { system: System; mem
   const container = useRef<HTMLDivElement>(null)
   const backTo = useRef<Frame | null>(null)
   useLayoutEffect(() => {
-    if (!data || !backTo.current || !container.current) return
-    const selected = container.current.querySelector<HTMLElement>('tr[aria-selected=true] button')
+    if (!data || !backTo.current) return
+    const selected = container.current?.querySelector<HTMLElement>('tr[aria-selected=true] button')
     selected?.focus({ preventScroll: true })
-    container.current.scrollTop = backTo.current.top ?? 0
-    selected?.scrollIntoView({ block: 'nearest' })
+    window.scrollTo(0, backTo.current.top ?? 0)
     backTo.current = null
   }, [data])
   const updateFrame = (f: Frame) => setFrames((arr) => [...arr.slice(0, -1), f])
   function push(f: Frame, row: Row) {
     const id = JSON.stringify(data?.columns.filter((c) => c.isKey).map((c) => row.values[c.id]))
-    setFrames([...frames.slice(0, -1), { ...frame, selected: id, top: container.current?.scrollTop }, f])
+    setFrames([...frames.slice(0, -1), { ...frame, selected: id, top: window.scrollY }, f])
   }
   function back(i: number) {
     if (i < 0) {
@@ -110,7 +109,12 @@ export default function Records({ system, member, close }: { system: System; mem
       <PageHeader
         title={frame.label}
         description={data && data.owner + '.' + data.tableName}
-        actions={<Button onClick={() => back(frames.length - 2)}>返回上一级</Button>}
+        actions={
+          <div className={s.actions}>
+            <Button onClick={() => setRevision(revision + 1)}>刷新记录</Button>
+            <Button onClick={() => back(frames.length - 2)}>返回上一级</Button>
+          </div>
+        }
       />
       <Notice error={error} retry={() => setRevision(revision + 1)} />
       {!data && !error && <p role="status">读取记录中…</p>}

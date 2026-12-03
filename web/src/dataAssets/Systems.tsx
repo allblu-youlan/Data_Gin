@@ -51,7 +51,10 @@ export default function Systems({ entry }: { entry?: { system: System; member: M
               <tbody>
                 {members.data?.items.map((m) => (
                   <tr key={m.id}>
-                    <td>{m.displayName}</td>
+                    <td>
+                      {m.displayName}
+                      {admin && <small className={s.detailName}>成员 ID {m.id}</small>}
+                    </td>
                     <td>{m.browseEnabled ? '已启用' : '已关闭'}</td>
                     <td>
                       {m.browseEnabled && permissions.includes('asset.records.read') && (
@@ -85,7 +88,10 @@ export default function Systems({ entry }: { entry?: { system: System; member: M
                 <tbody>
                   {relations.data?.items.map((r) => (
                     <tr key={r.id}>
-                      <td>{r.name}</td>
+                      <td>
+                        {r.name}
+                        <small className={s.detailName}>关系 ID {r.id}</small>
+                      </td>
                       <td>{r.reverseName}</td>
                       <td>{r.status}</td>
                       <td>

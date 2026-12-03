@@ -50,6 +50,8 @@ class OracleAPIFixture:
         self.sorted_inputs = []
         self.conflict_once = True
         self.errors = []
+        self.reviewed=False
+        self.retried=False
 
     def page(self, refs, kind="list", cursor=""):
         member_id, values, _ = self.rows[refs[0]]
@@ -62,13 +64,15 @@ class OracleAPIFixture:
     def respond(self, path, method, body, query):
         if path.endswith('/auth/me'):
             return dict(id=2, account="tester",nickname="测试",phone="",accountType="CONSOLE",status="ACTIVE",
-                        mallScopeMode="ALL",roles=[],mallIds=[],permissions=["asset.read","asset.manage","asset.records.read","asset.writeback"])
+                        mallScopeMode="ALL",roles=[],mallIds=[],permissions=["asset.read","asset.admin","asset.manage","asset.records.read","asset.writeback"])
         if path.endswith('/auth/token/info'):
             now=int(time.time())
             return dict(user_id=2,token_type="refreshable",expire_time=now+3600,issued_time=now,ttl=3600)
         path=path.removeprefix("/api/v1/data-assets")
         if path=="/systems":
             return {"items":[dict(id="1",name="零售系统",systemCode="RETAIL",enabled=True,version=1)]}
+        if path.endswith('/relations'):
+            return {'items':[]}
         if path.endswith('/members'):
             return {"items":self.members}
         if path.endswith('/rows/search'):
@@ -112,7 +116,7 @@ class OracleAPIFixture:
                 c.update(effectiveText=item["text"],mode="CUSTOM",version=c["version"]+1)
             return {}
         if path=="/writebacks/preview":
-            return dict(previewToken="pv",items=[dict(id=t["id"],itemId="item"+t["id"],
+            return dict(previewToken="pv",items=[dict(path="RETAIL.REGIONS."+next(c["columnName"] for c in self.columns if c["id"]==t["id"]),itemId="item"+t["id"],
                 oldText=next(c["sourceComment"] for c in self.columns if c["id"]==t["id"]),
                 targetText=next(c["effectiveText"] for c in self.columns if c["id"]==t["id"]),
                 writable=True) for t in body["items"]])
@@ -121,10 +125,27 @@ class OracleAPIFixture:
             self.columns[5]["sourceComment"]=self.columns[5]["effectiveText"]
             return dict(runId="42")
         if path=="/runs/42":
-            return dict(id="42",status="PARTIAL")
+            return dict(id="42",status="PARTIAL",kind="WRITEBACK")
         if path=="/runs/42/items":
             return dict(items=[dict(id="1",targetId="6",path="REGIONS.REGION_NAME",status="APPLIED",readbackText=self.columns[5]["sourceComment"]),
-                               dict(id="2",targetId="7",path="REGIONS.PARENT_REGION_ID",status="CONFLICT",reason="源注释已更新")])
+                               dict(id="2",targetId="7",path="REGIONS.PARENT_REGION_ID",status="CONFLICT",reason="源注释已更新"),
+                               dict(id="3",targetId="11",path="REGIONS.AREA",status="FAILED",reason="连接不可用")])
+        if path=="/runs/42/retry":
+            assert body["itemIds"]==["3"] and body["requestKey"]
+            self.retried=True
+            return {"runId":"43"}
+        if path=="/runs/43" or path=="/runs/45":
+            return dict(id=path.split("/")[-1],status="SUCCEEDED")
+        if path in ["/runs/43/items","/runs/44/items","/runs/45/items"]:
+            return {"items":[]}
+        if path=="/runs":
+            return {"items":[dict(id="44",status="FAILED",kind="PULL",scopeId="2")]}
+        if path=="/runs/44":
+            return dict(id="44",status="FAILED",kind="PULL",scopeId="2",errorCode="EMPTY_REVIEW",errorMessage="范围待复核")
+        if path=="/pull-runs":
+            assert body["scopeId"]=="2" and body["confirmEmpty"] and body["requestKey"]
+            self.reviewed=True
+            return {"runId":"45"}
         raise KeyError(path)
 
     def route(self, route):
@@ -171,6 +192,7 @@ def main():
         edit("REGION_NAME","销售区域名称","保存修改")
         expect(page.get_by_text('销售区域名称',exact=False).first).to_be_visible()
         assert api.columns[5]["sourceComment"]=="REGION_NAME"
+        click("刷新记录")
         click("R01")
         expect(page.get_by_text('销售区域名称',exact=False).first).to_be_visible()
         click("A01")
@@ -218,6 +240,17 @@ def main():
         expect(page.get_by_text("源注释已更新",exact=True)).to_be_visible()
         assert api.columns[5]["sourceComment"]=="销售区域名称（已复核）"
         assert api.columns[6]["sourceComment"]=="PARENT_REGION_ID"
+        page.get_by_label("重试 REGIONS.AREA").check()
+        click("重试所选失败项")
+        expect(page.get_by_role("heading",name="任务 43")).to_be_visible()
+        click("返回目录")
+        click("同步与写回记录")
+        click("任务 44 · PULL · FAILED")
+        click("复核空范围")
+        assert not api.reviewed
+        click("已核实，发布空范围")
+        expect(page.get_by_role("heading",name="任务 45")).to_be_visible()
+        assert api.reviewed and api.retried
         assert not api.errors,api.errors
         browser.close()
         print("通过：四跳、反向第二页、筛选及选中行恢复、撤权、跨记录释义、冲突草稿、显式写回部分成功。")

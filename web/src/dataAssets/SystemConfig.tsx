@@ -22,7 +22,7 @@ function ColumnsPicker({
       <ol>
         {ids.map((id) => (
           <li key={id}>
-            {columns.find((c) => c.id === id)?.columnName || id}{' '}
+            {columns.find((c) => c.id === id)?.columnName || id} · {id}{' '}
             <button className={s.edit} type="button" onClick={() => onChange(ids.filter((i) => i !== id))}>
               移除
             </button>
@@ -35,7 +35,7 @@ function ColumnsPicker({
           .filter((c) => !ids.includes(c.id))
           .map((c) => (
             <option key={c.id} value={c.id}>
-              {c.columnName}
+              {c.columnName} · {c.id}
             </option>
           ))}
       </select>
@@ -274,7 +274,7 @@ export default function SystemConfig({
                       <option value="">{f.label}</option>
                       {f.cols.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.columnName}
+                          {c.columnName} · {c.id}
                         </option>
                       ))}
                     </select>

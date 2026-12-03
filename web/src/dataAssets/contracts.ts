@@ -29,6 +29,7 @@ export interface AssetTable extends Meaning {
 export interface Page<T> {
   items: T[]
   total?: number
+  cursor?: string
   nextCursor?: string
   generation?: number
 }

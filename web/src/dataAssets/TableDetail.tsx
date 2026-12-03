@@ -11,7 +11,7 @@ interface Preview {
   previewToken: string
   items: {
     itemId: string
-    id: string
+    path: string
     oldText: string | null
     targetText: string | null
     writable: boolean
@@ -44,6 +44,9 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
       }),
     rev,
   )
+  // The backend resolves focusId to the page containing the matched column.
+  const offset=Number(cols.data?.cursor)
+  const page=Number.isFinite(offset)?Math.floor(offset/25)+1:cursors.length
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}),
     [editing, setEditing] = useState<{ type: Draft['type']; item: Meaning; name: string } | null>(null)
   const [targets, setTargets] = useState<Record<string, Target>>({}),
@@ -272,11 +275,11 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
           </tbody>
         </DataTable>
         <CursorPager
-          page={cursors.length}
+          page={page}
           next={cols.data?.nextCursor}
           previous={() => {
             setFocus('')
-            setCursors(cursors.slice(0, -1))
+            setCursors(Number.isFinite(offset)?[String(Math.max(0,offset-25))]:cursors.slice(0,-1))
           }}
           advance={(c) => {
             setFocus('')
@@ -311,7 +314,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
               </tr>
             </thead>
             <tbody>
-              {pv.items.map((r, i) => (
+              {pv.items.map((r) => (
                 <tr key={r.itemId}>
                   <td>
                     <label>
@@ -325,7 +328,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
                           )
                         }
                       />{' '}
-                      {Object.values(targets).find((t) => t.id === r.id)?.name || Object.values(targets)[i]?.name}
+                      {r.path}
                     </label>
                   </td>
                   <td>{r.oldText ?? '空'}</td>
@@ -341,7 +344,7 @@ export default function TableDetail({ initial, back }: { initial: AssetTable; ba
           </Button>
         </Dialog>
       )}
-      {run && <RunStatus key={run} id={run} done={refresh} close={() => setRun('')} />}
+      {run && <RunStatus key={run} id={run} openRun={setRun} done={refresh} close={() => setRun('')} />}
     </>
   )
 }
