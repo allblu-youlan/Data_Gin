@@ -3,9 +3,11 @@ package apidoc
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/model"
 )
 
@@ -40,7 +42,7 @@ func TestCatalogIncludesCompleteReferenceFields(t *testing.T) {
 					t.Fatalf("expected all %d source fields inline", count)
 				}
 				for _, field := range items.Children {
-					if field.Type != "string" || !strings.Contains(field.Description, "单位/格式与使用说明") {
+					if !strings.Contains(field.Description, "单位/格式与使用说明") {
 						t.Errorf("lost source type or units: %s", field.Name)
 					}
 				}
@@ -98,10 +100,18 @@ func TestFeishuAttendanceContracts(t *testing.T) {
 				t.Fatal("missing items")
 			}
 			var names []string
-			for _, field := range items.Children {
+			columns := reportoracle.FeishuAttendanceColumns(reportoracle.FeishuAttendanceDataset(kind))
+			if len(columns) != len(items.Children) {
+				t.Fatal("attendance column count mismatch")
+			}
+			for i, field := range items.Children {
+				wantType := "string"
+				if columns[i].DataType == "NUMBER" {
+					wantType = "number"
+				}
 				names = append(names, field.Name)
-				if field.Type != "string" || field.Nullable || field.Description == "" {
-					t.Errorf("source values must retain strings and description without null: %+v", field)
+				if field.Type != wantType || field.Name != columns[i].Name || field.Nullable || field.Description == "" {
+					t.Errorf("source column type or description mismatch: %+v", field)
 				}
 			}
 			if want := strings.Fields(common + " " + extras[kind]); !reflect.DeepEqual(names, want) {
@@ -174,6 +184,7 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 		path    string
 		fields  string
 		filters string
+		numbers string
 	}{
 		"youzan.orders.read": {
 			path: "/api/open/youzan/orders/query",
@@ -188,6 +199,7 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 				RECEIVER_TEL DELIVERY_PROVINCE DELIVERY_CITY DELIVERY_DISTRICT DELIVERY_ADDRESS ADDRESS_EXTRA
 				DELIVERY_POSTAL_CODE SELF_FETCH_INFO TOTAL_RESULTS TRACE_ID ETL_PLATFORM_JSON_ID INTERFACE_FLAG
 				PLATFORM_NAME ODS_YOUZAN_ORDERS_ID`,
+			numbers: "ID TYPE PAY_TYPE TEAM_TYPE CLOSE_TYPE EXPRESS_TYPE REFUND_STATE FANS_TYPE TOTAL_FEE POST_FEE PAYMENT STAR TOTAL_RESULTS ETL_PLATFORM_JSON_ID ODS_YOUZAN_ORDERS_ID",
 			filters: "TID STATUS NODE_KDT_ID ROOT_KDT_ID",
 		},
 		"youzan.order_items.read": {
@@ -199,6 +211,7 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 				IS_CROSS_BORDER CUSTOMS_CODE CROSS_BORDER_TRADE_MODE ORIGIN_PLACE_CODE SUB_ORDER_NO FENXIAO_PRICE
 				FENXIAO_PAYMENT WEIGHT IS_DELIVER_GOODS SHOP_ORG_ID ETL_PLATFORM_JSON_ID INTERFACE_FLAG PLATFORM_NAME
 				ODS_YOUZAN_ORDERS_ITEM_ID SKU_8 ORIGINAL_SKU_ID IS_COMBINE`,
+			numbers: "ID ITEM_TYPE NUM PRICE TOTAL_FEE PAYMENT POINTS_PRICE DISCOUNT_PRICE FENXIAO_PRICE FENXIAO_PAYMENT ETL_PLATFORM_JSON_ID ODS_YOUZAN_ORDERS_ITEM_ID",
 			filters: "TID OID ITEM_ID SKU_ID SKU_NO",
 		},
 	}
@@ -224,8 +237,12 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 					t.Errorf("field %d = %s, want %s", i, items.Children[i].Name, name)
 				}
 				field := findField(items.Children, name)
-				if field == nil || field.Type != "string" || field.Nullable || !field.Required {
-					t.Errorf("%s must be a required string field without null: %+v", name, field)
+				wantType := "string"
+				if slices.Contains(strings.Fields(contract.numbers), name) {
+					wantType = "number"
+				}
+				if field == nil || field.Type != wantType || field.Nullable || !field.Required {
+					t.Errorf("%s has an unexpected type or optionality: %+v", name, field)
 				}
 			}
 			filters := findField(operation.RequestFields, "filters")
@@ -269,8 +286,8 @@ func TestYouzanCatalogPublishesIndependentQueryContracts(t *testing.T) {
 					t.Errorf("example is missing %s", field.Name)
 					continue
 				}
-				if _, ok := value.(string); !ok {
-					t.Errorf("%s is not a string", field.Name)
+				if !exampleMatchesType(value, field.Type) {
+					t.Errorf("%s example must have type %s", field.Name, field.Type)
 				}
 			}
 		})
@@ -318,5 +335,16 @@ func assertNonNullableResponseFields(t *testing.T, fields []Field, path string) 
 			t.Errorf("response field allows null: %s", fieldPath)
 		}
 		assertNonNullableResponseFields(t, field.Children, fieldPath+".")
+	}
+}
+
+func exampleMatchesType(value any, want string) bool {
+	switch value.(type) {
+	case float64:
+		return want == "number"
+	case string:
+		return want == "string"
+	default:
+		return false
 	}
 }

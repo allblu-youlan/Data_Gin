@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "天猫数据开放接口",
-    "version": "1.3.0",
-    "description": "提供生意参谋、全站推广、商品汇总三个按日期范围查询接口，以及生意参谋商品ID、全站推广、首页概况三个按小时批次查询接口，均为只读分页查询。使用开放账号的 token 请求头认证，各数据集分别授权；小时接口复用对应数据集的权限。请求仅使用 JSON 对象，拒绝 URL 查询参数、未知字段和多个 JSON 值。原日期范围接口的 startDate/endDate 为 YYYY-MM-DD，包含起止两天，最多查询连续31天。小时接口仅按必填 batchNo 精确匹配 BATCH_NO，不接受 startDate/endDate；batchNo 为 yyyyMMddHHmm，分钟必须为00，日期和小时必须合法，例如202611041300表示数据所属2026-11-04 13:00整点，与下载、导出及写入时间无关。小时接口直接返回该批次源数据，不进行小时差分、聚合或比率换算；推广比率以小数存储（0.061表示6.1%），生意参谋商品ID小时表的比率以百分数原值存储（4.32表示4.32%），首页概况表的比率以小数存储（0.0605表示6.05%）。返回字段保留 Oracle 原列名；所有字段值以字符串返回，数值和ID不转换为 JSON number，避免精度损失或丢失前导零。数据库 NULL 统一返回空字符串。Oracle DATE 列非空时按 YYYY-MM-DD HH:mm:ss 返回，不添加数据库未提供的时区。所有接口成功响应data仅包含items和pagination；字段含义、Oracle类型等信息见本文档字段定义，不在响应中重复返回。小时接口BATCH_NO采用数据所属整点的业务定义。每页多读一条判断 hasMore，不执行 COUNT，不返回总条数或总页数。 所有天猫接口的items不返回ITEM_NO，原有ITEM_NO精确筛选继续支持。新增天猫订单商品明细实时查询，默认按created、可选modified查询半开时间区间，最多31天；仅返回指定18字段，不返回ID、ETL_PLATFORM_JSON_ID。"
+    "version": "2.0.0",
+    "description": "提供生意参谋、全站推广、商品汇总三个按日期范围查询接口，以及生意参谋商品ID、全站推广、首页概况三个按小时批次查询接口，均为只读分页查询。使用开放账号的 token 请求头认证，各数据集分别授权；小时接口复用对应数据集的权限。请求仅使用 JSON 对象，拒绝 URL 查询参数、未知字段和多个 JSON 值。原日期范围接口的 startDate/endDate 为 YYYY-MM-DD，包含起止两天，最多查询连续31天。小时接口仅按必填 batchNo 精确匹配 BATCH_NO，不接受 startDate/endDate；batchNo 为 yyyyMMddHHmm，分钟必须为00，日期和小时必须合法，例如202611041300表示数据所属2026-11-04 13:00整点，与下载、导出及写入时间无关。小时接口直接返回该批次源数据，不进行小时差分、聚合或比率换算；推广比率以小数存储（0.061表示6.1%），生意参谋商品ID小时表的比率以百分数原值存储（4.32表示4.32%），首页概况表的比率以小数存储（0.0605表示6.05%）。返回字段保留 Oracle 原列名；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。字符列中的前导零保留，长整数和高精度小数应使用精确十进制解析器。Oracle DATE 列非空时按 YYYY-MM-DD HH:mm:ss 返回，不添加数据库未提供的时区。所有接口成功响应data仅包含items和pagination；字段含义、Oracle类型等信息见本文档字段定义，不在响应中重复返回。小时接口BATCH_NO采用数据所属整点的业务定义。每页多读一条判断 hasMore，不执行 COUNT，不返回总条数或总页数。 所有天猫接口的items不返回ITEM_NO，原有ITEM_NO精确筛选继续支持。新增天猫订单商品明细实时查询，默认按created、可选modified查询半开时间区间，最多31天；仅返回指定18字段，不返回ID、ETL_PLATFORM_JSON_ID。"
   },
   "servers": [
     {
@@ -67,7 +67,7 @@
         },
         "responses": {
           "200": {
-            "description": "业务成功时code=0，所有数值和ID保持字符串精度，数据库NULL统一返回空字符串。历史全局IP限流（200000次/小时）可能以HTTP 200返回code=100429；该限流依赖异常或框架异常恢复可能以HTTP 200返回code=100500。调用方必须同时检查HTTP状态和code，非0表示失败。",
+            "description": "业务成功时code=0，Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。历史全局IP限流（200000次/小时）可能以HTTP 200返回code=100429；该限流依赖异常或框架异常恢复可能以HTTP 200返回code=100500。调用方必须同时检查HTTP状态和code，非0表示失败。",
             "content": {
               "application/json": {
                 "schema": {
@@ -181,7 +181,7 @@
         },
         "responses": {
           "200": {
-            "description": "业务成功时code=0，所有数值和ID保持字符串精度，数据库NULL统一返回空字符串。历史全局IP限流（200000次/小时）可能以HTTP 200返回code=100429；该限流依赖异常或框架异常恢复可能以HTTP 200返回code=100500。调用方必须同时检查HTTP状态和code，非0表示失败。",
+            "description": "业务成功时code=0，Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。历史全局IP限流（200000次/小时）可能以HTTP 200返回code=100429；该限流依赖异常或框架异常恢复可能以HTTP 200返回code=100500。调用方必须同时检查HTTP状态和code，非0表示失败。",
             "content": {
               "application/json": {
                 "schema": {
@@ -295,7 +295,7 @@
         },
         "responses": {
           "200": {
-            "description": "业务成功时code=0，所有数值和ID保持字符串精度，数据库NULL统一返回空字符串。历史全局IP限流（200000次/小时）可能以HTTP 200返回code=100429；该限流依赖异常或框架异常恢复可能以HTTP 200返回code=100500。调用方必须同时检查HTTP状态和code，非0表示失败。",
+            "description": "业务成功时code=0，Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。历史全局IP限流（200000次/小时）可能以HTTP 200返回code=100429；该限流依赖异常或框架异常恢复可能以HTTP 200返回code=100500。调用方必须同时检查HTTP状态和code，非0表示失败。",
             "content": {
               "application/json": {
                 "schema": {
@@ -407,7 +407,7 @@
         },
         "responses": {
           "200": {
-            "description": "成功；data仅包含items和pagination，items包含完整业务字段。数值和ID以字符串返回保持精度，数据库NULL统一返回空字符串；DATE格式YYYY-MM-DD HH:mm:ss。无数据时items为空数组。推广比率以小数存储，0.061表示6.1%。",
+            "description": "成功；data仅包含items和pagination，items包含完整业务字段。Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串；DATE格式YYYY-MM-DD HH:mm:ss。无数据时items为空数组。推广比率以小数存储，0.061表示6.1%。",
             "content": {
               "application/json": {
                 "schema": {
@@ -479,7 +479,7 @@
         },
         "responses": {
           "200": {
-            "description": "成功；data仅包含items和pagination，items包含完整业务字段。数值和ID以字符串返回保持精度，数据库NULL统一返回空字符串；DATE格式YYYY-MM-DD HH:mm:ss。无数据时items为空数组。生意参谋比率以百分数原值存储，4.32表示4.32%，-20.00表示-20%。",
+            "description": "成功；data仅包含items和pagination，items包含完整业务字段。Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串；DATE格式YYYY-MM-DD HH:mm:ss。无数据时items为空数组。生意参谋比率以百分数原值存储，4.32表示4.32%，-20.00表示-20%。",
             "content": {
               "application/json": {
                 "schema": {
@@ -516,7 +516,7 @@
         ],
         "summary": "天猫订单商品明细表-实时维度查询",
         "operationId": "queryTmallOrdersRealtime",
-        "description": "只读查询 YL_DBS.DWD_TF_TM_ORDERS，返回指定18个字段，不返回ID、ETL_PLATFORM_JSON_ID、columns。需要独立权限tmall.orders.read。默认created，可选modified；startTime包含、endTime不含，最多31天。每页默认50、最大100，最多1000页；10秒超时，不执行COUNT。复用认证前IP限流300次/分钟及认证后用户路由限流30次/分钟。仅接收application/json请求体，拒绝URL查询参数、未知字段与多个JSON值。时间筛选的NULL值不匹配，输出其他NULL统一返回空字符串。",
+        "description": "只读查询 YL_DBS.DWD_TF_TM_ORDERS，返回指定18个字段，不返回ID、ETL_PLATFORM_JSON_ID、columns。需要独立权限tmall.orders.read。默认created，可选modified；startTime包含、endTime不含，最多31天。每页默认50、最大100，最多1000页；10秒超时，不执行COUNT。复用认证前IP限流300次/分钟及认证后用户路由限流30次/分钟。仅接收application/json请求体，拒绝URL查询参数、未知字段与多个JSON值。时间筛选的NULL值不匹配，输出字段按各自类型填充空值。",
         "x-required-permission": "tmall.orders.read",
         "requestBody": {
           "required": true,
@@ -554,7 +554,7 @@
         },
         "responses": {
           "200": {
-            "description": "成功；所有数值和ID保持字符串精度，数据库NULL统一返回空字符串。",
+            "description": "成功；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。",
             "content": {
               "application/json": {
                 "schema": {
@@ -627,7 +627,7 @@
         },
         "responses": {
           "200": {
-            "description": "返回源表全部60字段；数值和ID均为字符串，源NULL返回空字符串，DATE格式YYYY-MM-DD HH:mm:ss；小数比例0.0605表示6.05%。无数据时items为[]。",
+            "description": "返回源表全部60字段；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串，DATE格式YYYY-MM-DD HH:mm:ss；小数比例0.0605表示6.05%。无数据时items为[]。",
             "content": {
               "application/json": {
                 "schema": {
@@ -639,61 +639,61 @@
                   "data": {
                     "items": [
                       {
-                        "ID": "900719925474099312",
+                        "ID": 900719925474099312,
                         "SECTION_NAME": "首页",
                         "MENU_NAME": "数据概览",
                         "DATA_POINT": "实时",
                         "DIMENSION_NAME": "本店",
                         "DATE_RANGE": "",
                         "EXPORT_TIME": "2026-11-25 13:12:00",
-                        "PAYMENT_AMOUNT": "12345.67",
-                        "PAYMENT_AMOUNT_CHG": "-0.29980000",
-                        "PAYMENT_AMOUNT_YDAY": "12345.67",
-                        "VISITOR_COUNT": "100",
-                        "VISITOR_COUNT_CHG": "-0.29980000",
-                        "VISITOR_COUNT_YDAY": "100",
-                        "PAY_BUYER_COUNT": "100",
-                        "PAY_BUYER_COUNT_CHG": "-0.29980000",
-                        "PAY_BUYER_COUNT_YDAY": "100",
-                        "PAY_CONVERSION_RATE": "0.06050000",
-                        "PAY_CONVERSION_RATE_CHG": "-0.29980000",
-                        "PAY_CONVERSION_RATE_YDAY": "0.06050000",
-                        "REFUND_AMOUNT": "12345.67",
-                        "REFUND_AMOUNT_CHG": "-0.29980000",
-                        "REFUND_AMOUNT_YDAY": "12345.67",
-                        "NET_PAYMENT_AMOUNT": "12345.67",
-                        "NET_PAYMENT_AMOUNT_CHG": "-0.29980000",
-                        "NET_PAYMENT_AMOUNT_YDAY": "12345.67",
-                        "CART_USER_COUNT": "100",
-                        "CART_USER_COUNT_CHG": "-0.29980000",
-                        "CART_USER_COUNT_YDAY": "100",
-                        "PAGE_VIEW_COUNT": "100",
-                        "PAGE_VIEW_COUNT_CHG": "-0.29980000",
-                        "PAGE_VIEW_COUNT_YDAY": "100",
-                        "PAID_SUBORDER_COUNT": "100",
-                        "PAID_SUBORDER_COUNT_CHG": "-0.29980000",
-                        "PAID_SUBORDER_COUNT_YDAY": "100",
-                        "PAID_ITEM_COUNT": "100",
-                        "PAID_ITEM_COUNT_CHG": "-0.29980000",
-                        "PAID_ITEM_COUNT_YDAY": "100",
-                        "AVG_ORDER_VALUE": "123.4567890123456789",
-                        "AVG_ORDER_VALUE_CHG": "-0.29980000",
-                        "AVG_ORDER_VALUE_YDAY": "123.4567890123456789",
-                        "CART_ITEM_COUNT": "100",
-                        "CART_ITEM_COUNT_CHG": "-0.29980000",
-                        "CART_ITEM_COUNT_YDAY": "100",
-                        "AMOUNT_REFUND_RATE": "0.06050000",
-                        "AMOUNT_REFUND_RATE_CHG": "-0.29980000",
-                        "AMOUNT_REFUND_RATE_YDAY": "0.06050000",
-                        "ORDER_REFUND_RATE": "0.06050000",
-                        "ORDER_REFUND_RATE_CHG": "-0.29980000",
-                        "ORDER_REFUND_RATE_YDAY": "0.06050000",
-                        "FAVORITE_USER_COUNT": "100",
-                        "FAVORITE_USER_COUNT_CHG": "-0.29980000",
-                        "FAVORITE_USER_COUNT_YDAY": "100",
-                        "SHOP_CUSTOMER_COUNT": "100",
-                        "SHOP_CUSTOMER_COUNT_CHG": "-0.29980000",
-                        "SHOP_CUSTOMER_COUNT_YDAY": "100",
+                        "PAYMENT_AMOUNT": 12345.67,
+                        "PAYMENT_AMOUNT_CHG": -0.29980000,
+                        "PAYMENT_AMOUNT_YDAY": 12345.67,
+                        "VISITOR_COUNT": 100,
+                        "VISITOR_COUNT_CHG": -0.29980000,
+                        "VISITOR_COUNT_YDAY": 100,
+                        "PAY_BUYER_COUNT": 100,
+                        "PAY_BUYER_COUNT_CHG": -0.29980000,
+                        "PAY_BUYER_COUNT_YDAY": 100,
+                        "PAY_CONVERSION_RATE": 0.06050000,
+                        "PAY_CONVERSION_RATE_CHG": -0.29980000,
+                        "PAY_CONVERSION_RATE_YDAY": 0.06050000,
+                        "REFUND_AMOUNT": 12345.67,
+                        "REFUND_AMOUNT_CHG": -0.29980000,
+                        "REFUND_AMOUNT_YDAY": 12345.67,
+                        "NET_PAYMENT_AMOUNT": 12345.67,
+                        "NET_PAYMENT_AMOUNT_CHG": -0.29980000,
+                        "NET_PAYMENT_AMOUNT_YDAY": 12345.67,
+                        "CART_USER_COUNT": 100,
+                        "CART_USER_COUNT_CHG": -0.29980000,
+                        "CART_USER_COUNT_YDAY": 100,
+                        "PAGE_VIEW_COUNT": 100,
+                        "PAGE_VIEW_COUNT_CHG": -0.29980000,
+                        "PAGE_VIEW_COUNT_YDAY": 100,
+                        "PAID_SUBORDER_COUNT": 100,
+                        "PAID_SUBORDER_COUNT_CHG": -0.29980000,
+                        "PAID_SUBORDER_COUNT_YDAY": 100,
+                        "PAID_ITEM_COUNT": 100,
+                        "PAID_ITEM_COUNT_CHG": -0.29980000,
+                        "PAID_ITEM_COUNT_YDAY": 100,
+                        "AVG_ORDER_VALUE": 123.4567890123456789,
+                        "AVG_ORDER_VALUE_CHG": -0.29980000,
+                        "AVG_ORDER_VALUE_YDAY": 123.4567890123456789,
+                        "CART_ITEM_COUNT": 100,
+                        "CART_ITEM_COUNT_CHG": -0.29980000,
+                        "CART_ITEM_COUNT_YDAY": 100,
+                        "AMOUNT_REFUND_RATE": 0.06050000,
+                        "AMOUNT_REFUND_RATE_CHG": -0.29980000,
+                        "AMOUNT_REFUND_RATE_YDAY": 0.06050000,
+                        "ORDER_REFUND_RATE": 0.06050000,
+                        "ORDER_REFUND_RATE_CHG": -0.29980000,
+                        "ORDER_REFUND_RATE_YDAY": 0.06050000,
+                        "FAVORITE_USER_COUNT": 100,
+                        "FAVORITE_USER_COUNT_CHG": -0.29980000,
+                        "FAVORITE_USER_COUNT_YDAY": 100,
+                        "SHOP_CUSTOMER_COUNT": 100,
+                        "SHOP_CUSTOMER_COUNT_CHG": -0.29980000,
+                        "SHOP_CUSTOMER_COUNT_YDAY": 100,
                         "BATCH_NO": "202611251300",
                         "DOWNLOAD_TIME": "2026-11-25 13:12:00",
                         "WRITE_TIME": "2026-11-25 13:12:00",
@@ -933,12 +933,12 @@
           "CREATED_ODS",
           "UPDATED_ODS"
         ],
-        "description": "ODS_TM_SYCM_PRODUCTORDER_DAY 的35个公开字段（不返回ITEM_NO）。每个公开字段均返回；数据库NULL统一返回空字符串，非NULL值全部为字符串。",
+        "description": "ODS_TM_SYCM_PRODUCTORDER_DAY 的35个公开字段（不返回ITEM_NO）。每个公开字段均返回；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。",
         "properties": {
           "ID": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "主键ID 以十进制字符串返回，保留数值精度。",
+            "description": "主键ID 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "主键ID",
@@ -979,9 +979,9 @@
             "x-oracle-comment": "商品状态"
           },
           "VISITOR_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品访客数 以十进制字符串返回，保留数值精度。",
+            "description": "商品访客数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品访客数",
@@ -989,9 +989,9 @@
             "x-oracle-scale": 0
           },
           "PV_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品浏览量 以十进制字符串返回，保留数值精度。",
+            "description": "商品浏览量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品浏览量",
@@ -999,9 +999,9 @@
             "x-oracle-scale": 0
           },
           "AVG_STAY_DURATION": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平均停留时长(秒) 以十进制字符串返回，保留数值精度。",
+            "description": "平均停留时长(秒) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平均停留时长(秒)",
@@ -1009,9 +1009,9 @@
             "x-oracle-scale": 2
           },
           "DETAIL_BOUNCE_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品详情页跳出率 以十进制字符串返回，保留数值精度。",
+            "description": "商品详情页跳出率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品详情页跳出率",
@@ -1019,9 +1019,9 @@
             "x-oracle-scale": 6
           },
           "FAVORITE_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品收藏人数 以十进制字符串返回，保留数值精度。",
+            "description": "商品收藏人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品收藏人数",
@@ -1029,9 +1029,9 @@
             "x-oracle-scale": 0
           },
           "CART_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品加购件数 以十进制字符串返回，保留数值精度。",
+            "description": "商品加购件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品加购件数",
@@ -1039,9 +1039,9 @@
             "x-oracle-scale": 0
           },
           "CART_USER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品加购人数 以十进制字符串返回，保留数值精度。",
+            "description": "商品加购人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品加购人数",
@@ -1049,9 +1049,9 @@
             "x-oracle-scale": 0
           },
           "ORDER_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "下单买家数 以十进制字符串返回，保留数值精度。",
+            "description": "下单买家数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "下单买家数",
@@ -1059,9 +1059,9 @@
             "x-oracle-scale": 0
           },
           "ORDER_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "下单件数 以十进制字符串返回，保留数值精度。",
+            "description": "下单件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "下单件数",
@@ -1069,9 +1069,9 @@
             "x-oracle-scale": 0
           },
           "ORDER_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "下单金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "下单金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "下单金额(元)",
@@ -1079,9 +1079,9 @@
             "x-oracle-scale": 2
           },
           "ORDER_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "下单转化率 以十进制字符串返回，保留数值精度。",
+            "description": "下单转化率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "下单转化率",
@@ -1089,9 +1089,9 @@
             "x-oracle-scale": 6
           },
           "PAY_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付买家数 以十进制字符串返回，保留数值精度。",
+            "description": "支付买家数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付买家数",
@@ -1099,9 +1099,9 @@
             "x-oracle-scale": 0
           },
           "PAY_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付件数 以十进制字符串返回，保留数值精度。",
+            "description": "支付件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付件数",
@@ -1109,9 +1109,9 @@
             "x-oracle-scale": 0
           },
           "PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "支付金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付金额(元)",
@@ -1119,9 +1119,9 @@
             "x-oracle-scale": 2
           },
           "PAY_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品支付转化率 以十进制字符串返回，保留数值精度。",
+            "description": "商品支付转化率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品支付转化率",
@@ -1129,9 +1129,9 @@
             "x-oracle-scale": 6
           },
           "PAY_NEW_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付新买家数 以十进制字符串返回，保留数值精度。",
+            "description": "支付新买家数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付新买家数",
@@ -1139,9 +1139,9 @@
             "x-oracle-scale": 0
           },
           "PAY_OLD_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付老买家数 以十进制字符串返回，保留数值精度。",
+            "description": "支付老买家数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付老买家数",
@@ -1149,9 +1149,9 @@
             "x-oracle-scale": 0
           },
           "OLD_BUYER_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "老买家支付金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "老买家支付金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "老买家支付金额(元)",
@@ -1159,9 +1159,9 @@
             "x-oracle-scale": 2
           },
           "JHS_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "聚划算支付金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "聚划算支付金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "聚划算支付金额(元)",
@@ -1169,9 +1169,9 @@
             "x-oracle-scale": 2
           },
           "AVG_VISITOR_VALUE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访客平均价值(元) 以十进制字符串返回，保留数值精度。",
+            "description": "访客平均价值(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "访客平均价值(元)",
@@ -1179,9 +1179,9 @@
             "x-oracle-scale": 2
           },
           "REFUND_SUCCESS_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "成功退款金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "成功退款金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "成功退款金额(元)",
@@ -1189,9 +1189,9 @@
             "x-oracle-scale": 2
           },
           "YEAR_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "年累计支付金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "年累计支付金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "年累计支付金额(元)",
@@ -1199,9 +1199,9 @@
             "x-oracle-scale": 2
           },
           "MONTH_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "月累计支付金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "月累计支付金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "月累计支付金额(元)",
@@ -1209,9 +1209,9 @@
             "x-oracle-scale": 2
           },
           "MONTH_PAY_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "月累计支付件数 以十进制字符串返回，保留数值精度。",
+            "description": "月累计支付件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "月累计支付件数",
@@ -1219,9 +1219,9 @@
             "x-oracle-scale": 0
           },
           "SEARCH_GUIDE_PAY_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "搜索引导支付转化率 以十进制字符串返回，保留数值精度。",
+            "description": "搜索引导支付转化率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "搜索引导支付转化率",
@@ -1229,9 +1229,9 @@
             "x-oracle-scale": 6
           },
           "SEARCH_GUIDE_VISITOR_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "搜索引导访客数 以十进制字符串返回，保留数值精度。",
+            "description": "搜索引导访客数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "搜索引导访客数",
@@ -1239,9 +1239,9 @@
             "x-oracle-scale": 0
           },
           "SEARCH_GUIDE_PAY_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "搜索引导支付买家数 以十进制字符串返回，保留数值精度。",
+            "description": "搜索引导支付买家数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "搜索引导支付买家数",
@@ -1544,12 +1544,12 @@
           "CREATED_ODS",
           "UPDATED_ODS"
         ],
-        "description": "ODS_TM_QZTG_PRODUCT_DAY 的全部90个字段。每个字段均返回；数据库NULL统一返回空字符串，非NULL值全部为字符串。",
+        "description": "ODS_TM_QZTG_PRODUCT_DAY 的全部90个字段。每个字段均返回；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。",
         "properties": {
           "ID": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "数据库未设置列备注。 以十进制字符串返回，保留数值精度。",
+            "description": "数据库未设置列备注。 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "",
@@ -1638,9 +1638,9 @@
             "x-oracle-comment": "商品名称"
           },
           "IMPRESSION_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "展现量 以十进制字符串返回，保留数值精度。",
+            "description": "展现量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "展现量",
@@ -1648,9 +1648,9 @@
             "x-oracle-scale": 0
           },
           "CLICK_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "点击量 以十进制字符串返回，保留数值精度。",
+            "description": "点击量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "点击量",
@@ -1658,9 +1658,9 @@
             "x-oracle-scale": 0
           },
           "COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "花费 以十进制字符串返回，保留数值精度。",
+            "description": "花费 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "花费",
@@ -1668,9 +1668,9 @@
             "x-oracle-scale": 2
           },
           "CLICK_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "点击率 以十进制字符串返回，保留数值精度。",
+            "description": "点击率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "点击率",
@@ -1678,9 +1678,9 @@
             "x-oracle-scale": 6
           },
           "AVG_CLICK_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平均点击花费 以十进制字符串返回，保留数值精度。",
+            "description": "平均点击花费 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平均点击花费",
@@ -1688,9 +1688,9 @@
             "x-oracle-scale": 2
           },
           "CPM": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "千次展现花费 以十进制字符串返回，保留数值精度。",
+            "description": "千次展现花费 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "千次展现花费",
@@ -1698,9 +1698,9 @@
             "x-oracle-scale": 2
           },
           "TOTAL_PRESALE_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总预售成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "总预售成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总预售成交金额",
@@ -1708,9 +1708,9 @@
             "x-oracle-scale": 2
           },
           "TOTAL_PRESALE_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总预售成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "总预售成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总预售成交笔数",
@@ -1718,9 +1718,9 @@
             "x-oracle-scale": 0
           },
           "DIRECT_PRESALE_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接预售成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "直接预售成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接预售成交金额",
@@ -1728,9 +1728,9 @@
             "x-oracle-scale": 2
           },
           "DIRECT_PRESALE_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接预售成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "直接预售成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接预售成交笔数",
@@ -1738,9 +1738,9 @@
             "x-oracle-scale": 0
           },
           "INDIRECT_PRESALE_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接预售成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "间接预售成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接预售成交金额",
@@ -1748,9 +1748,9 @@
             "x-oracle-scale": 2
           },
           "INDIRECT_PRESALE_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接预售成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "间接预售成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接预售成交笔数",
@@ -1758,9 +1758,9 @@
             "x-oracle-scale": 0
           },
           "DIRECT_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "直接成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接成交金额",
@@ -1768,9 +1768,9 @@
             "x-oracle-scale": 2
           },
           "INDIRECT_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "间接成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接成交金额",
@@ -1778,9 +1778,9 @@
             "x-oracle-scale": 2
           },
           "TOTAL_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "总成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总成交金额",
@@ -1788,9 +1788,9 @@
             "x-oracle-scale": 2
           },
           "TOTAL_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "总成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总成交笔数",
@@ -1798,9 +1798,9 @@
             "x-oracle-scale": 0
           },
           "DIRECT_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "直接成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接成交笔数",
@@ -1808,9 +1808,9 @@
             "x-oracle-scale": 0
           },
           "INDIRECT_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "间接成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接成交笔数",
@@ -1818,9 +1818,9 @@
             "x-oracle-scale": 0
           },
           "CLICK_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "点击转化率 以十进制字符串返回，保留数值精度。",
+            "description": "点击转化率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "点击转化率",
@@ -1828,9 +1828,9 @@
             "x-oracle-scale": 6
           },
           "ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "投入产出比 以十进制字符串返回，保留数值精度。",
+            "description": "投入产出比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "投入产出比",
@@ -1838,9 +1838,9 @@
             "x-oracle-scale": 6
           },
           "PRESALE_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "含预售投产比 以十进制字符串返回，保留数值精度。",
+            "description": "含预售投产比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "含预售投产比",
@@ -1848,9 +1848,9 @@
             "x-oracle-scale": 6
           },
           "TOTAL_PAY_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总成交成本 以十进制字符串返回，保留数值精度。",
+            "description": "总成交成本 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总成交成本",
@@ -1858,9 +1858,9 @@
             "x-oracle-scale": 2
           },
           "TOTAL_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总购物车数 以十进制字符串返回，保留数值精度。",
+            "description": "总购物车数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总购物车数",
@@ -1868,9 +1868,9 @@
             "x-oracle-scale": 0
           },
           "DIRECT_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接购物车数 以十进制字符串返回，保留数值精度。",
+            "description": "直接购物车数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接购物车数",
@@ -1878,9 +1878,9 @@
             "x-oracle-scale": 0
           },
           "INDIRECT_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接购物车数 以十进制字符串返回，保留数值精度。",
+            "description": "间接购物车数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接购物车数",
@@ -1888,9 +1888,9 @@
             "x-oracle-scale": 0
           },
           "ADD_CART_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购率 以十进制字符串返回，保留数值精度。",
+            "description": "加购率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购率",
@@ -1898,9 +1898,9 @@
             "x-oracle-scale": 6
           },
           "FAV_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "收藏宝贝数 以十进制字符串返回，保留数值精度。",
+            "description": "收藏宝贝数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "收藏宝贝数",
@@ -1908,9 +1908,9 @@
             "x-oracle-scale": 0
           },
           "FAV_SHOP_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "收藏店铺数 以十进制字符串返回，保留数值精度。",
+            "description": "收藏店铺数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "收藏店铺数",
@@ -1918,9 +1918,9 @@
             "x-oracle-scale": 0
           },
           "SHOP_FAV_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "店铺收藏成本 以十进制字符串返回，保留数值精度。",
+            "description": "店铺收藏成本 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "店铺收藏成本",
@@ -1928,9 +1928,9 @@
             "x-oracle-scale": 2
           },
           "TOTAL_FAV_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总收藏加购数 以十进制字符串返回，保留数值精度。",
+            "description": "总收藏加购数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总收藏加购数",
@@ -1938,9 +1938,9 @@
             "x-oracle-scale": 0
           },
           "TOTAL_FAV_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总收藏加购成本 以十进制字符串返回，保留数值精度。",
+            "description": "总收藏加购成本 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总收藏加购成本",
@@ -1948,9 +1948,9 @@
             "x-oracle-scale": 2
           },
           "ITEM_FAV_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏加购数 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏加购数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏加购数",
@@ -1958,9 +1958,9 @@
             "x-oracle-scale": 0
           },
           "ITEM_FAV_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏加购成本 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏加购成本 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏加购成本",
@@ -1968,9 +1968,9 @@
             "x-oracle-scale": 2
           },
           "TOTAL_FAV_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总收藏数 以十进制字符串返回，保留数值精度。",
+            "description": "总收藏数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总收藏数",
@@ -1978,9 +1978,9 @@
             "x-oracle-scale": 0
           },
           "ITEM_FAV_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏成本 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏成本 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏成本",
@@ -1988,9 +1988,9 @@
             "x-oracle-scale": 2
           },
           "ITEM_FAV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏率 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏率",
@@ -1998,9 +1998,9 @@
             "x-oracle-scale": 6
           },
           "ADD_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购成本 以十进制字符串返回，保留数值精度。",
+            "description": "加购成本 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购成本",
@@ -2008,9 +2008,9 @@
             "x-oracle-scale": 2
           },
           "ORDER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "拍下订单笔数 以十进制字符串返回，保留数值精度。",
+            "description": "拍下订单笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "拍下订单笔数",
@@ -2018,9 +2018,9 @@
             "x-oracle-scale": 0
           },
           "ORDER_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "拍下订单金额 以十进制字符串返回，保留数值精度。",
+            "description": "拍下订单金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "拍下订单金额",
@@ -2028,9 +2028,9 @@
             "x-oracle-scale": 2
           },
           "DIRECT_FAV_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接收藏宝贝数 以十进制字符串返回，保留数值精度。",
+            "description": "直接收藏宝贝数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接收藏宝贝数",
@@ -2038,9 +2038,9 @@
             "x-oracle-scale": 0
           },
           "INDIRECT_FAV_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接收藏宝贝数 以十进制字符串返回，保留数值精度。",
+            "description": "间接收藏宝贝数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接收藏宝贝数",
@@ -2048,9 +2048,9 @@
             "x-oracle-scale": 0
           },
           "COUPON_GET_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "优惠券领取量 以十进制字符串返回，保留数值精度。",
+            "description": "优惠券领取量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "优惠券领取量",
@@ -2058,9 +2058,9 @@
             "x-oracle-scale": 0
           },
           "SHOPPING_GOLD_RECHARGE_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "购物金充值笔数 以十进制字符串返回，保留数值精度。",
+            "description": "购物金充值笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "购物金充值笔数",
@@ -2068,9 +2068,9 @@
             "x-oracle-scale": 0
           },
           "SHOPPING_GOLD_RECHARGE_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "购物金充值金额 以十进制字符串返回，保留数值精度。",
+            "description": "购物金充值金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "购物金充值金额",
@@ -2078,9 +2078,9 @@
             "x-oracle-scale": 2
           },
           "WANGWANG_CHAT_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "旺旺咨询量 以十进制字符串返回，保留数值精度。",
+            "description": "旺旺咨询量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "旺旺咨询量",
@@ -2088,9 +2088,9 @@
             "x-oracle-scale": 0
           },
           "GUIDE_VISIT_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "引导访问量 以十进制字符串返回，保留数值精度。",
+            "description": "引导访问量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "引导访问量",
@@ -2098,9 +2098,9 @@
             "x-oracle-scale": 0
           },
           "GUIDE_VISITOR_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "引导访问人数 以十进制字符串返回，保留数值精度。",
+            "description": "引导访问人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "引导访问人数",
@@ -2108,9 +2108,9 @@
             "x-oracle-scale": 0
           },
           "GUIDE_POTENTIAL_VISITOR_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "引导访问潜客数 以十进制字符串返回，保留数值精度。",
+            "description": "引导访问潜客数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "引导访问潜客数",
@@ -2118,9 +2118,9 @@
             "x-oracle-scale": 0
           },
           "GUIDE_POTENTIAL_VISITOR_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "引导访问潜客占比 以十进制字符串返回，保留数值精度。",
+            "description": "引导访问潜客占比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "引导访问潜客占比",
@@ -2128,9 +2128,9 @@
             "x-oracle-scale": 6
           },
           "JOIN_MEMBER_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "入会率 以十进制字符串返回，保留数值精度。",
+            "description": "入会率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "入会率",
@@ -2138,9 +2138,9 @@
             "x-oracle-scale": 6
           },
           "JOIN_MEMBER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "入会量 以十进制字符串返回，保留数值精度。",
+            "description": "入会量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "入会量",
@@ -2148,9 +2148,9 @@
             "x-oracle-scale": 0
           },
           "GUIDE_VISIT_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "引导访问率 以十进制字符串返回，保留数值精度。",
+            "description": "引导访问率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "引导访问率",
@@ -2158,9 +2158,9 @@
             "x-oracle-scale": 6
           },
           "DEEP_VISIT_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "深度访问量 以十进制字符串返回，保留数值精度。",
+            "description": "深度访问量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "深度访问量",
@@ -2168,9 +2168,9 @@
             "x-oracle-scale": 0
           },
           "AVG_VISIT_PAGES": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平均访问页面数 以十进制字符串返回，保留数值精度。",
+            "description": "平均访问页面数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平均访问页面数",
@@ -2178,9 +2178,9 @@
             "x-oracle-scale": 2
           },
           "NEW_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "成交新客数 以十进制字符串返回，保留数值精度。",
+            "description": "成交新客数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "成交新客数",
@@ -2188,9 +2188,9 @@
             "x-oracle-scale": 0
           },
           "NEW_BUYER_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "成交新客占比 以十进制字符串返回，保留数值精度。",
+            "description": "成交新客占比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "成交新客占比",
@@ -2198,9 +2198,9 @@
             "x-oracle-scale": 6
           },
           "MEMBER_FIRST_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "会员首购人数 以十进制字符串返回，保留数值精度。",
+            "description": "会员首购人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "会员首购人数",
@@ -2208,9 +2208,9 @@
             "x-oracle-scale": 0
           },
           "MEMBER_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "会员成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "会员成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "会员成交金额",
@@ -2218,9 +2218,9 @@
             "x-oracle-scale": 2
           },
           "MEMBER_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "会员成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "会员成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "会员成交笔数",
@@ -2228,9 +2228,9 @@
             "x-oracle-scale": 0
           },
           "PAY_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "成交人数 以十进制字符串返回，保留数值精度。",
+            "description": "成交人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "成交人数",
@@ -2238,9 +2238,9 @@
             "x-oracle-scale": 0
           },
           "AVG_PAY_CNT_PER_USER": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "人均成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "人均成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "人均成交笔数",
@@ -2248,9 +2248,9 @@
             "x-oracle-scale": 2
           },
           "AVG_PAY_AMT_PER_USER": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "人均成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "人均成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "人均成交金额",
@@ -2258,9 +2258,9 @@
             "x-oracle-scale": 2
           },
           "NATURAL_TRAFFIC_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "自然流量转化金额 以十进制字符串返回，保留数值精度。",
+            "description": "自然流量转化金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "自然流量转化金额",
@@ -2268,9 +2268,9 @@
             "x-oracle-scale": 2
           },
           "NATURAL_TRAFFIC_EXPOSURE_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "自然流量曝光量 以十进制字符串返回，保留数值精度。",
+            "description": "自然流量曝光量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "自然流量曝光量",
@@ -2278,9 +2278,9 @@
             "x-oracle-scale": 0
           },
           "PLATFORM_BOOST_TOTAL_PAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平台助推总成交 以十进制字符串返回，保留数值精度。",
+            "description": "平台助推总成交 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平台助推总成交",
@@ -2288,9 +2288,9 @@
             "x-oracle-scale": 2
           },
           "PLATFORM_BOOST_DIRECT_PAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平台助推直接成交 以十进制字符串返回，保留数值精度。",
+            "description": "平台助推直接成交 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平台助推直接成交",
@@ -2298,9 +2298,9 @@
             "x-oracle-scale": 2
           },
           "PLATFORM_BOOST_CLICK_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平台助推点击 以十进制字符串返回，保留数值精度。",
+            "description": "平台助推点击 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平台助推点击",
@@ -2308,9 +2308,9 @@
             "x-oracle-scale": 0
           },
           "ITEM_COUPON_DEDUCT_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝优惠券抵扣金额 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝优惠券抵扣金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝优惠券抵扣金额",
@@ -2318,9 +2318,9 @@
             "x-oracle-scale": 2
           },
           "ITEM_COUPON_BOOST_TOTAL_PAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝优惠券撬动总成交 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝优惠券撬动总成交 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝优惠券撬动总成交",
@@ -2328,9 +2328,9 @@
             "x-oracle-scale": 2
           },
           "ITEM_COUPON_BOOST_DIRECT_PAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝优惠券撬动直接成交 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝优惠券撬动直接成交 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝优惠券撬动直接成交",
@@ -2338,9 +2338,9 @@
             "x-oracle-scale": 2
           },
           "ITEM_COUPON_BOOST_CLICK_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝优惠券撬动点击 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝优惠券撬动点击 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝优惠券撬动点击",
@@ -2348,9 +2348,9 @@
             "x-oracle-scale": 0
           },
           "TARGET_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "目标ROI 以十进制字符串返回，保留数值精度。",
+            "description": "目标ROI 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "目标ROI",
@@ -2358,9 +2358,9 @@
             "x-oracle-scale": 6
           },
           "PLATFORM_SUBSIDY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平台补贴金额 以十进制字符串返回，保留数值精度。",
+            "description": "平台补贴金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平台补贴金额",
@@ -2368,9 +2368,9 @@
             "x-oracle-scale": 2
           },
           "SUBSIDY_GUIDE_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "补贴引导成交金额 以十进制字符串返回，保留数值精度。",
+            "description": "补贴引导成交金额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "补贴引导成交金额",
@@ -2378,9 +2378,9 @@
             "x-oracle-scale": 2
           },
           "SUBSIDY_COUPON_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "发券补贴商品个数 以十进制字符串返回，保留数值精度。",
+            "description": "发券补贴商品个数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "发券补贴商品个数",
@@ -2388,9 +2388,9 @@
             "x-oracle-scale": 0
           },
           "SUBSIDY_GUIDE_PAY_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "补贴引导成交人数 以十进制字符串返回，保留数值精度。",
+            "description": "补贴引导成交人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "补贴引导成交人数",
@@ -2672,12 +2672,12 @@
           "DELIVERY_LEVEL",
           "TARGET_EFFECTIVE_ROI"
         ],
-        "description": "ODS_TM_TOT_PRODUCT 的全部32个字段。每个字段均返回；数据库NULL统一返回空字符串，非NULL值全部为字符串。",
+        "description": "ODS_TM_TOT_PRODUCT 的31个公开字段。每个字段均返回；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。",
         "properties": {
           "ID": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "数据库未设置列备注。 以十进制字符串返回，保留数值精度。",
+            "description": "数据库未设置列备注。 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "",
@@ -2710,9 +2710,9 @@
             "x-oracle-comment": "商品单价区间"
           },
           "TOTAL_ORDER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总订单量 以十进制字符串返回，保留数值精度。",
+            "description": "总订单量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总订单量",
@@ -2792,9 +2792,9 @@
             "x-oracle-comment": "剩余件数吊牌价区间"
           },
           "TOTAL_ORDER_TAG_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总订单吊牌额 以十进制字符串返回，保留数值精度。",
+            "description": "总订单吊牌额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总订单吊牌额",
@@ -2802,9 +2802,9 @@
             "x-oracle-scale": 18
           },
           "LATEST_SELL_THROUGH_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "最新售罄率 以十进制字符串返回，保留数值精度。",
+            "description": "最新售罄率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "最新售罄率",
@@ -2812,9 +2812,9 @@
             "x-oracle-scale": 18
           },
           "SOLD_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "已售件数 以十进制字符串返回，保留数值精度。",
+            "description": "已售件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "已售件数",
@@ -2822,9 +2822,9 @@
             "x-oracle-scale": 0
           },
           "REMAINING_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "最新剩余件数 以十进制字符串返回，保留数值精度。",
+            "description": "最新剩余件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "最新剩余件数",
@@ -2832,9 +2832,9 @@
             "x-oracle-scale": 0
           },
           "FORECAST_REMAINING_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "季末预测剩余件数 以十进制字符串返回，保留数值精度。",
+            "description": "季末预测剩余件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "季末预测剩余件数",
@@ -2842,9 +2842,9 @@
             "x-oracle-scale": 0
           },
           "FORECAST_SELL_THROUGH_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "季末预测售罄率 以十进制字符串返回，保留数值精度。",
+            "description": "季末预测售罄率 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "季末预测售罄率",
@@ -2852,9 +2852,9 @@
             "x-oracle-scale": 18
           },
           "REMAINING_TAG_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "剩余件数吊牌额 以十进制字符串返回，保留数值精度。",
+            "description": "剩余件数吊牌额 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "剩余件数吊牌额",
@@ -2862,9 +2862,9 @@
             "x-oracle-scale": 18
           },
           "REMAINING_TAG_PRICE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "剩余件数吊牌价 以十进制字符串返回，保留数值精度。",
+            "description": "剩余件数吊牌价 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "剩余件数吊牌价",
@@ -2872,9 +2872,9 @@
             "x-oracle-scale": 18
           },
           "REMAINING_ORDER_AMT_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "剩余订单额占比 以十进制字符串返回，保留数值精度。",
+            "description": "剩余订单额占比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "剩余订单额占比",
@@ -2890,9 +2890,9 @@
             "x-oracle-comment": "是否消费券参加"
           },
           "TOMORROW_QZTG_BUDGET": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "明日最终投放预算全站推广 以十进制字符串返回，保留数值精度。",
+            "description": "明日最终投放预算全站推广 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "明日最终投放预算全站推广",
@@ -2900,9 +2900,9 @@
             "x-oracle-scale": 6
           },
           "SUGGESTED_ADD_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "建议加购成本 以十进制字符串返回，保留数值精度。",
+            "description": "建议加购成本 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "建议加购成本",
@@ -2947,15 +2947,15 @@
             "example": "一级"
           },
           "TARGET_EFFECTIVE_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "目标有效ROI 以十进制字符串返回，保留数值精度。",
+            "description": "目标有效ROI 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "目标有效ROI",
             "x-oracle-precision": 38,
             "x-oracle-scale": 18,
-            "example": "2.123456789012345678"
+            "example": 2.123456789012345678
           }
         }
       },
@@ -3188,18 +3188,18 @@
           "PLATFORM_SUBSIDY_AMT",
           "SUBSIDY_GUIDE_PAY_AMT"
         ],
-        "description": "ODS_TM_QZTG_PRODUCT_HOUR的全部102个字段。每个字段均返回；数据库NULL统一返回空字符串，非NULL值全部为字符串。直接返回源数据，不进行小时差分或单位变换。推广比率以小数存储，0.061表示6.1%。",
+        "description": "ODS_TM_QZTG_PRODUCT_HOUR的全部102个字段。每个字段均返回；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。直接返回源数据，不进行小时差分或单位变换。推广比率以小数存储，0.061表示6.1%。",
         "properties": {
           "ID": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "主键,自增 以十进制字符串返回，保留数值精度。",
+            "description": "主键,自增 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "主键,自增",
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "9007199254740993"
+            "example": 9007199254740993
           },
           "STATUS": {
             "type": "string",
@@ -3349,9 +3349,9 @@
             "x-oracle-comment": "多目标预算,本批为空保留"
           },
           "START_BUDGET": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "起量预算 以十进制字符串返回，保留数值精度。",
+            "description": "起量预算 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "起量预算",
@@ -3383,9 +3383,9 @@
             "x-oracle-comment": "出价目标(增加净成交金额等)"
           },
           "BID_AMOUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "出价明细(目标ROI值) 以十进制字符串返回，保留数值精度。",
+            "description": "出价明细(目标ROI值) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "出价明细(目标ROI值)",
@@ -3393,9 +3393,9 @@
             "x-oracle-scale": 8
           },
           "TIME_DISCOUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "分时折扣 以十进制字符串返回，保留数值精度。",
+            "description": "分时折扣 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "分时折扣",
@@ -3419,9 +3419,9 @@
             "x-oracle-comment": "投放日期(如2026-10-28至不限)"
           },
           "PUT_DAYS": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "投放天数 以十进制字符串返回，保留数值精度。",
+            "description": "投放天数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "投放天数",
@@ -3429,9 +3429,9 @@
             "x-oracle-scale": 0
           },
           "BREAK_EVEN_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接成交保本ROI,本批为空保留 以十进制字符串返回，保留数值精度。",
+            "description": "直接成交保本ROI,本批为空保留 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接成交保本ROI,本批为空保留",
@@ -3439,9 +3439,9 @@
             "x-oracle-scale": 8
           },
           "BREAK_EVEN_PPC": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "保本PPC,本批为空保留 以十进制字符串返回，保留数值精度。",
+            "description": "保本PPC,本批为空保留 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "保本PPC,本批为空保留",
@@ -3457,9 +3457,9 @@
             "x-oracle-comment": "期间盈亏情况,本批为空保留"
           },
           "ACTUAL_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "实际投产比 以十进制字符串返回，保留数值精度。",
+            "description": "实际投产比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "实际投产比",
@@ -3467,9 +3467,9 @@
             "x-oracle-scale": 8
           },
           "NET_ACTUAL_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净实际投产比 以十进制字符串返回，保留数值精度。",
+            "description": "净实际投产比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "净实际投产比",
@@ -3477,9 +3477,9 @@
             "x-oracle-scale": 8
           },
           "COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "花费(元) 以十进制字符串返回，保留数值精度。",
+            "description": "花费(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "花费(元)",
@@ -3487,9 +3487,9 @@
             "x-oracle-scale": 8
           },
           "IMPRESSION_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "展现量 以十进制字符串返回，保留数值精度。",
+            "description": "展现量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "展现量",
@@ -3497,9 +3497,9 @@
             "x-oracle-scale": 0
           },
           "CLICK_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "点击量 以十进制字符串返回，保留数值精度。",
+            "description": "点击量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "点击量",
@@ -3507,20 +3507,20 @@
             "x-oracle-scale": 0
           },
           "CLICK_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "点击率(小数,0.061表示6.1%) 以十进制字符串返回，保留数值精度。",
+            "description": "点击率(小数,0.061表示6.1%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "点击率(小数,0.061表示6.1%)",
             "x-oracle-precision": 20,
             "x-oracle-scale": 8,
-            "example": "0.061"
+            "example": 0.061
           },
           "AVG_CLICK_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平均点击花费(元) 以十进制字符串返回，保留数值精度。",
+            "description": "平均点击花费(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平均点击花费(元)",
@@ -3528,9 +3528,9 @@
             "x-oracle-scale": 8
           },
           "CPM": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "千次展现花费(元) 以十进制字符串返回，保留数值精度。",
+            "description": "千次展现花费(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "千次展现花费(元)",
@@ -3538,9 +3538,9 @@
             "x-oracle-scale": 8
           },
           "BOOST_IMPRESSION": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "助推展现量,本批为空保留 以十进制字符串返回，保留数值精度。",
+            "description": "助推展现量,本批为空保留 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "助推展现量,本批为空保留",
@@ -3548,9 +3548,9 @@
             "x-oracle-scale": 0
           },
           "PLATFORM_BOOST_CLICK_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "助推带动点击量,本批为空保留 以十进制字符串返回，保留数值精度。",
+            "description": "助推带动点击量,本批为空保留 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "助推带动点击量,本批为空保留",
@@ -3558,9 +3558,9 @@
             "x-oracle-scale": 0
           },
           "TOTAL_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总购物车数 以十进制字符串返回，保留数值精度。",
+            "description": "总购物车数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总购物车数",
@@ -3568,9 +3568,9 @@
             "x-oracle-scale": 0
           },
           "TOTAL_FAV_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "收藏宝贝数。原导出名称为“总收藏宝贝数”，新导出仅调整中文名称，接口仍使用 TOTAL_FAV_ITEM_CNT。对应日维度 FAV_ITEM_CNT 的“收藏宝贝数”含义；小时 FAV_ITEM_CNT（由原 TOTAL_FAV_CNT 改名）是另一源字段，两列分别返回。 以十进制字符串返回，保留数值精度。",
+            "description": "收藏宝贝数。原导出名称为“总收藏宝贝数”，新导出仅调整中文名称，接口仍使用 TOTAL_FAV_ITEM_CNT。对应日维度 FAV_ITEM_CNT 的“收藏宝贝数”含义；小时 FAV_ITEM_CNT（由原 TOTAL_FAV_CNT 改名）是另一源字段，两列分别返回。 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总收藏宝贝数",
@@ -3578,9 +3578,9 @@
             "x-oracle-scale": 0
           },
           "TOTAL_FAV_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总收藏加购成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "总收藏加购成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总收藏加购成本(元)",
@@ -3588,9 +3588,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接购物车数 以十进制字符串返回，保留数值精度。",
+            "description": "直接购物车数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接购物车数",
@@ -3598,9 +3598,9 @@
             "x-oracle-scale": 0
           },
           "INDIRECT_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接购物车数 以十进制字符串返回，保留数值精度。",
+            "description": "间接购物车数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接购物车数",
@@ -3608,9 +3608,9 @@
             "x-oracle-scale": 0
           },
           "FAV_SHOP_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "收藏店铺数 以十进制字符串返回，保留数值精度。",
+            "description": "收藏店铺数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "收藏店铺数",
@@ -3618,9 +3618,9 @@
             "x-oracle-scale": 0
           },
           "SHOP_FAV_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "店铺收藏成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "店铺收藏成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "店铺收藏成本(元)",
@@ -3628,9 +3628,9 @@
             "x-oracle-scale": 8
           },
           "TOTAL_FAV_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总收藏加购数 以十进制字符串返回，保留数值精度。",
+            "description": "总收藏加购数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总收藏加购数",
@@ -3638,9 +3638,9 @@
             "x-oracle-scale": 0
           },
           "TOTAL_PRESALE_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总预售成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "总预售成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总预售成交笔数",
@@ -3648,9 +3648,9 @@
             "x-oracle-scale": 0
           },
           "TOTAL_PRESALE_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总预售成交金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "总预售成交金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总预售成交金额(元)",
@@ -3658,9 +3658,9 @@
             "x-oracle-scale": 8
           },
           "CLICK_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "点击转化率(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "点击转化率(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "点击转化率(小数)",
@@ -3668,9 +3668,9 @@
             "x-oracle-scale": 8
           },
           "TOTAL_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "总成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总成交笔数",
@@ -3678,9 +3678,9 @@
             "x-oracle-scale": 0
           },
           "TOTAL_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总成交金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "总成交金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总成交金额(元)",
@@ -3688,9 +3688,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "直接成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接成交笔数",
@@ -3698,9 +3698,9 @@
             "x-oracle-scale": 0
           },
           "INDIRECT_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "间接成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接成交笔数",
@@ -3708,9 +3708,9 @@
             "x-oracle-scale": 0
           },
           "DIRECT_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接成交金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "直接成交金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接成交金额(元)",
@@ -3718,9 +3718,9 @@
             "x-oracle-scale": 8
           },
           "INDIRECT_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接成交金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "间接成交金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接成交金额(元)",
@@ -3728,9 +3728,9 @@
             "x-oracle-scale": 8
           },
           "NET_DEAL_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净成交金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "净成交金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "净成交金额(元)",
@@ -3738,9 +3738,9 @@
             "x-oracle-scale": 8
           },
           "NET_DEAL_AMT_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净成交金额占比(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "净成交金额占比(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "净成交金额占比(小数)",
@@ -3748,9 +3748,9 @@
             "x-oracle-scale": 8
           },
           "NET_DEAL_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "净成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "净成交笔数",
@@ -3758,9 +3758,9 @@
             "x-oracle-scale": 0
           },
           "NET_PRESEAL_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净含预售投产比。与 DIRECT_NET_PRESEAL_ROI（直接净含预售投产比）为独立指标，分别返回。 以十进制字符串返回，保留数值精度。",
+            "description": "净含预售投产比。与 DIRECT_NET_PRESEAL_ROI（直接净含预售投产比）为独立指标，分别返回。 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "净含预售投产比",
@@ -3768,9 +3768,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_PRESALE_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接预售成交金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "直接预售成交金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接预售成交金额(元)",
@@ -3778,9 +3778,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_PRESALE_PAY_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接预售成交笔数 以十进制字符串返回，保留数值精度。",
+            "description": "直接预售成交笔数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接预售成交笔数",
@@ -3788,9 +3788,9 @@
             "x-oracle-scale": 0
           },
           "PRESALE_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "含预售投产比 以十进制字符串返回，保留数值精度。",
+            "description": "含预售投产比 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "含预售投产比",
@@ -3798,9 +3798,9 @@
             "x-oracle-scale": 8
           },
           "NEW_CUSTOMER_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "新客成交金额贡献(元),本批为空保留 以十进制字符串返回，保留数值精度。",
+            "description": "新客成交金额贡献(元),本批为空保留 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "新客成交金额贡献(元),本批为空保留",
@@ -3808,9 +3808,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接成交实际投产比，等于直接成交金额÷花费（DIRECT_PAY_AMT÷COST）。与 DIRECT_PRESEAL_ROI（直接含预售投产比）分别返回。接口保留源比值，不自行重算或按百分数展示。 以十进制字符串返回，保留数值精度。",
+            "description": "直接成交实际投产比，等于直接成交金额÷花费（DIRECT_PAY_AMT÷COST）。与 DIRECT_PRESEAL_ROI（直接含预售投产比）分别返回。接口保留源比值，不自行重算或按百分数展示。 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接成交ROI",
@@ -3818,9 +3818,9 @@
             "x-oracle-scale": 8
           },
           "TOTAL_PAY_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总成交成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "总成交成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总成交成本(元)",
@@ -3828,9 +3828,9 @@
             "x-oracle-scale": 8
           },
           "ADD_CART_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购率(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "加购率(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购率(小数)",
@@ -3838,9 +3838,9 @@
             "x-oracle-scale": 8
           },
           "ITEM_FAV_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏加购数 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏加购数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏加购数",
@@ -3848,9 +3848,9 @@
             "x-oracle-scale": 0
           },
           "ITEM_FAV_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏加购成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏加购成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏加购成本(元)",
@@ -3858,9 +3858,9 @@
             "x-oracle-scale": 8
           },
           "FAV_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "总收藏数 以十进制字符串返回，保留数值精度。",
+            "description": "总收藏数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "总收藏数",
@@ -3868,9 +3868,9 @@
             "x-oracle-scale": 0
           },
           "ITEM_FAV_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏成本(元)",
@@ -3878,9 +3878,9 @@
             "x-oracle-scale": 8
           },
           "ITEM_FAV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝收藏率(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "宝贝收藏率(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝收藏率(小数)",
@@ -3888,9 +3888,9 @@
             "x-oracle-scale": 8
           },
           "ADD_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "加购成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购成本(元)",
@@ -3898,9 +3898,9 @@
             "x-oracle-scale": 8
           },
           "INDIRECT_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接成交ROI 以十进制字符串返回，保留数值精度。",
+            "description": "间接成交ROI 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接成交ROI",
@@ -3908,9 +3908,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接转化率(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "直接转化率(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接转化率(小数)",
@@ -3918,9 +3918,9 @@
             "x-oracle-scale": 8
           },
           "INDIRECT_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接转化率(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "间接转化率(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接转化率(小数)",
@@ -3928,9 +3928,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_ADD_CART_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接加购率(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "直接加购率(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接加购率(小数)",
@@ -3938,9 +3938,9 @@
             "x-oracle-scale": 8
           },
           "INDIRECT_ADD_CART_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接加购率(小数) 以十进制字符串返回，保留数值精度。",
+            "description": "间接加购率(小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接加购率(小数)",
@@ -3948,9 +3948,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_DEAL_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接成交成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "直接成交成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接成交成本(元)",
@@ -3958,9 +3958,9 @@
             "x-oracle-scale": 8
           },
           "INDIRECT_DEAL_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接成交成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "间接成交成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接成交成本(元)",
@@ -3968,9 +3968,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_ADD_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接加购成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "直接加购成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接加购成本(元)",
@@ -3978,9 +3978,9 @@
             "x-oracle-scale": 8
           },
           "INDIRECT_ADD_CART_COST": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接加购成本(元) 以十进制字符串返回，保留数值精度。",
+            "description": "间接加购成本(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接加购成本(元)",
@@ -3988,9 +3988,9 @@
             "x-oracle-scale": 8
           },
           "UV": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "UV(源端为均值口径,小数) 以十进制字符串返回，保留数值精度。",
+            "description": "UV(源端为均值口径,小数) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "UV(源端为均值口径,小数)",
@@ -3998,9 +3998,9 @@
             "x-oracle-scale": 8
           },
           "DIRECT_UV": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接UV 以十进制字符串返回，保留数值精度。",
+            "description": "直接UV 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接UV",
@@ -4008,9 +4008,9 @@
             "x-oracle-scale": 8
           },
           "INDIRECT_UV": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "间接UV 以十进制字符串返回，保留数值精度。",
+            "description": "间接UV 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "间接UV",
@@ -4067,9 +4067,9 @@
             "example": "2026-11-04 13:05:00"
           },
           "DIRECT_FAV_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接收藏宝贝数。计数原值；以十进制字符串返回，保留数值精度。",
+            "description": "直接收藏宝贝数。计数原值；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接收藏宝贝数",
@@ -4077,9 +4077,9 @@
             "x-oracle-scale": 0
           },
           "DIRECT_NET_ACTUAL_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接净实际投产比。比值原值；不按百分数展示；以十进制字符串返回，保留数值精度。",
+            "description": "直接净实际投产比。比值原值；不按百分数展示；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接净实际投产比",
@@ -4087,9 +4087,9 @@
             "x-oracle-scale": 4
           },
           "DIRECT_NET_DEAL_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接净成交金额。金额原值；沿用源口径；以十进制字符串返回，保留数值精度。",
+            "description": "直接净成交金额。金额原值；沿用源口径；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接净成交金额",
@@ -4097,9 +4097,9 @@
             "x-oracle-scale": 4
           },
           "DIRECT_NET_DEAL_AMT_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接净成交金额占比。比例以小数存储；0.061表示6.1%；以十进制字符串返回，保留数值精度。",
+            "description": "直接净成交金额占比。比例以小数存储；0.061表示6.1%；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接净成交金额占比",
@@ -4107,9 +4107,9 @@
             "x-oracle-scale": 4
           },
           "DIRECT_NET_DEAL_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接净成交笔数。笔；以十进制字符串返回，保留数值精度。",
+            "description": "直接净成交笔数。笔；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接净成交笔数",
@@ -4117,9 +4117,9 @@
             "x-oracle-scale": 0
           },
           "DIRECT_NET_PRESEAL_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接净含预售投产比。与 NET_PRESEAL_ROI（净含预售投产比）为独立指标，分别返回。 以十进制字符串返回，保留数值精度。",
+            "description": "直接净含预售投产比。与 NET_PRESEAL_ROI（净含预售投产比）为独立指标，分别返回。 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接净含预售投产比",
@@ -4127,9 +4127,9 @@
             "x-oracle-scale": 4
           },
           "DIRECT_PRESEAL_ROI": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "直接含预售投产比。与 DIRECT_ROI（直接成交实际投产比）、DIRECT_NET_PRESEAL_ROI（直接净含预售投产比）为独立指标，分别返回。 以十进制字符串返回，保留数值精度。",
+            "description": "直接含预售投产比。与 DIRECT_ROI（直接成交实际投产比）、DIRECT_NET_PRESEAL_ROI（直接净含预售投产比）为独立指标，分别返回。 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "直接含预售投产比",
@@ -4137,9 +4137,9 @@
             "x-oracle-scale": 4
           },
           "DIRECT_ITEM_FAV_CART_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "宝贝直接收藏加购数。计数原值；以十进制字符串返回，保留数值精度。",
+            "description": "宝贝直接收藏加购数。计数原值；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "宝贝直接收藏加购数",
@@ -4147,9 +4147,9 @@
             "x-oracle-scale": 0
           },
           "PLATFORM_SUBSIDY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "平台补贴金额。金额原值；沿用源口径；以十进制字符串返回，保留数值精度。",
+            "description": "平台补贴金额。金额原值；沿用源口径；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "平台补贴金额",
@@ -4157,9 +4157,9 @@
             "x-oracle-scale": 2
           },
           "SUBSIDY_GUIDE_PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "补贴引导成交金额。金额原值；沿用源口径；以十进制字符串返回，保留数值精度。",
+            "description": "补贴引导成交金额。金额原值；沿用源口径；以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "补贴引导成交金额",
@@ -4341,18 +4341,18 @@
           "CREATED_TIME",
           "MODIFIED_TIME"
         ],
-        "description": "ODS_TM_SYCM_PRODUCTORDER_HOUR的46个公开字段（不返回ITEM_NO）。每个公开字段均返回；数据库NULL统一返回空字符串，非NULL值全部为字符串。直接返回源数据，不进行小时差分或单位变换。生意参谋比率以百分数原值存储，4.32表示4.32%，-20.00表示-20%。",
+        "description": "ODS_TM_SYCM_PRODUCTORDER_HOUR的46个公开字段（不返回ITEM_NO）。每个公开字段均返回；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。直接返回源数据，不进行小时差分或单位变换。生意参谋比率以百分数原值存储，4.32表示4.32%，-20.00表示-20%。",
         "properties": {
           "ID": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "主键,自增 以十进制字符串返回，保留数值精度。",
+            "description": "主键,自增 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "主键,自增",
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "9007199254740993"
+            "example": 9007199254740993
           },
           "COLUMN_TYPE": {
             "type": "string",
@@ -4470,9 +4470,9 @@
             "example": "2026-11-04 13:05:00"
           },
           "PAY_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付金额(元) 以十进制字符串返回，保留数值精度。",
+            "description": "支付金额(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付金额(元)",
@@ -4480,9 +4480,9 @@
             "x-oracle-scale": 2
           },
           "PAY_AMT_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付金额较昨日同时段(百分数原值,去掉%,空=无同期对比) 以十进制字符串返回，保留数值精度。",
+            "description": "支付金额较昨日同时段(百分数原值,去掉%,空=无同期对比) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付金额较昨日同时段(百分数原值,去掉%,空=无同期对比)",
@@ -4490,9 +4490,9 @@
             "x-oracle-scale": 8
           },
           "PAY_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付件数 以十进制字符串返回，保留数值精度。",
+            "description": "支付件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付件数",
@@ -4500,9 +4500,9 @@
             "x-oracle-scale": 0
           },
           "PAY_CNT_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付件数较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "支付件数较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付件数较昨日同时段(百分数原值,去掉%)",
@@ -4510,9 +4510,9 @@
             "x-oracle-scale": 8
           },
           "PAY_BUYER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付买家数 以十进制字符串返回，保留数值精度。",
+            "description": "支付买家数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付买家数",
@@ -4520,9 +4520,9 @@
             "x-oracle-scale": 0
           },
           "PAY_BUYER_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付买家数较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "支付买家数较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付买家数较昨日同时段(百分数原值,去掉%)",
@@ -4530,20 +4530,20 @@
             "x-oracle-scale": 8
           },
           "PAY_CONV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付转化率(百分数原值,去掉%,如4.32表示4.32%) 以十进制字符串返回，保留数值精度。",
+            "description": "支付转化率(百分数原值,去掉%,如4.32表示4.32%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付转化率(百分数原值,去掉%,如4.32表示4.32%)",
             "x-oracle-precision": 20,
             "x-oracle-scale": 8,
-            "example": "4.32"
+            "example": 4.32
           },
           "PAY_CONV_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付转化率较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "支付转化率较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "支付转化率较昨日同时段(百分数原值,去掉%)",
@@ -4551,9 +4551,9 @@
             "x-oracle-scale": 8
           },
           "CART_ITEM_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购件数 以十进制字符串返回，保留数值精度。",
+            "description": "加购件数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购件数",
@@ -4561,9 +4561,9 @@
             "x-oracle-scale": 0
           },
           "ADD_CART_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购件数较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "加购件数较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购件数较昨日同时段(百分数原值,去掉%)",
@@ -4571,9 +4571,9 @@
             "x-oracle-scale": 8
           },
           "CART_USER_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购人数 以十进制字符串返回，保留数值精度。",
+            "description": "加购人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购人数",
@@ -4581,9 +4581,9 @@
             "x-oracle-scale": 0
           },
           "ADD_CART_BUYER_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购人数较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "加购人数较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "加购人数较昨日同时段(百分数原值,去掉%)",
@@ -4591,9 +4591,9 @@
             "x-oracle-scale": 8
           },
           "FAVORITE_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "收藏人数 以十进制字符串返回，保留数值精度。",
+            "description": "收藏人数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "收藏人数",
@@ -4601,9 +4601,9 @@
             "x-oracle-scale": 0
           },
           "FAV_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "收藏人数较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "收藏人数较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "收藏人数较昨日同时段(百分数原值,去掉%)",
@@ -4611,9 +4611,9 @@
             "x-oracle-scale": 8
           },
           "VISIT_ADD_CART_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访问加购转化率(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "访问加购转化率(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "访问加购转化率(百分数原值,去掉%)",
@@ -4621,9 +4621,9 @@
             "x-oracle-scale": 8
           },
           "VISIT_ADD_CART_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访问加购转化率较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "访问加购转化率较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "访问加购转化率较昨日同时段(百分数原值,去掉%)",
@@ -4631,9 +4631,9 @@
             "x-oracle-scale": 8
           },
           "VISIT_FAV_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访问收藏转化率(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "访问收藏转化率(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "访问收藏转化率(百分数原值,去掉%)",
@@ -4641,9 +4641,9 @@
             "x-oracle-scale": 8
           },
           "VISIT_FAV_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访问收藏转化率较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "访问收藏转化率较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "访问收藏转化率较昨日同时段(百分数原值,去掉%)",
@@ -4651,9 +4651,9 @@
             "x-oracle-scale": 8
           },
           "VISITOR_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品访客数 以十进制字符串返回，保留数值精度。",
+            "description": "商品访客数 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品访客数",
@@ -4661,9 +4661,9 @@
             "x-oracle-scale": 0
           },
           "UV_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品访客数较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "商品访客数较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品访客数较昨日同时段(百分数原值,去掉%)",
@@ -4671,9 +4671,9 @@
             "x-oracle-scale": 8
           },
           "PV_CNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品浏览量 以十进制字符串返回，保留数值精度。",
+            "description": "商品浏览量 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品浏览量",
@@ -4681,9 +4681,9 @@
             "x-oracle-scale": 0
           },
           "PV_RATIO": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品浏览量较昨日同时段(百分数原值,去掉%) 以十进制字符串返回，保留数值精度。",
+            "description": "商品浏览量较昨日同时段(百分数原值,去掉%) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "商品浏览量较昨日同时段(百分数原值,去掉%)",
@@ -4691,9 +4691,9 @@
             "x-oracle-scale": 8
           },
           "UV_VALUE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "UV价值,本批为空保留字段 以十进制字符串返回，保留数值精度。",
+            "description": "UV价值,本批为空保留字段 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "UV价值,本批为空保留字段",
@@ -4701,9 +4701,9 @@
             "x-oracle-scale": 4
           },
           "AVG_ORDER_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "客单价(元) 以十进制字符串返回，保留数值精度。",
+            "description": "客单价(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "客单价(元)",
@@ -4711,9 +4711,9 @@
             "x-oracle-scale": 2
           },
           "AVG_ITEM_AMT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "件单价(元) 以十进制字符串返回，保留数值精度。",
+            "description": "件单价(元) 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "件单价(元)",
@@ -4721,9 +4721,9 @@
             "x-oracle-scale": 2
           },
           "FAV_ADD_CART_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "收藏加购率(百分数原值,去掉%),本批为空保留字段 以十进制字符串返回，保留数值精度。",
+            "description": "收藏加购率(百分数原值,去掉%),本批为空保留字段 以十进制数值返回，保留数值精度。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
             "x-oracle-comment": "收藏加购率(百分数原值,去掉%),本批为空保留字段",
@@ -4948,14 +4948,14 @@
             "x-oracle-data-length": 512
           },
           "PRICE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
             "description": "商品价格",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22
           },
           "NUM": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
             "description": "购买数量",
             "x-oracle-data-type": "NUMBER",
@@ -4969,14 +4969,14 @@
             "x-oracle-data-length": 200
           },
           "TOTAL_FEE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
             "description": "买家应付货款",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22
           },
           "NUM_IID": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
             "description": "商品ID",
             "x-oracle-data-type": "NUMBER",
@@ -5025,7 +5025,7 @@
             "x-oracle-data-length": 7
           },
           "PAYMENT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
             "description": "买家实付金额",
             "x-oracle-data-type": "NUMBER",
@@ -5316,18 +5316,18 @@
           "CREATED_TIME",
           "MODIFIED_TIME"
         ],
-        "description": "源表60个字段均返回，数值和ID为字符串，源NULL返回空字符串。按 batchNo 精确匹配 BATCH_NO，复用天猫小时接口的 yyyyMMddHHmm 整点约定，分钟必须为00。导入程序须将 BATCH_NO 写为该格式；建表语句只定义导入批次号，不会自动生成小时编码。只返回指定批次源快照，不计算单小时增量、相邻批次差值或聚合。EXPORT_TIME 为导出时间，DOWNLOAD_TIME 为文件下载时间，均不替代批次筛选。所有百分比和较昨日同时段变化值以小数存储，0.0605表示6.05%，-0.2998表示-29.98%，接口不进行比率换算。",
+        "description": "源表60个字段均返回，Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。按 batchNo 精确匹配 BATCH_NO，复用天猫小时接口的 yyyyMMddHHmm 整点约定，分钟必须为00。导入程序须将 BATCH_NO 写为该格式；建表语句只定义导入批次号，不会自动生成小时编码。只返回指定批次源快照，不计算单小时增量、相邻批次差值或聚合。EXPORT_TIME 为导出时间，DOWNLOAD_TIME 为文件下载时间，均不替代批次筛选。所有百分比和较昨日同时段变化值以小数存储，0.0605表示6.05%，-0.2998表示-29.98%，接口不进行比率换算。",
         "properties": {
           "ID": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "自增主键；内部自增行标识；十进制字符串，不代表业务唯一键；源NULL返回空字符串。",
+            "description": "自增主键；内部自增行标识；十进制数值，不代表业务唯一键；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "自增主键",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "900719925474099312"
+            "example": 900719925474099312
           },
           "SECTION_NAME": {
             "type": "string",
@@ -5389,528 +5389,528 @@
             "example": "2026-11-25 13:12:00"
           },
           "PAYMENT_AMOUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付金额（本店）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "支付金额（本店）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付金额（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 20,
             "x-oracle-scale": 2,
-            "example": "12345.67"
+            "example": 12345.67
           },
           "PAYMENT_AMOUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付金额较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "支付金额较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付金额较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "PAYMENT_AMOUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付金额（昨日）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "支付金额（昨日）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付金额（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 20,
             "x-oracle-scale": 2,
-            "example": "12345.67"
+            "example": 12345.67
           },
           "VISITOR_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访客数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "访客数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "访客数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "VISITOR_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访客数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "访客数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "访客数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "VISITOR_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "访客数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "访客数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "访客数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAY_BUYER_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付买家数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "支付买家数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付买家数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAY_BUYER_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付买家数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "支付买家数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付买家数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "PAY_BUYER_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付买家数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "支付买家数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付买家数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAY_CONVERSION_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付转化率（本店）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "支付转化率（本店）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付转化率（本店）；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "0.06050000"
+            "example": 0.06050000
           },
           "PAY_CONVERSION_RATE_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付转化率较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "支付转化率较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付转化率较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "PAY_CONVERSION_RATE_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付转化率（昨日）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "支付转化率（昨日）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付转化率（昨日）；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "0.06050000"
+            "example": 0.06050000
           },
           "REFUND_AMOUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "退款金额（本店）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "退款金额（本店）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "退款金额（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 20,
             "x-oracle-scale": 2,
-            "example": "12345.67"
+            "example": 12345.67
           },
           "REFUND_AMOUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "退款金额较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "退款金额较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "退款金额较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "REFUND_AMOUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "退款金额（昨日）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "退款金额（昨日）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "退款金额（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 20,
             "x-oracle-scale": 2,
-            "example": "12345.67"
+            "example": 12345.67
           },
           "NET_PAYMENT_AMOUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净支付金额（本店）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "净支付金额（本店）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "净支付金额（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 20,
             "x-oracle-scale": 2,
-            "example": "12345.67"
+            "example": 12345.67
           },
           "NET_PAYMENT_AMOUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净支付金额较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "净支付金额较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "净支付金额较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "NET_PAYMENT_AMOUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "净支付金额（昨日）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "净支付金额（昨日）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "净支付金额（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 20,
             "x-oracle-scale": 2,
-            "example": "12345.67"
+            "example": 12345.67
           },
           "CART_USER_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购人数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "加购人数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "加购人数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "CART_USER_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购人数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "加购人数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "加购人数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "CART_USER_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购人数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "加购人数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "加购人数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAGE_VIEW_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "浏览量（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "浏览量（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "浏览量（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAGE_VIEW_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "浏览量较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "浏览量较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "浏览量较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "PAGE_VIEW_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "浏览量（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "浏览量（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "浏览量（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAID_SUBORDER_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付子订单数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "支付子订单数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付子订单数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAID_SUBORDER_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付子订单数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "支付子订单数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付子订单数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "PAID_SUBORDER_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付子订单数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "支付子订单数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付子订单数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAID_ITEM_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付件数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "支付件数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付件数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "PAID_ITEM_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付件数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "支付件数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付件数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "PAID_ITEM_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "支付件数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "支付件数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "支付件数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "AVG_ORDER_VALUE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "客单价（本店）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "客单价（本店）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "客单价（本店）",
             "x-oracle-data-length": 22,
-            "example": "123.4567890123456789"
+            "example": 123.4567890123456789
           },
           "AVG_ORDER_VALUE_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "客单价较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "客单价较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "客单价较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "AVG_ORDER_VALUE_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "客单价（昨日）；金额/单价原值；十进制字符串，按源精度返回；源NULL返回空字符串。",
+            "description": "客单价（昨日）；金额/单价原值；十进制数值，按源精度返回；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "客单价（昨日）",
             "x-oracle-data-length": 22,
-            "example": "123.4567890123456789"
+            "example": 123.4567890123456789
           },
           "CART_ITEM_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购件数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "加购件数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "加购件数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "CART_ITEM_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购件数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "加购件数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "加购件数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "CART_ITEM_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "加购件数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "加购件数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "加购件数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "AMOUNT_REFUND_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "金额退款率（本店）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "金额退款率（本店）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "金额退款率（本店）；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "0.06050000"
+            "example": 0.06050000
           },
           "AMOUNT_REFUND_RATE_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "金额退款率较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "金额退款率较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "金额退款率较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "AMOUNT_REFUND_RATE_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "金额退款率（昨日）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "金额退款率（昨日）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "金额退款率（昨日）；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "0.06050000"
+            "example": 0.06050000
           },
           "ORDER_REFUND_RATE": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "订单退款率（本店）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "订单退款率（本店）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "订单退款率（本店）；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "0.06050000"
+            "example": 0.06050000
           },
           "ORDER_REFUND_RATE_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "订单退款率较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "订单退款率较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "订单退款率较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "ORDER_REFUND_RATE_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "订单退款率（昨日）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "订单退款率（昨日）；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "订单退款率（昨日）；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "0.06050000"
+            "example": 0.06050000
           },
           "FAVORITE_USER_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品收藏人数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "商品收藏人数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "商品收藏人数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "FAVORITE_USER_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品收藏人数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "商品收藏人数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "商品收藏人数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "FAVORITE_USER_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "商品收藏人数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "商品收藏人数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "商品收藏人数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "SHOP_CUSTOMER_COUNT": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "店铺客户数（本店）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "店铺客户数（本店）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "店铺客户数（本店）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "SHOP_CUSTOMER_COUNT_CHG": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "店铺客户数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回空字符串。",
+            "description": "店铺客户数较昨日同时段；按小数存储，6.05%存为0.0605；小数比例；0.0605表示6.05%，-0.2998表示-29.98%；按源值返回，不做换算；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "店铺客户数较昨日同时段；按小数存储，6.05%存为0.0605",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 8,
-            "example": "-0.29980000"
+            "example": -0.29980000
           },
           "SHOP_CUSTOMER_COUNT_YDAY": {
-            "type": "string",
+            "type": "number",
             "nullable": false,
-            "description": "店铺客户数（昨日）；计数原值；十进制字符串，统计范围沿用源数据；源NULL返回空字符串。",
+            "description": "店铺客户数（昨日）；计数原值；十进制数值，统计范围沿用源数据；源NULL返回 0。",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-comment": "店铺客户数（昨日）",
             "x-oracle-data-length": 22,
             "x-oracle-precision": 18,
             "x-oracle-scale": 0,
-            "example": "100"
+            "example": 100
           },
           "BATCH_NO": {
             "type": "string",

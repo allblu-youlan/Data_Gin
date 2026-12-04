@@ -38,6 +38,8 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 		schema  string
 		dataset reportoracle.TmallDataset
 	}{
+		{"tmall-orders-realtime", "Orders", reportoracle.TmallOrders},
+		{"tmall-tot", "Tot", reportoracle.TmallTot},
 		{"tmall-sycm", "Sycm", reportoracle.TmallSycm},
 		{"tmall-sycm-hourly", "SycmHourly", reportoracle.TmallSycmHourly},
 		{"tmall-sycm-overview-hourly", "SycmOverviewHourly", reportoracle.TmallDataset("sycm_overview_hourly")},
@@ -62,7 +64,7 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 			}
 			var example struct {
 				Data struct {
-					Items []map[string]string `json:"items"`
+					Items []map[string]any `json:"items"`
 				} `json:"data"`
 			}
 			if err := json.Unmarshal(operation.ResponseExample, &example); err != nil {
@@ -91,12 +93,16 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 			for _, column := range columns {
 				field := findField(items.Children, column.Name)
 				property, exists := row.Properties[column.Name]
-				_, exampleExists := example.Data.Items[0][column.Name]
+				exampleValue, exampleExists := example.Data.Items[0][column.Name]
+				wantType := "string"
+				if column.DataType == "NUMBER" {
+					wantType = "number"
+				}
 				if column.Name == "ITEM_NO" {
 					if field != nil || exists || required[column.Name] || exampleExists {
 						t.Errorf("hidden field %s is exposed", column.Name)
 					}
-				} else if field == nil || field.Type != "string" || !field.Required || field.Nullable || !exists || property.Type != "string" || property.Nullable || !required[column.Name] || !exampleExists {
+				} else if field == nil || field.Type != wantType || !field.Required || field.Nullable || !exists || property.Type != wantType || property.Nullable || !required[column.Name] || !exampleExists || !exampleMatchesType(exampleValue, wantType) {
 					t.Errorf("missing or invalid response field %s", column.Name)
 				}
 				if column.Filterable {

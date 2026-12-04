@@ -183,7 +183,7 @@ test('locates the overview hourly contract before references in shared Tmall not
   assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, 'PAYMENT_AMOUNT_CHG')), ['tmall-sycm-overview-hourly'])
 })
 
-test('renders overview examples with all 60 source fields and unchanged decimal values', () => {
+test('renders overview examples with all 60 source fields and numeric metrics', () => {
   const overview = tmallOperations.find(item => item.id === 'tmall-sycm-overview-hourly')
   const curl = buildCurl(overview, 'https://api.example.com/')
   assert.ok(curl.startsWith("curl --request POST 'https://api.example.com/api/open/tmall/sycm/overview/hourly/query'"))
@@ -195,9 +195,9 @@ test('renders overview examples with all 60 source fields and unchanged decimal 
   const row = overview.responseExample.data.items[0]
   assert.equal(items.children.length, 60)
   assert.equal(Object.keys(row).length, 60)
-  assert.equal(row.PAY_CONVERSION_RATE, '0.06050000')
-  assert.equal(row.PAYMENT_AMOUNT_CHG, '-0.29980000')
-  assert.equal(row.AVG_ORDER_VALUE, '123.4567890123456789')
+  assert.equal(row.PAY_CONVERSION_RATE, 0.0605)
+  assert.equal(row.PAYMENT_AMOUNT_CHG, -0.2998)
+  assert.equal(typeof row.AVG_ORDER_VALUE, 'number')
   assert.equal(row.DATE_RANGE, '')
 })
 
