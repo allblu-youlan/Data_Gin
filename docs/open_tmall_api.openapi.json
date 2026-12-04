@@ -3,7 +3,7 @@
   "info": {
     "title": "天猫数据开放接口",
     "version": "2.0.0",
-    "description": "提供生意参谋、全站推广、商品汇总三个按日期范围查询接口，以及生意参谋商品ID、全站推广、首页概况三个按小时批次查询接口，均为只读分页查询。使用开放账号的 token 请求头认证，各数据集分别授权；小时接口复用对应数据集的权限。请求仅使用 JSON 对象，拒绝 URL 查询参数、未知字段和多个 JSON 值。原日期范围接口的 startDate/endDate 为 YYYY-MM-DD，包含起止两天，最多查询连续31天。小时接口仅按必填 batchNo 精确匹配 BATCH_NO，不接受 startDate/endDate；batchNo 为 yyyyMMddHHmm，分钟必须为00，日期和小时必须合法，例如202611041300表示数据所属2026-11-04 13:00整点，与下载、导出及写入时间无关。小时接口直接返回该批次源数据，不进行小时差分、聚合或比率换算；推广比率以小数存储（0.061表示6.1%），生意参谋商品ID小时表的比率以百分数原值存储（4.32表示4.32%），首页概况表的比率以小数存储（0.0605表示6.05%）。返回字段保留 Oracle 原列名；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。字符列中的前导零保留，长整数和高精度小数应使用精确十进制解析器。Oracle DATE 列非空时按 YYYY-MM-DD HH:mm:ss 返回，不添加数据库未提供的时区。所有接口成功响应data仅包含items和pagination；字段含义、Oracle类型等信息见本文档字段定义，不在响应中重复返回。小时接口BATCH_NO采用数据所属整点的业务定义。每页多读一条判断 hasMore，不执行 COUNT，不返回总条数或总页数。 所有天猫接口的items不返回ITEM_NO，原有ITEM_NO精确筛选继续支持。新增天猫订单商品明细实时查询，默认按created、可选modified查询半开时间区间，最多31天；仅返回指定18字段，不返回ID、ETL_PLATFORM_JSON_ID。"
+    "description": "提供生意参谋、全站推广、商品汇总三个按日期范围查询接口，以及生意参谋商品ID、全站推广、首页概况三个按小时批次查询接口，均为只读分页查询。使用开放账号的 token 请求头认证，各数据集分别授权；小时接口复用对应数据集的权限。请求仅使用 JSON 对象，拒绝 URL 查询参数、未知字段和多个 JSON 值。原日期范围接口的 startDate/endDate 为 YYYY-MM-DD，包含起止两天，最多查询连续31天。小时接口仅按必填 batchNo 精确匹配 BATCH_NO，不接受 startDate/endDate；batchNo 为 yyyyMMddHHmm，分钟必须为00，日期和小时必须合法，例如202611041300表示数据所属2026-11-04 13:00整点，与下载、导出及写入时间无关。小时接口直接返回该批次源数据，不进行小时差分、聚合或比率换算；推广比率以小数存储（0.061表示6.1%），生意参谋商品ID小时表的比率以百分数原值存储（4.32表示4.32%），首页概况表的比率以小数存储（0.0605表示6.05%）。返回字段保留 Oracle 原列名；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。字符列中的前导零保留，长整数和高精度小数应使用精确十进制解析器。Oracle DATE 列非空时按 YYYY-MM-DD HH:mm:ss 返回，不添加数据库未提供的时区。所有接口成功响应data仅包含items和pagination；字段含义、Oracle类型等信息见本文档字段定义，不在响应中重复返回。小时接口BATCH_NO采用数据所属整点的业务定义。每页多读一条判断 hasMore，不执行 COUNT，不返回总条数或总页数。 所有天猫接口的items不返回ITEM_NO，原有ITEM_NO精确筛选继续支持。新增天猫订单商品明细实时查询，默认按created、可选modified查询半开时间区间，最多31天；仅返回指定18字段，不返回ID、ETL_PLATFORM_JSON_ID。 2.0 返回类型变更示例：实时订单的 {\"NUM_IID\":\"9007199254740993\"} 现返回 {\"NUM_IID\":9007199254740993}。JavaScript 调用方应从原始响应文本精确解析超出安全整数范围的 ID。"
   },
   "servers": [
     {
@@ -4966,7 +4966,8 @@
             "nullable": false,
             "description": "商家编码",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 200
+            "x-oracle-data-length": 200,
+            "example": "00123"
           },
           "TOTAL_FEE": {
             "type": "number",
@@ -4980,7 +4981,8 @@
             "nullable": false,
             "description": "商品ID",
             "x-oracle-data-type": "NUMBER",
-            "x-oracle-data-length": 22
+            "x-oracle-data-length": 22,
+            "example": 9007199254740993
           },
           "ITEM_STATUS": {
             "type": "string",

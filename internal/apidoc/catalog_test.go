@@ -318,6 +318,9 @@ func assertExampleFields(t *testing.T, example any, fields []Field, path string)
 				t.Errorf("example field has no inline definition: %s%s", path, name)
 				continue
 			}
+			if (field.Type == "number" || field.Type == "string") && !exampleMatchesType(child, field.Type) {
+				t.Errorf("%s%s example has type %T, want %s", path, name, child, field.Type)
+			}
 			assertExampleFields(t, child, field.Children, path+name+".")
 		}
 	case []any:
