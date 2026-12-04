@@ -81,7 +81,7 @@ func businessOverviewOracleConfig() appConfig.ReportInputOracleConfig {
 func TestBusinessOverviewServiceQueriesAuthorizedMallAndCachesOracle(t *testing.T) {
 	oracle := &fakeBusinessOverviewOracle{rows: []reportoracle.BusinessOverviewPaymentRow{{
 		BillDate: 20260901, StoreID: 462, StoreName: "ALLBLU（上海徐汇区徐汇万科广场店）", StoreCode: "ABCN001A002",
-		PaywayID: 24, PayAmount: 3164.76, PaywayName: "微信",
+		PaywayID: 24, PayAmount: "3164.76", PaywayName: "微信",
 	}}}
 	scope := &fakeBusinessOverviewMallScope{allowed: []string{"ABCN001A002"}}
 	openCalls := 0
@@ -99,7 +99,7 @@ func TestBusinessOverviewServiceQueriesAuthorizedMallAndCachesOracle(t *testing.
 			t.Fatalf("QueryPayments() error = %v", err)
 		}
 		if result.Date != "20260901" || result.MallCode != "ABCN001A002" || len(result.Items) != 1 ||
-			result.Items[0].PayAmount != 3164.76 || result.Items[0].PaywayName != "微信" {
+			result.Items[0].PayAmount != "3164.76" || result.Items[0].PaywayName != "微信" {
 			t.Fatalf("result = %#v", result)
 		}
 	}
@@ -129,8 +129,8 @@ func TestBusinessOverviewServiceRejectsInvalidDateAndMallCode(t *testing.T) {
 
 func TestBusinessOverviewServiceBuildsOpenPaymentResult(t *testing.T) {
 	oracle := &fakeBusinessOverviewOracle{rows: []reportoracle.BusinessOverviewPaymentRow{
-		{PaywayID: 24, PayAmount: 3164.76, PaywayName: "微信"},
-		{PaywayID: 25, PayAmount: 3463.42, PaywayName: "支付宝"},
+		{PaywayID: 24, PayAmount: "3164.76", PaywayName: "微信"},
+		{PaywayID: 25, PayAmount: "9007199254740993.0123", PaywayName: "支付宝"},
 	}}
 	service := newBusinessOverviewService(
 		businessOverviewOracleConfig(),
@@ -144,7 +144,7 @@ func TestBusinessOverviewServiceBuildsOpenPaymentResult(t *testing.T) {
 		t.Fatalf("QueryOpenPayments() error = %v", err)
 	}
 	if oracle.billDate != 20260901 || result.Date != "2026-09-01" || result.MallCode != "ABCN001A002" ||
-		result.Currency != "CNY" || result.BusinessAmount != "6628.18" || len(result.Payments) != 2 ||
+		result.Currency != "CNY" || result.BusinessAmount != "9007199254744157.7723" || len(result.Payments) != 2 ||
 		result.Payments[0].PaymentMethodID != 24 || result.Payments[0].PaymentMethodName != "微信" || result.Payments[0].Amount != "3164.76" {
 		t.Fatalf("oracle=%+v result=%+v", oracle, result)
 	}

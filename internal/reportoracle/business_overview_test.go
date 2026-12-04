@@ -57,7 +57,7 @@ func (rows *businessOverviewTestRows) Next(values []driver.Value) error {
 		return io.EOF
 	}
 	rows.read = true
-	copy(values, []driver.Value{int64(20260901), int64(462), " ALLBLU（上海徐汇区徐汇万科广场店） ", "ABCN001A002", int64(24), 3164.76, " 微信 "})
+	copy(values, []driver.Value{int64(20260901), int64(462), " ALLBLU（上海徐汇区徐汇万科广场店） ", "ABCN001A002", int64(24), "9007199254740993.0123", " 微信 "})
 	return nil
 }
 
@@ -91,7 +91,7 @@ func TestQueryBusinessOverviewPaymentsBindsAndMapsRows(t *testing.T) {
 		t.Fatalf("QueryBusinessOverviewPayments() error = %v", err)
 	}
 	if len(items) != 1 || items[0].BillDate != 20260901 || items[0].StoreID != 462 ||
-		items[0].StoreCode != "ABCN001A002" || items[0].PaywayID != 24 || items[0].PayAmount != 3164.76 ||
+		items[0].StoreCode != "ABCN001A002" || items[0].PaywayID != 24 || items[0].PayAmount != "9007199254740993.0123" ||
 		items[0].PaywayName != "微信" || items[0].StoreName != "ALLBLU（上海徐汇区徐汇万科广场店）" {
 		t.Fatalf("items = %#v", items)
 	}

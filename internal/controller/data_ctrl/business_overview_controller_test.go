@@ -121,10 +121,15 @@ func TestBusinessOverviewControllerParsesOpenPaymentJSON(t *testing.T) {
 		t.Fatalf("status=%d service=%+v body=%s", recorder.Code, service, recorder.Body.String())
 	}
 	var response struct {
-		Data data_svc.OpenBusinessOverviewPaymentResult `json:"data"`
+		Data struct {
+			BusinessAmount json.RawMessage `json:"businessAmount"`
+			Payments       []struct {
+				Amount json.RawMessage `json:"amount"`
+			} `json:"payments"`
+		} `json:"data"`
 	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil || response.Data.BusinessAmount != "214.20" ||
-		len(response.Data.Payments) != 1 || response.Data.Payments[0].Amount != "214.20" {
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil || string(response.Data.BusinessAmount) != "214.20" ||
+		len(response.Data.Payments) != 1 || string(response.Data.Payments[0].Amount) != "214.20" {
 		t.Fatalf("response=%+v error=%v body=%s", response, err, recorder.Body.String())
 	}
 }

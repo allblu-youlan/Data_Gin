@@ -2,10 +2,11 @@ package data_svc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -53,13 +54,13 @@ type BusinessOverviewService struct {
 }
 
 type BusinessOverviewPaymentDTO struct {
-	BillDate   int64   `json:"billDate"`
-	StoreID    int64   `json:"storeId"`
-	StoreName  string  `json:"storeName"`
-	StoreCode  string  `json:"storeCode"`
-	PaywayID   int64   `json:"paywayId"`
-	PayAmount  float64 `json:"payAmount"`
-	PaywayName string  `json:"paywayName"`
+	BillDate   int64       `json:"billDate"`
+	StoreID    int64       `json:"storeId"`
+	StoreName  string      `json:"storeName"`
+	StoreCode  string      `json:"storeCode"`
+	PaywayID   int64       `json:"paywayId"`
+	PayAmount  json.Number `json:"payAmount"`
+	PaywayName string      `json:"paywayName"`
 }
 
 type BusinessOverviewPaymentResult struct {
@@ -69,16 +70,16 @@ type BusinessOverviewPaymentResult struct {
 }
 
 type OpenBusinessOverviewPaymentDTO struct {
-	PaymentMethodID   int64  `json:"paymentMethodId"`
-	PaymentMethodName string `json:"paymentMethodName"`
-	Amount            string `json:"amount"`
+	PaymentMethodID   int64       `json:"paymentMethodId"`
+	PaymentMethodName string      `json:"paymentMethodName"`
+	Amount            json.Number `json:"amount"`
 }
 
 type OpenBusinessOverviewPaymentResult struct {
 	Date           string                           `json:"date"`
 	MallCode       string                           `json:"mallCode"`
 	Currency       string                           `json:"currency"`
-	BusinessAmount string                           `json:"businessAmount"`
+	BusinessAmount json.Number                      `json:"businessAmount"`
 	Payments       []OpenBusinessOverviewPaymentDTO `json:"payments"`
 }
 
@@ -197,15 +198,22 @@ func (service *BusinessOverviewService) QueryOpenPayments(
 		Date: date, MallCode: result.MallCode, Currency: "CNY",
 		Payments: make([]OpenBusinessOverviewPaymentDTO, 0, len(result.Items)),
 	}
-	var total float64
+	var total big.Rat
 	for _, item := range result.Items {
-		total += item.PayAmount
+		amount, ok := new(big.Rat).SetString(item.PayAmount.String())
+		if !ok {
+			return nil, fmt.Errorf("%w: invalid payment amount", ErrBusinessOverviewUnavailable)
+		}
+		total.Add(&total, amount)
 		openResult.Payments = append(openResult.Payments, OpenBusinessOverviewPaymentDTO{
 			PaymentMethodID: item.PaywayID, PaymentMethodName: item.PaywayName,
-			Amount: strconv.FormatFloat(item.PayAmount, 'f', 2, 64),
+			Amount: item.PayAmount,
 		})
 	}
-	openResult.BusinessAmount = strconv.FormatFloat(total, 'f', 2, 64)
+	// Decimal inputs have a terminating base-ten sum. Keep at least the
+	// two currency places, including any finer precision in Oracle.
+	scale, _ := total.FloatPrec()
+	openResult.BusinessAmount = json.Number(total.FloatString(max(2, scale)))
 	return openResult, nil
 }
 

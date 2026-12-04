@@ -3,8 +3,11 @@ package reportoracle
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"gin-biz-web-api/pkg/dbnumber"
 
 	"github.com/godror/godror"
 )
@@ -29,7 +32,7 @@ type BusinessOverviewPaymentRow struct {
 	StoreName  string
 	StoreCode  string
 	PaywayID   int64
-	PayAmount  float64
+	PayAmount  json.Number
 	PaywayName string
 }
 
@@ -50,6 +53,7 @@ func (adapter *Adapter) QueryBusinessOverviewPayments(
 		businessOverviewPaymentsSQL,
 		billDate,
 		storeCode,
+		godror.NumberAsString(),
 		godror.PrefetchCount(adapter.prefetchRows),
 		godror.FetchArraySize(adapter.fetchArraySize),
 	)
@@ -62,14 +66,21 @@ func (adapter *Adapter) QueryBusinessOverviewPayments(
 	for rows.Next() {
 		var billDateValue, storeID, paywayID sql.NullInt64
 		var storeName, rowStoreCode, paywayName sql.NullString
-		var payAmount sql.NullFloat64
+		var payAmount sql.NullString
 		if err := rows.Scan(&billDateValue, &storeID, &storeName, &rowStoreCode, &paywayID, &payAmount, &paywayName); err != nil {
 			return nil, fmt.Errorf("scan business overview payment: %w", err)
+		}
+		amount := json.Number("0")
+		if payAmount.Valid {
+			amount, err = dbnumber.Parse(payAmount.String)
+			if err != nil {
+				return nil, fmt.Errorf("read business overview pay amount: %w", err)
+			}
 		}
 		result = append(result, BusinessOverviewPaymentRow{
 			BillDate: billDateValue.Int64, StoreID: storeID.Int64,
 			StoreName: strings.TrimSpace(storeName.String), StoreCode: strings.TrimSpace(rowStoreCode.String),
-			PaywayID: paywayID.Int64, PayAmount: payAmount.Float64, PaywayName: strings.TrimSpace(paywayName.String),
+			PaywayID: paywayID.Int64, PayAmount: amount, PaywayName: strings.TrimSpace(paywayName.String),
 		})
 	}
 	if err := rows.Err(); err != nil {
