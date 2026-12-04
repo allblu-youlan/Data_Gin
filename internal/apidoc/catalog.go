@@ -2,6 +2,7 @@
 package apidoc
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -35,20 +36,22 @@ type Error struct {
 }
 
 type Operation struct {
-	ID               string          `json:"id"`
-	Method           string          `json:"method"`
-	Path             string          `json:"path"`
-	Title            string          `json:"title"`
-	Description      string          `json:"description"`
-	Permission       string          `json:"permission"`
-	ParentPermission string          `json:"parentPermission"`
-	Authentication   string          `json:"authentication"`
-	RequestFields    []Field         `json:"requestFields"`
-	ResponseFields   []Field         `json:"responseFields"`
-	RequestExample   json.RawMessage `json:"requestExample"`
-	ResponseExample  json.RawMessage `json:"responseExample"`
-	Errors           []Error         `json:"errors"`
-	Notes            []Note          `json:"notes"`
+	ID                  string          `json:"id"`
+	Method              string          `json:"method"`
+	Path                string          `json:"path"`
+	Title               string          `json:"title"`
+	Description         string          `json:"description"`
+	Permission          string          `json:"permission"`
+	ParentPermission    string          `json:"parentPermission"`
+	Authentication      string          `json:"authentication"`
+	RequestFields       []Field         `json:"requestFields"`
+	ResponseFields      []Field         `json:"responseFields"`
+	RequestExample      json.RawMessage `json:"requestExample"`
+	ResponseExample     json.RawMessage `json:"responseExample"`
+	RequestExampleText  string          `json:"requestExampleText,omitempty"`
+	ResponseExampleText string          `json:"responseExampleText,omitempty"`
+	Errors              []Error         `json:"errors"`
+	Notes               []Note          `json:"notes"`
 }
 
 type Category struct {
@@ -96,6 +99,8 @@ func Build(registered map[string]bool) (Document, error) {
 					continue
 				}
 				operation.ParentPermission = definition.Code
+				operation.RequestExampleText = exactExampleText(operation.RequestExample)
+				operation.ResponseExampleText = exactExampleText(operation.ResponseExample)
 				category.Operations = append(category.Operations, operation)
 			}
 			if len(category.Operations) > 0 {
@@ -107,4 +112,31 @@ func Build(registered map[string]bool) (Document, error) {
 		}
 	}
 	return document, nil
+}
+
+// exactExampleText supplies the original JSON only for examples containing numeric
+// literals that a browser could round or reformat on its way to the clipboard.
+func exactExampleText(raw json.RawMessage) string {
+	const maxSafeInteger = 1<<53 - 1
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return ""
+		}
+		number, ok := token.(json.Number)
+		if !ok {
+			continue
+		}
+		n, err := number.Int64()
+		if err == nil && n >= -maxSafeInteger && n <= maxSafeInteger && number != "-0" {
+			continue
+		}
+		var pretty bytes.Buffer
+		if err := json.Indent(&pretty, raw, "", "  "); err != nil {
+			return ""
+		}
+		return pretty.String()
+	}
 }

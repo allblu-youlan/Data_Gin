@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import ApiDocsExportMenu from './ApiDocsExportMenu'
 import ApiDocsFields from './ApiDocsFields'
 import { apiURL } from './apiURL'
-import { buildCurl, filterApiGroups, parseApiDocument, type ApiDocument, type ApiGroup, type ApiOperation } from './apiDocs'
+import { buildCurl, filterApiGroups, formatApiExample, parseApiDocument, type ApiDocument, type ApiGroup, type ApiOperation } from './apiDocs'
 import { apiOperationLabel, apiOperationTitle } from './apiDocsPresentation'
 import styles from './ApiDocsPage.module.css'
 
@@ -201,8 +201,8 @@ function OperationDetail({ operation: op, requestURL, query }: { operation: ApiO
 function Examples({ operation, requestURL }: { operation: ApiOperation; requestURL: string }) {
   const examples = [
     { id: 'curl', label: 'cURL', text: buildCurl(operation, requestURL) },
-    ...(operation.method.toUpperCase() !== 'GET' && operation.requestExample != null ? [{ id: 'request-json', label: '请求 JSON', text: JSON.stringify(operation.requestExample, null, 2) }] : []),
-    { id: 'response-json', label: '响应 JSON', text: JSON.stringify(operation.responseExample ?? {}, null, 2) },
+    ...(operation.method.toUpperCase() !== 'GET' && operation.requestExample != null ? [{ id: 'request-json', label: '请求 JSON', text: formatApiExample(operation, 'request') }] : []),
+    { id: 'response-json', label: '响应 JSON', text: formatApiExample(operation, 'response') },
   ]
   const [selected, setSelected] = useState('curl')
   const current = examples.find(example => example.id === selected) ?? examples[0]

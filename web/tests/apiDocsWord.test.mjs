@@ -79,3 +79,11 @@ test('exports every real catalog operation and nested field without shortening n
 test('rejects unknown operation IDs before producing a Word file', async () => {
   await assert.rejects(buildApiWord(document, '', 'missing'), /接口不存在/)
 })
+
+test('keeps precise numeric literals in the exported Word response example', async () => {
+  const text = '{"id":9007199254740993123,"amount":1234567890.123450000}'
+  const example = { ...operation, responseExample: JSON.parse(text), responseExampleText: text }
+  const grouped = { ...document, groups: [{ ...document.groups[0], children: [{ ...document.groups[0].children[0], operations: [example] }] }] }
+  const docx = await unpack(await buildApiWord(grouped, ''))
+  assert.ok(docx.text.includes(text))
+})

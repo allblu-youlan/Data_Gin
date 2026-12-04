@@ -21,7 +21,9 @@ export type ApiOperation = {
   requestFields: ApiField[]
   responseFields: ApiField[]
   requestExample: unknown
+  requestExampleText?: string
   responseExample: unknown
+  responseExampleText?: string
   errors: { status: number; code: string; description: string }[]
 }
 export type ApiGroup = { code: string; name: string; description?: string; children: { code: string; name: string; operations: ApiOperation[] }[] }
@@ -122,6 +124,13 @@ export function apiMarkdownFilename(document: ApiDocument, operationId?: string)
   return [title, ...(operationId === undefined ? [] : [safePart(operationId)]), `v${safePart(document.version)}`].join('-') + '.md'
 }
 
+// The catalog provides exact source text for numbers that JavaScript can reformat or round.
+export function formatApiExample(operation: ApiOperation, kind: 'request' | 'response'): string {
+  const example = kind === 'request' ? operation.requestExample : operation.responseExample
+  const text = kind === 'request' ? operation.requestExampleText : operation.responseExampleText
+  return text ?? JSON.stringify(example ?? {}, null, 2)
+}
+
 export function buildApiMarkdown(document: ApiDocument, baseURL: string, operationId?: string): string {
   const groups = selectedApiGroups(document, operationId)
   const operations = groups.flatMap(group => group.children.flatMap(child => child.operations))
@@ -152,13 +161,13 @@ export function buildApiMarkdown(document: ApiDocument, baseURL: string, operati
           `接口权限：${markdownCell(operation.permission || '无需授权')}${operation.parentPermission ? `；一级权限：${markdownCell(operation.parentPermission)}` : ''}`,
           '##### 请求参数',
           markdownFields(operation.requestFields, true),
-          ...(hasRequestBody ? ['##### 请求 JSON', markdownCode(JSON.stringify(operation.requestExample, null, 2), 'json')] : []),
+          ...(hasRequestBody ? ['##### 请求 JSON', markdownCode(formatApiExample(operation, 'request'), 'json')] : []),
           '##### cURL 示例',
           markdownCode(buildCurl(operation, baseURL), 'bash'),
           '##### 响应字段',
           markdownFields(operation.responseFields, false),
           '##### 响应 JSON',
-          markdownCode(JSON.stringify(operation.responseExample ?? {}, null, 2), 'json'),
+          markdownCode(formatApiExample(operation, 'response'), 'json'),
           '##### 错误说明',
           operation.errors.length ? markdownTable(['HTTP', '业务码', '说明与处理'], operation.errors.map(error => [error.status, error.code, error.description])) : '未提供额外错误说明。',
         )
@@ -239,6 +248,6 @@ export function buildCurl(operation: ApiOperation, baseURL: string): string {
   const lines = [`curl --request ${operation.method} ${quote(url)}`]
   if (operation.permission) lines.push(`--header ${quote('token: dg_open_REPLACE_WITH_YOUR_TOKEN')}`)
   lines.push(`--header ${quote('Content-Type: application/json')}`)
-  if (operation.method !== 'GET') lines.push(`--data-raw ${quote(JSON.stringify(operation.requestExample ?? {}, null, 2))}`)
+  if (operation.method !== 'GET') lines.push(`--data-raw ${quote(formatApiExample(operation, 'request'))}`)
   return lines.join(' \\\n  ')
 }

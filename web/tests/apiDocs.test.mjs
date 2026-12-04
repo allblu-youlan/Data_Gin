@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { parseApiDocument, filterApiGroups, filterApiFields, buildCurl, buildApiDocsLink, formatApiFieldType, formatApiFieldDescription, buildApiMarkdown, apiMarkdownFilename } from '../.test-dist/apiDocs.js'
+import { parseApiDocument, filterApiGroups, filterApiFields, buildCurl, buildApiDocsLink, formatApiFieldType, formatApiFieldDescription, formatApiExample, buildApiMarkdown, apiMarkdownFilename } from '../.test-dist/apiDocs.js'
 
 test('shows public JSON types without database widths or named object schemas', () => {
   const cases = [
@@ -365,4 +365,18 @@ test('exports the entire real catalog without truncating deeply nested fields or
   }
   assert.ok(markdown.includes('data.items[].avgVisitDuration'))
   assert.ok(markdown.includes('data.items[].captureRate'))
+})
+
+test('uses exact catalog literals for displayed JSON, copied cURL and Markdown', () => {
+  const req = '{"id":9007199254740993,"code":"000123"}'
+  const res = '{"amount":123456789012345678.000010,"key":"123"}'
+  const example = { ...operation, requestExample: JSON.parse(req), responseExample: JSON.parse(res),
+    requestExampleText: req, responseExampleText: res }
+  assert.equal(formatApiExample(example, 'request'), req)
+  assert.equal(formatApiExample(example, 'response'), res)
+  assert.ok(buildCurl(example, '').includes(req))
+  const grouped = { ...document, groups: [{ ...document.groups[0], children: [{ ...document.groups[0].children[0], operations: [example] }] }] }
+  const markdown = buildApiMarkdown(grouped, '')
+  assert.ok(markdown.includes(req))
+  assert.ok(markdown.includes(res))
 })
