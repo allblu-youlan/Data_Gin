@@ -25,56 +25,8 @@ type OpenBojunProductInfoQueryService struct {
 }
 
 // OpenBojunProductInfoDTO 的字段含义以 DIM_PRODUCT_INFO_INTERFACE 的列备注为准。
-// 数值以字符串返回，数据库 NULL 保留为 null，日期时间不附加数据库未提供的时区。
-type OpenBojunProductInfoDTO struct {
-	ID                      *string `json:"id"`                      // ID（数据库未设置备注）。
-	NoIsActive              *string `json:"noIsActive"`              // 条码是否可用（NO_ISACTIVE）。
-	ProductCode             *string `json:"productCode"`             // 商品编码（SKU）。
-	NicknameDescription     *string `json:"nicknameDescription"`     // 吊牌商品名称（NICKNAME_DESCRIPTION）。
-	StructureName           *string `json:"structureName"`           // 商品结构名称（PRO_JG_NAME）。
-	ProductName             *string `json:"productName"`             // 款号（PRO_9_NAME）。
-	ProductColor            *string `json:"productColor"`            // 款色号（SKC_13）。
-	ColorName               *string `json:"colorName"`               // 颜色名称（COLOR_NAME）。
-	ColorCode               *string `json:"colorCode"`               // 颜色编码（COLOR_CODE）。
-	SizeName                *string `json:"sizeName"`                // 尺码名称（SIZE_NAME）。
-	SizeCode                *string `json:"sizeCode"`                // 尺码编码（SIZE__NAME）。
-	PriceList               *string `json:"priceList"`               // 吊牌价（PRICELIST）。
-	ProductAttribute        *string `json:"productAttribute"`        // 产品属性（PRO_ATTR）。
-	ProductLine             *string `json:"productLine"`             // 产品线（PRO_SERIESNAME_DIM3）。
-	TopBottom               *string `json:"topBottom"`               // 上下装（PRO_SXZ_DIM4）。
-	CategoryLarge           *string `json:"categoryLarge"`           // 大类（PRO_DA_DIM5）。
-	CategoryMiddle          *string `json:"categoryMiddle"`          // 中类（PRO_Z_DIM6）。
-	CategorySmall           *string `json:"categorySmall"`           // 小类（PRO_X_DIM7）。
-	Year                    *string `json:"year"`                    // 年份（PRO_YEAR_DIM2）。
-	Season                  *string `json:"season"`                  // 季节（PRO_SEASON_DC2）。
-	Wave                    *string `json:"wave"`                    // 波段（PRO_WAVE_DC1）。
-	MaterialName            *string `json:"materialName"`            // 面料名称（PRO_MATERIAL_DC3）。
-	MarketDate              *string `json:"marketDate"`              // 上市日期，保留原数值（MARKETDATE）。
-	ProductGender           *string `json:"productGender"`           // 款性别（PRO_GEN_DIM9）。
-	ColorGender             *string `json:"colorGender"`             // 色性别（COLOR_GEN_DC4）。
-	ProductSizeRange        *string `json:"productSizeRange"`        // 款尺码范围（PRO_SIZE_RANGE）。
-	ColorSizeRange          *string `json:"colorSizeRange"`          // 色尺码范围（COLOR_SIZE_RANGE）。
-	SeriesDescription       *string `json:"seriesDescription"`       // 推广系列（SERIES_DESCRIPTION）。
-	CostPrice               *string `json:"costPrice"`               // 成本价（PERCOST）。
-	CostRate                *string `json:"costRate"`                // 毛利率（RATE_COST）。
-	SellingPointDescription *string `json:"sellingPointDescription"` // 核心卖点方向（SELLING_POINT_DESCRIPTION）。
-	Spu8                    *string `json:"spu8"`                    // 8位款号（SPU_8）。
-	Skc12                   *string `json:"skc12"`                   // 12位款色号（SKC_12）。
-	Nickname                *string `json:"nickname"`                // Nickname（NICKNAME，原备注）。
-	InnerOuter              *string `json:"innerOuter"`              // 内外搭（PRO_M_DIM11_ID）。
-	AnalysisCategoryLarge   *string `json:"analysisCategoryLarge"`   // 分析大类（PRO_M_DIM12_ID）。
-	AnalysisCategoryMiddle  *string `json:"analysisCategoryMiddle"`  // 分析中类（PRO_M_DIM13_ID）。
-	SupplierName            *string `json:"supplierName"`            // 供应商名称（SUPPLIER_NAME）。
-	OfflineWave             *string `json:"offlineWave"`             // 线下波段（OFFLINE_WAVE）。
-	AgeRange                *string `json:"ageRange"`                // 年龄段（PRO_M_DIM14_ID）。
-	ProductLevel            *string `json:"productLevel"`            // 产品层级（PRO_M_DIM15_ID）。
-	ProductStyle            *string `json:"productStyle"`            // 产品风格（PRO_M_DIM16_ID）。
-	Created                 *string `json:"created"`                 // CREATED（数据库未设置备注），YYYY-MM-DD HH:mm:ss。
-	Modified                *string `json:"modified"`                // MODIFIED（数据库未设置备注），YYYY-MM-DD HH:mm:ss。
-	ProductID               *string `json:"productId"`               // 款号ID（M_PRODUCT_ID）。
-	ProductColorID          *string `json:"productColorId"`          // 款色ID（M_PRODUCT_COLOR_ID）。
-	ProductAliasID          *string `json:"productAliasId"`          // 条码ID（M_PRODUCT_ALIAS_ID）。
-}
+// 字段类型取自 Oracle 查询元数据，日期时间不附加数据库未提供的时区。
+type OpenBojunProductInfoDTO = reportoracle.BojunProductInfoRow
 
 type OpenBojunProductInfoQueryDTO struct {
 	Items      []OpenBojunProductInfoDTO `json:"items"`
@@ -145,9 +97,8 @@ func (service *OpenBojunProductInfoQueryService) Query(ctx context.Context, acto
 	if pagination.HasMore {
 		rows = rows[:pagination.PageSize]
 	}
-	items := make([]OpenBojunProductInfoDTO, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, OpenBojunProductInfoDTO(row))
+	if rows == nil {
+		rows = []OpenBojunProductInfoDTO{}
 	}
-	return &OpenBojunProductInfoQueryDTO{Items: items, Pagination: pagination}, nil
+	return &OpenBojunProductInfoQueryDTO{Items: rows, Pagination: pagination}, nil
 }

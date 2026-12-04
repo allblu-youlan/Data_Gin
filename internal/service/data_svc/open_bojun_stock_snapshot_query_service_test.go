@@ -131,10 +131,10 @@ func validSnapshotRequest() requestbody.OpenBojunStockSnapshotQueryRequest {
 func TestOpenBojunStockSnapshotsReuseCacheForSourceAndNumericIDs(t *testing.T) {
 	productID, colorID := "20", "30"
 	store := OpenBojunStoreDTO{StoreID: 10}
-	product := OpenBojunProductInfoDTO{ProductID: &productID, ProductColorID: &colorID}
+	product := OpenBojunProductInfoDTO{"productId": json.Number(productID), "productColorId": json.Number(colorID)}
 	sourceRequest, err := json.Marshal(map[string]any{
 		"changeDate": "2026-10-26", "storeId": store.StoreID,
-		"productId": []string{*product.ProductID}, "productColorId": []string{*product.ProductColorID},
+		"productId": []any{product["productId"]}, "productColorId": []any{product["productColorId"]},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestOpenBojunStockSnapshotsReuseCacheForSourceAndNumericIDs(t *testing.T) {
 
 func TestOpenBojunStockSnapshotsCacheCompleteResultsAndPageWithoutRegeneration(t *testing.T) {
 	calls := 0
-	amount := "9007199254740993.123456789"
+	amount := json.Number("9007199254740993.123456789")
 	service, cache, locker, opened := newSnapshotTestService(func(ctx context.Context, query reportoracle.BojunStockSnapshotQuery) ([]reportoracle.BojunStockSnapshotRow, error) {
 		calls++
 		if !reflect.DeepEqual(query, reportoracle.BojunStockSnapshotQuery{ChangeDate: 20261026, StoreID: 10, ProductID: []int64{20, 21}, ProductColorID: []int64{30, 31}}) {

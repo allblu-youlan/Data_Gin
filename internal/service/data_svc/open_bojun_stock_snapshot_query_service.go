@@ -52,16 +52,16 @@ type OpenBojunStockSnapshotQueryService struct {
 }
 
 type OpenBojunStockSnapshotDTO struct {
-	ChangeDate   string  `json:"changeDate"`
-	StoreCode    string  `json:"storeCode"`
-	StoreName    *string `json:"storeName"`
-	ProductCode  string  `json:"productCode"`
-	ProductName  *string `json:"productName"`
-	ProductColor *string `json:"productColor"`
-	PriceList    *string `json:"priceList"`
-	Total        *string `json:"total"`
-	AmtList      *string `json:"amtList"`
-	QtyPreIn     *string `json:"qtyPreIn"`
+	ChangeDate   string       `json:"changeDate"`
+	StoreCode    string       `json:"storeCode"`
+	StoreName    *string      `json:"storeName"`
+	ProductCode  string       `json:"productCode"`
+	ProductName  *string      `json:"productName"`
+	ProductColor *string      `json:"productColor"`
+	PriceList    *json.Number `json:"priceList"`
+	Total        *json.Number `json:"total"`
+	AmtList      *json.Number `json:"amtList"`
+	QtyPreIn     *json.Number `json:"qtyPreIn"`
 }
 
 type OpenBojunStockSnapshotQueryDTO struct {
@@ -248,7 +248,7 @@ func (service *OpenBojunStockSnapshotQueryService) keys(query reportoracle.Bojun
 	datasourceHash := sha256.Sum256(datasource)
 	encoded, _ := json.Marshal(query)
 	queryHash := sha256.Sum256(append(datasource, encoded...))
-	return "open:bojun:stock-snapshot:v1:" + hex.EncodeToString(queryHash[:]), hex.EncodeToString(datasourceHash[:])
+	return "open:bojun:stock-snapshot:v2:" + hex.EncodeToString(queryHash[:]), hex.EncodeToString(datasourceHash[:])
 }
 
 // Resolve Redis at request time so route registration can precede Redis startup.

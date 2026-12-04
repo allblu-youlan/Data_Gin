@@ -3,6 +3,7 @@ package reportoracle
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -32,10 +33,10 @@ type BojunStockSnapshotRow struct {
 	ProductCode  string
 	ProductName  *string
 	ProductColor *string
-	PriceList    *string
-	Total        *string
-	AmtList      *string
-	QtyPreIn     *string
+	PriceList    *json.Number
+	Total        *json.Number
+	AmtList      *json.Number
+	QtyPreIn     *json.Number
 }
 
 // The procedure truncates a shared result table. Callers must hold the datasource
@@ -87,9 +88,9 @@ FETCH FIRST 10001 ROWS ONLY`, len(arguments)+1)
 	result := make([]BojunStockSnapshotRow, 0)
 	for rows.Next() {
 		var row BojunStockSnapshotRow
-		var storeName, productName, productColor, priceList, total, amtList, qtyPreIn sql.NullString
+		var storeName, productName, productColor sql.NullString
 		if err := rows.Scan(&row.ChangeDate, &row.StoreCode, &storeName, &row.ProductCode, &productName, &productColor,
-			&priceList, &total, &amtList, &qtyPreIn); err != nil {
+			bojunNumberDest{&row.PriceList}, bojunNumberDest{&row.Total}, bojunNumberDest{&row.AmtList}, bojunNumberDest{&row.QtyPreIn}); err != nil {
 			return nil, fmt.Errorf("scan bojun stock snapshot: %w", err)
 		}
 		if len(result) == bojunStockSnapshotMaxRows {
@@ -97,7 +98,6 @@ FETCH FIRST 10001 ROWS ONLY`, len(arguments)+1)
 		}
 		row.StoreCode, row.ProductCode = strings.TrimSpace(row.StoreCode), strings.TrimSpace(row.ProductCode)
 		row.StoreName, row.ProductName, row.ProductColor = nullableBojunString(storeName), nullableBojunString(productName), nullableBojunString(productColor)
-		row.PriceList, row.Total, row.AmtList, row.QtyPreIn = nullableBojunString(priceList), nullableBojunString(total), nullableBojunString(amtList), nullableBojunString(qtyPreIn)
 		result = append(result, row)
 	}
 	if err := rows.Err(); err != nil {

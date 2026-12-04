@@ -20,7 +20,7 @@ import (
 
 type fakeOpenBojunOrderReader struct {
 	query      data_dao.OpenBojunOrderQuery
-	orders     []model.BojunRetailOrder
+	orders     []data_dao.OpenBojunOrderRow
 	calls      int
 	maxID      uint
 	countCalls int
@@ -87,7 +87,7 @@ func (reader *fakeOpenBojunOrderReader) CountOpenOrders(context.Context, data_da
 func (reader *fakeOpenBojunOrderReader) ListOpenOrders(
 	_ context.Context,
 	query data_dao.OpenBojunOrderQuery,
-) ([]model.BojunRetailOrder, error) {
+) ([]data_dao.OpenBojunOrderRow, error) {
 	reader.calls++
 	reader.query = query
 	return reader.orders, nil
@@ -112,9 +112,9 @@ func (reader *fakeOpenBojunPermissionReader) HasPermission(
 }
 
 func TestOpenBojunOrderQueryCachesCountAcrossCursorPages(t *testing.T) {
-	orders := &fakeOpenBojunOrderReader{orders: []model.BojunRetailOrder{
-		{BaseModel: model.BaseModel{ID: 9}, BillDate: 20260915},
-		{BaseModel: model.BaseModel{ID: 8}, BillDate: 20260914},
+	orders := &fakeOpenBojunOrderReader{orders: []data_dao.OpenBojunOrderRow{
+		{ID: 9, BillDate: 20260915},
+		{ID: 8, BillDate: 20260914},
 	}}
 	permissions := &fakeOpenBojunPermissionReader{allowed: true}
 	now := time.Date(2026, 9, 16, 10, 0, 0, 123456789, time.UTC)
@@ -164,7 +164,7 @@ func TestOpenBojunOrderQueryDoesNotCacheCountFailures(t *testing.T) {
 }
 
 func TestOpenBojunOrderCountCacheSeparatesAuthorizedScopes(t *testing.T) {
-	orders := &fakeOpenBojunOrderReader{maxID: 100, orders: []model.BojunRetailOrder{{}}}
+	orders := &fakeOpenBojunOrderReader{maxID: 100, orders: []data_dao.OpenBojunOrderRow{{}}}
 	scope := &fakeOpenBojunOrderDetailMallScope{codes: []string{"MALL-A"}}
 	now := time.Date(2026, 9, 16, 10, 0, 0, 0, time.UTC)
 	service := newOpenBojunOrderQueryService(orders, &fakeOpenBojunPermissionReader{allowed: true}, func() time.Time { return now })
@@ -174,7 +174,7 @@ func TestOpenBojunOrderCountCacheSeparatesAuthorizedScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	scope.codes = []string{"MALL-B"}
-	orders.orders = append(orders.orders, model.BojunRetailOrder{})
+	orders.orders = append(orders.orders, data_dao.OpenBojunOrderRow{})
 	for range 2 {
 		result, err := service.Query(t.Context(), 18, request)
 		if err != nil || result.Pagination.TotalItems != 2 {
@@ -225,7 +225,7 @@ func TestOpenBojunOrderCountCacheSeparatesFiltersAndSnapshots(t *testing.T) {
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			orders := &fakeOpenBojunOrderReader{maxID: 100, orders: []model.BojunRetailOrder{{}}}
+			orders := &fakeOpenBojunOrderReader{maxID: 100, orders: []data_dao.OpenBojunOrderRow{{}}}
 			now := time.Date(2026, 9, 16, 10, 0, 0, 0, time.UTC)
 			service := newOpenBojunOrderQueryService(orders, &fakeOpenBojunPermissionReader{allowed: true}, func() time.Time { return now })
 			request := requestbody.OpenBojunOrderQueryRequest{
@@ -236,7 +236,7 @@ func TestOpenBojunOrderCountCacheSeparatesFiltersAndSnapshots(t *testing.T) {
 				t.Fatal(err)
 			}
 			test.change(&request, orders, &now)
-			orders.orders = append(orders.orders, model.BojunRetailOrder{})
+			orders.orders = append(orders.orders, data_dao.OpenBojunOrderRow{})
 			result, err := service.Query(t.Context(), 17, request)
 			if err != nil || result.Pagination.TotalItems != 2 || orders.countCalls != 2 {
 				t.Fatalf("changed query result=%+v count=%d err=%v", result, orders.countCalls, err)
@@ -281,13 +281,13 @@ func TestOpenBojunOrderCountCacheSupportsLegacyCursors(t *testing.T) {
 func TestOpenBojunOrderQueryServiceReturnsSanitizedCursorPage(t *testing.T) {
 	completedAt := time.Date(2026, 7, 3, 12, 40, 27, 0, time.FixedZone("Asia/Shanghai", 8*60*60))
 	olderCompletedAt := completedAt.Add(-time.Hour)
-	orders := &fakeOpenBojunOrderReader{orders: []model.BojunRetailOrder{
+	orders := &fakeOpenBojunOrderReader{orders: []data_dao.OpenBojunOrderRow{
 		{
-			BaseModel: model.BaseModel{ID: 9}, DocNo: "B001", OtherDocNo: "EXT001",
+			ID: 9, DocNo: "B001", OtherDocNo: "EXT001",
 			OrderPhone: "18616613488",
 			BillDate:   20260703, CompletedAt: &completedAt, StoreCode: "ABCN001P012", StoreName: "前滩",
-			OrderTypeCode: "CMR", OrderTypeName: "正常零售", TotalLines: 1, TotalQty: 2,
-			TotalAmtList: 500, TotalAmtActual: 446.4, PaidAmount: 446.4, PushAmount: 420, AvgDiscount: 0.8928,
+			OrderTypeCode: "CMR", OrderTypeName: "正常零售", TotalLines: 1,
+			TotalAmtList: "500", TotalAmtActual: "446.4", PaidAmount: "446.4", PushAmount: "420", AvgDiscount: "0.8928",
 			ItemsJSON: `[{
 				"no":"SKU001","mProductName":"商品","qty":2,"totAmtActual":446.4,"vipno":"secret",
 				"type":1,"docno":"B001","amtAcc":446.4,"value1":"中灰","value2":"130CM",
@@ -295,10 +295,9 @@ func TestOpenBojunOrderQueryServiceReturnsSanitizedCursorPage(t *testing.T) {
 				"totAmtAcc":446.4,"totAmtList":500,"dmAmtRetail":null,"priceactual":223.2,
 				"productValue":"儿童|长裤"
 			}]`,
-			PayItemsJSON:   `[{"cPaywayId":25,"payamount":446.4,"cPaywayName":"支付宝"}]`,
-			RawContentJSON: `{"secret":"must-not-leak"}`, VIPNo: "member-secret",
+			PayItemsJSON: `[{"cPaywayId":25,"payamount":446.4,"cPaywayName":"支付宝"}]`,
 		},
-		{BaseModel: model.BaseModel{ID: 8}, DocNo: "B002", BillDate: 20260702, CompletedAt: &olderCompletedAt},
+		{ID: 8, DocNo: "B002", BillDate: 20260702, CompletedAt: &olderCompletedAt},
 	}}
 	permissions := &fakeOpenBojunPermissionReader{allowed: true}
 	service := newOpenBojunOrderQueryService(orders, permissions, time.Now)
@@ -323,25 +322,25 @@ func TestOpenBojunOrderQueryServiceReturnsSanitizedCursorPage(t *testing.T) {
 		result.Items[0].OrderPhone != "18616613488" ||
 		result.Items[0].CompletedAt == nil || *result.Items[0].CompletedAt != "2026-07-03 12:40:27" ||
 		result.Items[0].MallCode != "ABCN001P012" || result.Items[0].MallName != "前滩" ||
-		result.Items[0].ActualAmount != "446.40" || result.Items[0].BusinessAmount != "446.40" ||
-		result.Items[0].PerformanceAmount != "420.00" || len(result.Items[0].Items) != 1 ||
+		result.Items[0].ActualAmount != "446.4" || result.Items[0].BusinessAmount != "446.4" ||
+		result.Items[0].PerformanceAmount != "420" || len(result.Items[0].Items) != 1 ||
 		result.Items[0].Items[0].SKUNo != "SKU001" ||
 		result.Items[0].Items[0].ProductName != "商品" ||
 		result.Items[0].Items[0].Quantity != "2" ||
-		result.Items[0].Items[0].ActualAmount != "446.40" ||
+		result.Items[0].Items[0].ActualAmount != "446.4" ||
 		result.Items[0].Items[0].Type == nil || *result.Items[0].Items[0].Type != "1" ||
 		result.Items[0].Items[0].DocNo != "B001" ||
-		result.Items[0].Items[0].AmtAcc == nil || *result.Items[0].Items[0].AmtAcc != "446.40" ||
+		result.Items[0].Items[0].AmtAcc == nil || *result.Items[0].Items[0].AmtAcc != "446.4" ||
 		result.Items[0].Items[0].Value1 != "中灰" ||
 		result.Items[0].Items[0].Value2 != "130CM" ||
 		result.Items[0].Items[0].MarkDis == nil || *result.Items[0].Items[0].MarkDis != "0" ||
 		result.Items[0].Items[0].Discount == nil || *result.Items[0].Items[0].Discount != "0.8928" ||
-		result.Items[0].Items[0].PriceList == nil || *result.Items[0].Items[0].PriceList != "250.00" ||
+		result.Items[0].Items[0].PriceList == nil || *result.Items[0].Items[0].PriceList != "250" ||
 		result.Items[0].Items[0].ProductColor != "SKU001-COLOR" ||
-		result.Items[0].Items[0].TotalAmtAcc == nil || *result.Items[0].Items[0].TotalAmtAcc != "446.40" ||
-		result.Items[0].Items[0].TotalListAmount == nil || *result.Items[0].Items[0].TotalListAmount != "500.00" ||
+		result.Items[0].Items[0].TotalAmtAcc == nil || *result.Items[0].Items[0].TotalAmtAcc != "446.4" ||
+		result.Items[0].Items[0].TotalListAmount == nil || *result.Items[0].Items[0].TotalListAmount != "500" ||
 		result.Items[0].Items[0].DMAmtRetail != nil ||
-		result.Items[0].Items[0].ActualPrice == nil || *result.Items[0].Items[0].ActualPrice != "223.20" ||
+		result.Items[0].Items[0].ActualPrice == nil || *result.Items[0].Items[0].ActualPrice != "223.2" ||
 		result.Items[0].Items[0].ProductValue != "儿童|长裤" ||
 		!result.Items[0].ItemsMeta.Complete || result.Items[0].ItemsMeta.Status != "COMPLETE" ||
 		result.Items[0].ItemsMeta.ExpectedCount == nil || *result.Items[0].ItemsMeta.ExpectedCount != 1 ||
@@ -349,7 +348,7 @@ func TestOpenBojunOrderQueryServiceReturnsSanitizedCursorPage(t *testing.T) {
 		result.Items[0].ItemsMeta.ReturnedCount != 1 ||
 		len(result.Items[0].Payments) != 1 ||
 		result.Items[0].Payments[0].PaymentMethodName != "支付宝" ||
-		result.Items[0].Payments[0].Amount == nil || *result.Items[0].Payments[0].Amount != "446.40" ||
+		result.Items[0].Payments[0].Amount == nil || *result.Items[0].Payments[0].Amount != "446.4" ||
 		!result.Items[0].PaymentsMeta.Complete || result.Items[0].PaymentsMeta.Status != "COMPLETE" ||
 		result.Items[0].PaymentsMeta.SourceCount == nil || *result.Items[0].PaymentsMeta.SourceCount != 1 ||
 		result.Items[0].PaymentsMeta.ReturnedCount != 1 {
@@ -373,14 +372,14 @@ func TestOpenBojunOrderQueryServiceReturnsSanitizedCursorPage(t *testing.T) {
 		t.Fatalf("response unexpectedly contains totalQuantity: %s", payload)
 	}
 	for _, field := range []string{
-		`"businessAmount":"446.40"`, `"performanceAmount":"420.00"`,
-		`"type":"1"`, `"docNo":"B001"`, `"amtAcc":"446.40"`, `"value1":"中灰"`,
-		`"value2":"130CM"`, `"markDis":"0"`, `"discount":"0.8928"`,
-		`"priceList":"250.00"`, `"productColor":"SKU001-COLOR"`,
-		`"totalAmtAcc":"446.40"`, `"totalListAmount":"500.00"`, `"dmAmtRetail":null`,
-		`"actualPrice":"223.20"`, `"productValue":"儿童|长裤"`,
+		`"businessAmount":446.4`, `"performanceAmount":420`,
+		`"type":1`, `"docNo":"B001"`, `"amtAcc":446.4`, `"value1":"中灰"`,
+		`"value2":"130CM"`, `"markDis":0`, `"discount":0.8928`,
+		`"priceList":250`, `"productColor":"SKU001-COLOR"`,
+		`"totalAmtAcc":446.4`, `"totalListAmount":500`, `"dmAmtRetail":null`,
+		`"actualPrice":223.2`, `"productValue":"儿童|长裤"`,
 		`"itemsMeta":{"complete":true,"status":"COMPLETE","expectedCount":1,"sourceCount":1,"returnedCount":1}`,
-		`"payments":[`, `"paymentMethodName":"支付宝"`, `"amount":"446.40"`,
+		`"payments":[`, `"paymentMethodName":"支付宝"`, `"amount":446.4`,
 		`"paymentsMeta":{"complete":true,"status":"COMPLETE","expectedCount":null,"sourceCount":1,"returnedCount":1}`,
 	} {
 		if !strings.Contains(string(payload), field) {
@@ -514,7 +513,7 @@ func TestNormalizeOpenBojunOrderQuerySupportsUpdatedAtMode(t *testing.T) {
 }
 
 func TestOpenBojunOrderQueryServiceAllowsOmittedMallCodes(t *testing.T) {
-	orders := &fakeOpenBojunOrderReader{orders: []model.BojunRetailOrder{}}
+	orders := &fakeOpenBojunOrderReader{orders: []data_dao.OpenBojunOrderRow{}}
 	service := newOpenBojunOrderQueryService(
 		orders,
 		&fakeOpenBojunPermissionReader{allowed: true},
@@ -661,7 +660,7 @@ func TestOpenBojunOrderPaymentsFailsClosedOnInvalidJSON(t *testing.T) {
 }
 
 func TestOpenBojunOrderDTOReportsItemCountMismatch(t *testing.T) {
-	dto := openBojunOrderDTO(&model.BojunRetailOrder{TotalLines: 2, ItemsJSON: `[{"no":"SKU"}]`, PayItemsJSON: `[]`})
+	dto := openBojunOrderDTO(&data_dao.OpenBojunOrderRow{TotalLines: 2, ItemsJSON: `[{"no":"SKU"}]`, PayItemsJSON: `[]`})
 	if dto.ItemsMeta.Complete || dto.ItemsMeta.Status != openBojunDetailCountMismatch ||
 		dto.ItemsMeta.ExpectedCount == nil || *dto.ItemsMeta.ExpectedCount != 2 ||
 		dto.ItemsMeta.SourceCount == nil || *dto.ItemsMeta.SourceCount != 1 || dto.ItemsMeta.ReturnedCount != 1 {
@@ -730,13 +729,29 @@ func TestFormatOpenBojunOrderNullableNumberRejectsInvalidValues(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := formatOpenBojunOrderNullableNumber(test.value, 2); got != nil {
+			if got := openBojunOrderNullableNumber(test.value); got != nil {
 				t.Fatalf("formatOpenBojunOrderNullableNumber(%v)=%q, want nil", test.value, *got)
 			}
 		})
 	}
-	zero := formatOpenBojunOrderNullableNumber(0, 2)
-	if zero == nil || *zero != "0.00" {
+	zero := openBojunOrderNullableNumber(json.Number("0"))
+	if zero == nil || *zero != "0" {
 		t.Fatalf("zero=%v", zero)
+	}
+}
+
+func TestOpenBojunOrderDetailNumbersRetainDatabasePrecision(t *testing.T) {
+	const raw = `[{"qty":9007199254740993,"totAmtActual":"-123456789012.123456","no":"0007"}]`
+	preview, meta := openBojunOrderLines(raw)
+	values, _, err := pageOpenBojunOrderDetailValues(t.Context(), raw, 0, 1)
+	if err != nil || !meta.Complete || len(preview) != 1 || len(values) != 1 {
+		t.Fatalf("decode details: %v, %+v", err, meta)
+	}
+	for _, line := range []OpenBojunOrderLineDTO{preview[0], openBojunOrderLineDTO(values[0])} {
+		payload, err := json.Marshal(line)
+		if err != nil || !strings.Contains(string(payload), `"quantity":9007199254740993`) ||
+			!strings.Contains(string(payload), `"actualAmount":-123456789012.123456`) || line.SKUNo != "0007" {
+			t.Fatalf("incorrect numeric detail: %s, %v", payload, err)
+		}
 	}
 }

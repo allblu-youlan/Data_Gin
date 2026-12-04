@@ -3,8 +3,11 @@ package reportoracle
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/godror/godror"
 )
 
 const BojunProductView = "YL_DBS.V_BJ_PRODUCT"
@@ -21,7 +24,7 @@ FROM ` + BojunProductView + `
 WHERE NO = :1`
 
 type BojunProductRow struct {
-	PriceList   string
+	PriceList   json.Number
 	ProductName string
 	Value       string
 	ProductCode string
@@ -42,10 +45,11 @@ func (adapter *Adapter) QueryBojunProductByCode(
 		return nil, fmt.Errorf("query bojun product: invalid product code")
 	}
 
-	var priceList, productName, value, rowProductCode sql.NullString
+	var priceList *json.Number
+	var productName, value, rowProductCode sql.NullString
 	var prodColor, value1, value2 sql.NullString
-	err := adapter.db.QueryRowContext(ctx, bojunProductByCodeSQL, productCode).Scan(
-		&priceList,
+	err := adapter.db.QueryRowContext(ctx, bojunProductByCodeSQL, productCode, godror.NumberAsString()).Scan(
+		bojunNumberDest{&priceList},
 		&productName,
 		&value,
 		&rowProductCode,
@@ -56,10 +60,14 @@ func (adapter *Adapter) QueryBojunProductByCode(
 	if err != nil {
 		return nil, fmt.Errorf("query bojun product: %w", err)
 	}
-	return &BojunProductRow{
-		PriceList: strings.TrimSpace(priceList.String), ProductName: strings.TrimSpace(productName.String),
-		Value: strings.TrimSpace(value.String), ProductCode: strings.TrimSpace(rowProductCode.String),
+	row := &BojunProductRow{
+		ProductName: strings.TrimSpace(productName.String),
+		Value:       strings.TrimSpace(value.String), ProductCode: strings.TrimSpace(rowProductCode.String),
 		ProdColor: strings.TrimSpace(prodColor.String), Value1: strings.TrimSpace(value1.String),
 		Value2: strings.TrimSpace(value2.String),
-	}, nil
+	}
+	if priceList != nil {
+		row.PriceList = *priceList
+	}
+	return row, nil
 }

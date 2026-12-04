@@ -41,12 +41,20 @@ func (connection *bojunQueryTestConnection) QueryContext(ctx context.Context, qu
 }
 
 type bojunQueryTestRows struct {
+	types    []string
 	columns  []string
 	values   [][]driver.Value
 	index    int
 	nextErr  error
 	closeErr error
 	closed   bool
+}
+
+func (rows *bojunQueryTestRows) ColumnTypeDatabaseTypeName(index int) string {
+	if len(rows.types) > index && rows.types[index] != "" {
+		return rows.types[index]
+	}
+	return "VARCHAR2"
 }
 
 func (rows *bojunQueryTestRows) Columns() []string { return rows.columns }

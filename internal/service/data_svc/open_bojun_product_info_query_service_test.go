@@ -34,40 +34,34 @@ func TestOpenBojunProductInfoQueryDefaultsAndPreservesValues(t *testing.T) {
 
 	size := 1
 	oracle.productInfos = []reportoracle.BojunProductInfoRow{
-		{ProductCode: &productCode, PriceList: &priceList, CostRate: &costRate,
-			ProductID: &productID, ProductColorID: &productColorID, ProductAliasID: &productAliasID},
+		{"productCode": productCode, "priceList": json.Number(priceList), "costRate": json.Number(costRate),
+			"productId": json.Number(productID), "productColorId": json.Number(productColorID), "productAliasId": json.Number(productAliasID)},
 		{},
 	}
 	result, err = service.Query(t.Context(), 17, requestbody.OpenBojunProductInfoQueryRequest{PageSize: &size})
 	if err != nil || len(result.Items) != 1 || !result.Pagination.HasMore {
 		t.Fatalf("extra-row pagination result=%+v error=%v", result, err)
 	}
-	if result.Items[0].ProductCode == nil || *result.Items[0].ProductCode != productCode ||
-		result.Items[0].PriceList == nil || *result.Items[0].PriceList != priceList ||
-		result.Items[0].ProductID == nil || *result.Items[0].ProductID != productID ||
-		result.Items[0].ProductColorID == nil || *result.Items[0].ProductColorID != productColorID ||
-		result.Items[0].ProductAliasID == nil || *result.Items[0].ProductAliasID != productAliasID ||
-		result.Items[0].CostRate == nil || *result.Items[0].CostRate != costRate || result.Items[0].ColorName != nil {
-		t.Fatalf("decimal, identifier or NULL changed: %+v", result.Items[0])
-	}
 	encoded, err = json.Marshal(result)
-	if err != nil || !strings.Contains(string(encoded), `"priceList":"`+priceList+`"`) ||
-		!strings.Contains(string(encoded), `"costRate":"`+costRate+`"`) || !strings.Contains(string(encoded), `"colorName":null`) {
-		t.Fatalf("public values changed: JSON=%s error=%v", encoded, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, field := range []struct{ name, value string }{
-		{"productId", productID}, {"productColorId", productColorID}, {"productAliasId", productAliasID},
+		{"priceList", priceList}, {"costRate", costRate}, {"productId", productID}, {"productColorId", productColorID}, {"productAliasId", productAliasID},
 	} {
-		if !strings.Contains(string(encoded), `"`+field.name+`":"`+field.value+`"`) {
-			t.Fatalf("ID did not remain a JSON string: %s", encoded)
+		if !strings.Contains(string(encoded), `"`+field.name+`":`+field.value) {
+			t.Fatalf("number %s: %s", field.name, encoded)
 		}
+	}
+	if result.Items[0]["productCode"] != productCode {
+		t.Fatalf("lost SKU: %v", result.Items[0])
 	}
 	oracle.productInfos = oracle.productInfos[:1]
 	result, err = service.Query(t.Context(), 17, requestbody.OpenBojunProductInfoQueryRequest{PageSize: &size})
 	if err != nil || len(result.Items) != 1 || result.Pagination.HasMore || opened != 1 {
 		t.Fatalf("last page result=%+v opened=%d error=%v", result, opened, err)
 	}
-	oracle.productInfos = []reportoracle.BojunProductInfoRow{{}}
+	oracle.productInfos = []reportoracle.BojunProductInfoRow{{"productId": (*json.Number)(nil), "productColorId": (*json.Number)(nil), "productAliasId": (*json.Number)(nil)}}
 	result, err = service.Query(t.Context(), 17, requestbody.OpenBojunProductInfoQueryRequest{})
 	if err != nil {
 		t.Fatal(err)

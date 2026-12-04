@@ -3,6 +3,7 @@ package reportoracle
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/godror/godror"
 )
+
+var bojunProductInfoKeys = []string{"id", "noIsActive", "productCode", "nicknameDescription", "structureName", "productName", "productColor", "colorName", "colorCode", "sizeName", "sizeCode", "priceList", "productAttribute", "productLine", "topBottom", "categoryLarge", "categoryMiddle", "categorySmall", "year", "season", "wave", "materialName", "marketDate", "productGender", "colorGender", "productSizeRange", "colorSizeRange", "seriesDescription", "costPrice", "costRate", "sellingPointDescription", "spu8", "skc12", "nickname", "innerOuter", "analysisCategoryLarge", "analysisCategoryMiddle", "supplierName", "offlineWave", "ageRange", "productLevel", "productStyle", "created", "modified", "productId", "productColorId", "productAliasId"}
 
 func TestBojunProductInfoQueryUsesExactProjection(t *testing.T) {
 	columns := []string{
@@ -30,6 +33,9 @@ func TestBojunProductInfoQueryUsesExactProjection(t *testing.T) {
 		"TO_CHAR(a.CREATED, 'YYYY-MM-DD HH24:MI:SS')",
 		"TO_CHAR(a.MODIFIED, 'YYYY-MM-DD HH24:MI:SS')",
 		"a.M_PRODUCT_ID", "a.M_PRODUCT_COLOR_ID", "a.M_PRODUCT_ALIAS_ID")
+	for i, name := range bojunProductInfoKeys {
+		projection[i] += ` AS "` + name + `"`
+	}
 	statement, arguments, err := buildBojunProductInfoQuery(BojunProductInfoQuery{PageSize: 50})
 	if err != nil {
 		t.Fatal(err)
@@ -46,15 +52,6 @@ func TestBojunProductInfoQueryUsesExactProjection(t *testing.T) {
 }
 
 func TestQueryBojunProductInfosMapsAllColumnsAndPreservesNulls(t *testing.T) {
-	fieldNames := []string{
-		"ID", "NoIsActive", "ProductCode", "NicknameDescription", "StructureName", "ProductName", "ProductColor",
-		"ColorName", "ColorCode", "SizeName", "SizeCode", "PriceList", "ProductAttribute", "ProductLine", "TopBottom",
-		"CategoryLarge", "CategoryMiddle", "CategorySmall", "Year", "Season", "Wave", "MaterialName", "MarketDate",
-		"ProductGender", "ColorGender", "ProductSizeRange", "ColorSizeRange", "SeriesDescription", "CostPrice", "CostRate",
-		"SellingPointDescription", "Spu8", "Skc12", "Nickname", "InnerOuter", "AnalysisCategoryLarge", "AnalysisCategoryMiddle",
-		"SupplierName", "OfflineWave", "AgeRange", "ProductLevel", "ProductStyle", "Created", "Modified",
-		"ProductID", "ProductColorID", "ProductAliasID",
-	}
 	values := make([]driver.Value, 47)
 	for index := range values {
 		values[index] = fmt.Sprintf(" value-%02d ", index)
@@ -64,7 +61,14 @@ func TestQueryBojunProductInfosMapsAllColumnsAndPreservesNulls(t *testing.T) {
 	values[28], values[29] = "-12.5000000001", "0.0000000001"
 	values[22], values[42], values[43] = "20261026", "2026-10-26 01:02:03", "2026-10-26 04:05:06"
 	values[44], values[45], values[46] = "9007199254740993", "9007199254740994", "9007199254740995"
-	rows := &bojunQueryTestRows{columns: make([]string, 47), values: [][]driver.Value{values, make([]driver.Value, 47)}}
+	types := make([]string, 47)
+	for _, index := range []int{11, 22, 28, 29, 44, 45, 46} {
+		types[index] = "NUMBER"
+	}
+	// The result dictionary, not the field name or its contents, controls the type.
+	values[18], values[34] = "002026", "012"
+	types[34] = "NUMBER"
+	rows := &bojunQueryTestRows{columns: bojunProductInfoKeys, types: types, values: [][]driver.Value{values, make([]driver.Value, 47)}}
 	adapter := newBojunQueryTestAdapter(t, func(ctx context.Context, statement string, arguments []driver.NamedValue) (driver.Rows, error) {
 		if ctx != t.Context() || len(arguments) != 3 || arguments[0].Value != 25 || arguments[1].Value != 2 ||
 			!strings.Contains(statement, "ORDER BY a.ID\nOFFSET :1 ROWS FETCH NEXT :2 ROWS ONLY") {
@@ -79,18 +83,24 @@ func TestQueryBojunProductInfosMapsAllColumnsAndPreservesNulls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 2 || !rows.closed || items[1] != (BojunProductInfoRow{}) {
+	if len(items) != 2 || !rows.closed {
 		t.Fatalf("extra row, nulls or row close lost: items=%+v closed=%v", items, rows.closed)
 	}
-	item := reflect.ValueOf(items[0])
-	if item.NumField() != 47 || len(fieldNames) != 47 {
-		t.Fatalf("unexpected field count: %d", item.NumField())
+	if len(items[0]) != 47 || len(items[1]) != 47 {
+		t.Fatalf("unexpected columns: %+v", items)
 	}
-	for index, fieldName := range fieldNames {
-		field := item.FieldByName(fieldName)
-		if !field.IsValid() || field.Type() != reflect.TypeOf((*string)(nil)) || field.IsNil() ||
-			field.Elem().String() != strings.TrimSpace(values[index].(string)) {
-			t.Fatalf("column %d did not map to %s: %v", index, fieldName, items[0])
+	for i, key := range bojunProductInfoKeys {
+		var want any = strings.TrimSpace(values[i].(string))
+		var empty any = (*string)(nil)
+		if types[i] == "NUMBER" {
+			if key == "innerOuter" {
+				want = "12"
+			}
+			want = json.Number(want.(string))
+			empty = (*json.Number)(nil)
+		}
+		if items[0][key] != want || items[1][key] != empty {
+			t.Errorf("column %s = %v (%T), empty %T, want %v (%T), empty %T", key, items[0][key], items[0][key], items[1][key], want, want, empty)
 		}
 	}
 }

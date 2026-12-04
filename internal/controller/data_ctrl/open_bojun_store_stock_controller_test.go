@@ -46,7 +46,7 @@ func (f *fakeOpenBojunStockQueryService) Query(_ context.Context, actor uint, re
 	if f.err != nil {
 		return nil, f.err
 	}
-	qty := "-123456789012345678.1234567890"
+	qty := json.Number("-123456789012345678.1234567890")
 	return &data_svc.OpenBojunStockQueryDTO{Items: []data_svc.OpenBojunStockDTO{{StoreCode: request.StoreCode, ProductCode: "AbC", Qty: &qty}}, Pagination: data_svc.OpenBojunQueryPagination{Page: 1, PageSize: 50}}, nil
 }
 
@@ -114,7 +114,9 @@ func TestOpenBojunStoreStockControllersReturnExactPublicFields(t *testing.T) {
 					Pagination map[string]any   `json:"pagination"`
 				} `json:"data"`
 			}
-			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			decoder := json.NewDecoder(strings.NewReader(w.Body.String()))
+			decoder.UseNumber()
+			if err := decoder.Decode(&body); err != nil {
 				t.Fatal(err)
 			}
 			if body.Code != 0 || len(body.Data.Items) != 1 || len(body.Data.Items[0]) != len(tt.fields) || len(body.Data.Pagination) != 3 {
@@ -128,9 +130,9 @@ func TestOpenBojunStoreStockControllersReturnExactPublicFields(t *testing.T) {
 			if body.Data.Items[0]["storeCode"] != "001" {
 				t.Fatal("lost leading zero")
 			}
-			if tt.path == "/stocks" && (body.Data.Items[0]["qty"] != "-123456789012345678.1234567890" ||
-				body.Data.Items[0]["qtyOms"] != "" || body.Data.Items[0]["storeName"] != "" ||
-				body.Data.Items[0]["attributeSetInstanceId"] != float64(0)) {
+			if tt.path == "/stocks" && (body.Data.Items[0]["qty"] != json.Number("-123456789012345678.1234567890") ||
+				body.Data.Items[0]["qtyOms"] != json.Number("0") || body.Data.Items[0]["storeName"] != "" ||
+				body.Data.Items[0]["attributeSetInstanceId"] != json.Number("0")) {
 				t.Fatalf("unexpected decimal precision or empty values: %s", w.Body.String())
 			}
 		})

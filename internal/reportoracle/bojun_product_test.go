@@ -40,7 +40,7 @@ func (*bojunProductTestConnection) QueryContext(
 	if query != bojunProductByCodeSQL {
 		return nil, fmt.Errorf("unexpected statement: %s", query)
 	}
-	if len(arguments) != 1 || arguments[0].Value != "C17F2021H063090" {
+	if len(arguments) != 2 || arguments[0].Value != "C17F2021H063090" {
 		return nil, fmt.Errorf("unexpected arguments: %#v", arguments)
 	}
 	return &bojunProductTestRows{}, nil

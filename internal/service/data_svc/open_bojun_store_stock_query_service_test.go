@@ -57,7 +57,7 @@ func newTestBojunProvider(oracle *fakeOpenBojunOracle, opened *int) *OpenBojunOr
 	})
 }
 func TestOpenBojunQueriesSharePoolAndPreservePaginationAndValues(t *testing.T) {
-	value := "-123456789012345678.1234567890"
+	value := json.Number("-123456789012345678.1234567890")
 	oracle := &fakeOpenBojunOracle{
 		stores: []reportoracle.BojunStoreRow{{StoreID: 1, StoreCode: "001", StoreName: "仓", IsActive: "Y"}, {StoreID: 2}},
 		stocks: []reportoracle.BojunStockRow{{StoreCode: "001", ProductCode: "AbC", Qty: &value}, {StoreCode: "002"}},

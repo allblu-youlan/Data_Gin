@@ -231,6 +231,7 @@ func pageOpenBojunOrderDetailValues(
 		return nil, 0, err
 	}
 	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
 	token, err := decoder.Token()
 	if err != nil || token != json.Delim('[') {
 		return nil, 0, fmt.Errorf("detail payload must be a json array")

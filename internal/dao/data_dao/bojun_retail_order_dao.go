@@ -2,6 +2,7 @@ package data_dao
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -249,10 +250,35 @@ func (dao *BojunRetailOrderDAO) UpdateCompletedAtIfEmpty(
 	return result.RowsAffected > 0, result.Error
 }
 
+// OpenBojunOrderRow reads the public projection directly. MySQL DECIMAL
+// columns arrive as decimal text and never pass through float64.
+type OpenBojunOrderRow struct {
+	ID              uint
+	OtherDocNo      string `gorm:"column:otherdocno"`
+	DocNo           string `gorm:"column:docno"`
+	OrderPhone      string
+	BillDate        int `gorm:"column:billdate"`
+	CompletedAt     *time.Time
+	UpdatedAt       int
+	StoreCode       string `gorm:"column:c_store_code"`
+	StoreName       string `gorm:"column:c_store_name"`
+	OrderTypeCode   string
+	OrderTypeName   string
+	TotalLines      int         `gorm:"column:tot_lines"`
+	TotalAmtList    json.Number `gorm:"column:tot_amt_list"`
+	TotalAmtActual  json.Number `gorm:"column:tot_amt_actual"`
+	PaidAmount      json.Number
+	PushAmount      json.Number
+	AvgDiscount     json.Number
+	RelatedNormalNo string `gorm:"column:related_normal_docno"`
+	ItemsJSON       string
+	PayItemsJSON    string
+}
+
 func (dao *BojunRetailOrderDAO) ListOpenOrders(
 	ctx context.Context,
 	query OpenBojunOrderQuery,
-) ([]model.BojunRetailOrder, error) {
+) ([]OpenBojunOrderRow, error) {
 	if query.Limit <= 0 {
 		return nil, gorm.ErrInvalidData
 	}
@@ -263,7 +289,7 @@ func (dao *BojunRetailOrderDAO) ListOpenOrders(
 	dbQuery = dbQuery.
 		Select([]string{
 			"id", "otherdocno", "docno", "order_phone", "billdate", "completed_at", "updated_at", "c_store_code", "c_store_name",
-			"order_type_code", "order_type_name", "tot_lines", "tot_qty", "tot_amt_list",
+			"order_type_code", "order_type_name", "tot_lines", "tot_amt_list",
 			"tot_amt_actual", "paid_amount", "push_amount", "avg_discount", "related_normal_docno", "items_json", "pay_items_json",
 		})
 	completedAtMode := !query.StartCompletedAt.IsZero()
@@ -291,7 +317,7 @@ func (dao *BojunRetailOrderDAO) ListOpenOrders(
 		)
 	}
 
-	orders := make([]model.BojunRetailOrder, 0)
+	orders := make([]OpenBojunOrderRow, 0)
 	if completedAtMode {
 		dbQuery = dbQuery.Order("completed_at DESC")
 	} else if updatedAtMode {

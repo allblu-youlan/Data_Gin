@@ -3,6 +3,7 @@ package reportoracle
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -220,19 +221,19 @@ func TestQueryBojunStocksPreservesDecimalsNullsAndBindings(t *testing.T) {
 	if item.StoreCode != "001" || item.ProductCode != "000SKU" || item.AttributeSetInstanceID == nil || *item.AttributeSetInstanceID != 12345 {
 		t.Fatalf("identifiers changed: %#v", item)
 	}
-	fields := []*string{item.StoreName, item.ProductColor, item.ProductName, item.Value, item.Value1, item.SizeCode, item.Value2,
-		item.PriceList, item.Qty, item.AmtPriceQty, item.QtyBas, item.QtyPreOut, item.QtyBasPreOut, item.AmtPriceQtyPreOut,
+	fields := []*string{item.StoreName, item.ProductColor, item.ProductName, item.Value, item.Value1, item.SizeCode, item.Value2, item.IsActive}
+	for i, index := range []int{1, 3, 4, 5, 6, 7, 8, 27} {
+		if fields[i] == nil || *fields[i] != strings.TrimSpace(values[index].(string)) {
+			t.Errorf("column %d lost text %v", index, values[index])
+		}
+	}
+	numbers := []*json.Number{item.PriceList, item.Qty, item.AmtPriceQty, item.QtyBas, item.QtyPreOut, item.QtyBasPreOut, item.AmtPriceQtyPreOut,
 		item.QtyPreIn, item.AmtPriceQtyPreIn, item.QtyFreeze, item.QtyOms, item.QtyValid, item.AmtPriceQtyValid,
-		item.QtyConsign, item.JstPreOut, item.JstDiffQty, item.QtyCan, item.IsActive}
-	columnIndexes := []int{1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 27}
-	for index, field := range fields {
-		value := values[columnIndexes[index]]
-		if value == nil {
-			if field != nil {
-				t.Fatalf("column %d: NULL became %q", columnIndexes[index], *field)
-			}
-		} else if field == nil || *field != strings.TrimSpace(value.(string)) {
-			t.Fatalf("column %d: decimal or text changed: %v, want %v", columnIndexes[index], field, value)
+		item.QtyConsign, item.JstPreOut, item.JstDiffQty, item.QtyCan}
+	for i, number := range numbers {
+		v := values[9+i]
+		if v == nil && number != nil || v != nil && (number == nil || number.String() != v.(string)) {
+			t.Errorf("numeric column %d = %v, want %v", 9+i, number, v)
 		}
 	}
 	if items[1] != (BojunStockRow{}) {

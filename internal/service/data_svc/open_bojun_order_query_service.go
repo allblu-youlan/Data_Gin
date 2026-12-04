@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/cache"
 	"gin-biz-web-api/pkg/database"
+	"gin-biz-web-api/pkg/dbnumber"
 )
 
 const (
@@ -56,7 +56,7 @@ type OpenBojunOrderQueryService struct {
 
 type openBojunOrderReader interface {
 	MaxOpenOrderID(context.Context, data_dao.OpenBojunOrderQuery) (uint, error)
-	ListOpenOrders(context.Context, data_dao.OpenBojunOrderQuery) ([]model.BojunRetailOrder, error)
+	ListOpenOrders(context.Context, data_dao.OpenBojunOrderQuery) ([]data_dao.OpenBojunOrderRow, error)
 	CountOpenOrders(context.Context, data_dao.OpenBojunOrderQuery) (int64, error)
 }
 
@@ -89,11 +89,11 @@ type OpenBojunOrderDTO struct {
 	OrderTypeCode     string                     `json:"orderTypeCode"`
 	OrderTypeName     string                     `json:"orderTypeName"`
 	TotalLines        int                        `json:"totalLines"`
-	ListAmount        string                     `json:"listAmount"`
-	ActualAmount      string                     `json:"actualAmount"`
-	BusinessAmount    string                     `json:"businessAmount"`
-	PerformanceAmount string                     `json:"performanceAmount"`
-	AverageDiscount   string                     `json:"averageDiscount"`
+	ListAmount        json.Number                `json:"listAmount"`
+	ActualAmount      json.Number                `json:"actualAmount"`
+	BusinessAmount    json.Number                `json:"businessAmount"`
+	PerformanceAmount json.Number                `json:"performanceAmount"`
+	AverageDiscount   json.Number                `json:"averageDiscount"`
 	Currency          string                     `json:"currency"`
 	RelatedOrderNo    string                     `json:"relatedOrderNo"`
 	Items             []OpenBojunOrderLineDTO    `json:"items"`
@@ -111,29 +111,29 @@ type OpenBojunDetailMeta struct {
 }
 
 type OpenBojunOrderLineDTO struct {
-	SKUNo           string  `json:"skuNo"`
-	ProductName     string  `json:"productName"`
-	Quantity        string  `json:"quantity"`
-	ActualAmount    string  `json:"actualAmount"`
-	Type            *string `json:"type"`
-	DocNo           string  `json:"docNo"`
-	AmtAcc          *string `json:"amtAcc"`
-	Value1          string  `json:"value1"`
-	Value2          string  `json:"value2"`
-	MarkDis         *string `json:"markDis"`
-	Discount        *string `json:"discount"`
-	PriceList       *string `json:"priceList"`
-	ProductColor    string  `json:"productColor"`
-	TotalAmtAcc     *string `json:"totalAmtAcc"`
-	TotalListAmount *string `json:"totalListAmount"`
-	DMAmtRetail     *string `json:"dmAmtRetail"`
-	ActualPrice     *string `json:"actualPrice"`
-	ProductValue    string  `json:"productValue"`
+	SKUNo           string       `json:"skuNo"`
+	ProductName     string       `json:"productName"`
+	Quantity        json.Number  `json:"quantity"`
+	ActualAmount    json.Number  `json:"actualAmount"`
+	Type            *json.Number `json:"type"`
+	DocNo           string       `json:"docNo"`
+	AmtAcc          *json.Number `json:"amtAcc"`
+	Value1          string       `json:"value1"`
+	Value2          string       `json:"value2"`
+	MarkDis         *json.Number `json:"markDis"`
+	Discount        *json.Number `json:"discount"`
+	PriceList       *json.Number `json:"priceList"`
+	ProductColor    string       `json:"productColor"`
+	TotalAmtAcc     *json.Number `json:"totalAmtAcc"`
+	TotalListAmount *json.Number `json:"totalListAmount"`
+	DMAmtRetail     *json.Number `json:"dmAmtRetail"`
+	ActualPrice     *json.Number `json:"actualPrice"`
+	ProductValue    string       `json:"productValue"`
 }
 
 type OpenBojunOrderPaymentDTO struct {
-	PaymentMethodName string  `json:"paymentMethodName"`
-	Amount            *string `json:"amount"`
+	PaymentMethodName string       `json:"paymentMethodName"`
+	Amount            *json.Number `json:"amount"`
 }
 
 type openBojunOrderCursor struct {
@@ -502,7 +502,7 @@ func openBojunOrderQueryHash(query data_dao.OpenBojunOrderQuery, pageSize int) s
 	return hex.EncodeToString(sum[:])
 }
 
-func openBojunOrderDTO(order *model.BojunRetailOrder) OpenBojunOrderDTO {
+func openBojunOrderDTO(order *data_dao.OpenBojunOrderRow) OpenBojunOrderDTO {
 	items, itemsMeta := openBojunOrderLines(order.ItemsJSON)
 	itemsMeta = reconcileOpenBojunItemCount(itemsMeta, order.TotalLines)
 	payments, paymentsMeta := openBojunOrderPayments(order.PayItemsJSON)
@@ -518,11 +518,11 @@ func openBojunOrderDTO(order *model.BojunRetailOrder) OpenBojunOrderDTO {
 		OrderTypeCode:     order.OrderTypeCode,
 		OrderTypeName:     order.OrderTypeName,
 		TotalLines:        order.TotalLines,
-		ListAmount:        strconv.FormatFloat(order.TotalAmtList, 'f', 2, 64),
-		ActualAmount:      strconv.FormatFloat(order.TotalAmtActual, 'f', 2, 64),
-		BusinessAmount:    strconv.FormatFloat(order.PaidAmount, 'f', 2, 64),
-		PerformanceAmount: strconv.FormatFloat(order.PushAmount, 'f', 2, 64),
-		AverageDiscount:   strconv.FormatFloat(order.AvgDiscount, 'f', 4, 64),
+		ListAmount:        order.TotalAmtList,
+		ActualAmount:      order.TotalAmtActual,
+		BusinessAmount:    order.PaidAmount,
+		PerformanceAmount: order.PushAmount,
+		AverageDiscount:   order.AvgDiscount,
 		Currency:          "CNY",
 		RelatedOrderNo:    order.RelatedNormalNo,
 		Items:             items,
@@ -562,21 +562,21 @@ func openBojunOrderLineDTO(value map[string]interface{}) OpenBojunOrderLineDTO {
 	return OpenBojunOrderLineDTO{
 		SKUNo:           truncateOpenBojunOrderString(stringFromAny(value["no"]), 128),
 		ProductName:     truncateOpenBojunOrderString(stringFromAny(value["mProductName"]), 500),
-		Quantity:        formatOpenBojunOrderNumber(floatFromAny(value["qty"]), -1),
-		ActualAmount:    formatOpenBojunOrderNumber(floatFromAny(value["totAmtActual"]), 2),
-		Type:            formatOpenBojunOrderNullableNumber(value["type"], -1),
+		Quantity:        openBojunOrderNumber(value["qty"]),
+		ActualAmount:    openBojunOrderNumber(value["totAmtActual"]),
+		Type:            openBojunOrderNullableNumber(value["type"]),
 		DocNo:           truncateOpenBojunOrderString(stringFromAny(value["docno"]), 255),
-		AmtAcc:          formatOpenBojunOrderNullableNumber(value["amtAcc"], 2),
+		AmtAcc:          openBojunOrderNullableNumber(value["amtAcc"]),
 		Value1:          truncateOpenBojunOrderString(stringFromAny(value["value1"]), 255),
 		Value2:          truncateOpenBojunOrderString(stringFromAny(value["value2"]), 255),
-		MarkDis:         formatOpenBojunOrderNullableNumber(value["markdis"], -1),
-		Discount:        formatOpenBojunOrderNullableNumber(value["discount"], 4),
-		PriceList:       formatOpenBojunOrderNullableNumber(value["pricelist"], 2),
+		MarkDis:         openBojunOrderNullableNumber(value["markdis"]),
+		Discount:        openBojunOrderNullableNumber(value["discount"]),
+		PriceList:       openBojunOrderNullableNumber(value["pricelist"]),
 		ProductColor:    truncateOpenBojunOrderString(stringFromAny(value["prodColor"]), 128),
-		TotalAmtAcc:     formatOpenBojunOrderNullableNumber(value["totAmtAcc"], 2),
-		TotalListAmount: formatOpenBojunOrderNullableNumber(value["totAmtList"], 2),
-		DMAmtRetail:     formatOpenBojunOrderNullableNumber(value["dmAmtRetail"], 2),
-		ActualPrice:     formatOpenBojunOrderNullableNumber(value["priceactual"], 2),
+		TotalAmtAcc:     openBojunOrderNullableNumber(value["totAmtAcc"]),
+		TotalListAmount: openBojunOrderNullableNumber(value["totAmtList"]),
+		DMAmtRetail:     openBojunOrderNullableNumber(value["dmAmtRetail"]),
+		ActualPrice:     openBojunOrderNullableNumber(value["priceactual"]),
 		ProductValue:    truncateOpenBojunOrderString(stringFromAny(value["productValue"]), 500),
 	}
 }
@@ -601,7 +601,7 @@ func openBojunOrderPayments(raw string) ([]OpenBojunOrderPaymentDTO, OpenBojunDe
 func openBojunOrderPaymentDTO(value map[string]interface{}) OpenBojunOrderPaymentDTO {
 	return OpenBojunOrderPaymentDTO{
 		PaymentMethodName: truncateOpenBojunOrderString(stringFromAny(value["cPaywayName"]), 255),
-		Amount:            formatOpenBojunOrderNullableNumber(value["payamount"], 2),
+		Amount:            openBojunOrderNullableNumber(value["payamount"]),
 	}
 }
 
@@ -613,7 +613,9 @@ func openBojunDetailValues(raw string) ([]map[string]interface{}, OpenBojunDetai
 		return nil, OpenBojunDetailMeta{Status: openBojunDetailTooLarge}
 	}
 	var values []map[string]interface{}
-	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&values); err != nil || strings.TrimSpace(raw[decoder.InputOffset():]) != "" {
 		return nil, OpenBojunDetailMeta{Status: openBojunDetailInvalid}
 	}
 	if values == nil {
@@ -634,44 +636,28 @@ func openBojunDetailValues(raw string) ([]map[string]interface{}, OpenBojunDetai
 	return values, meta
 }
 
-func formatOpenBojunOrderNullableNumber(value interface{}, precision int) *string {
-	number, ok := parseOpenBojunOrderNumber(value)
-	if !ok {
+func openBojunOrderNullableNumber(value any) *json.Number {
+	var text string
+	switch value := value.(type) {
+	case json.Number:
+		return &value
+	case string:
+		text = value // Older detail payloads also store decimals as strings.
+	default:
 		return nil
 	}
-	formatted := strconv.FormatFloat(number, 'f', precision, 64)
-	return &formatted
+	number, err := dbnumber.Parse(text)
+	if err != nil {
+		return nil
+	}
+	return &number
 }
 
-func parseOpenBojunOrderNumber(value interface{}) (float64, bool) {
-	var number float64
-	switch typed := value.(type) {
-	case int:
-		number = float64(typed)
-	case int64:
-		number = float64(typed)
-	case float64:
-		number = typed
-	case string:
-		parsed, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
-		if err != nil {
-			return 0, false
-		}
-		number = parsed
-	default:
-		return 0, false
+func openBojunOrderNumber(value any) json.Number {
+	if number := openBojunOrderNullableNumber(value); number != nil {
+		return *number
 	}
-	if math.IsNaN(number) || math.IsInf(number, 0) {
-		return 0, false
-	}
-	return number, true
-}
-
-func formatOpenBojunOrderNumber(value float64, precision int) string {
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return "0"
-	}
-	return strconv.FormatFloat(value, 'f', precision, 64)
+	return "0"
 }
 
 func truncateOpenBojunOrderString(value string, maxRunes int) string {

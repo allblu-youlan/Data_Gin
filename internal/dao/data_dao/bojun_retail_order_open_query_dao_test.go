@@ -1,12 +1,16 @@
 package data_dao
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
 	"strings"
 	"testing"
 	"time"
 
 	"gin-biz-web-api/model"
 
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -402,4 +406,47 @@ func TestBojunRetailOrderDAOCountOpenOrdersIgnoresCursorBoundary(t *testing.T) {
 	if strings.Contains(statement, "billdate < ?") || strings.Contains(statement, "LIMIT") || strings.Contains(statement, "ORDER BY") {
 		t.Fatalf("count statement contains page boundary: %s", statement)
 	}
+}
+
+// Exercise GORM's destination schema with the []byte representation used by the MySQL DECIMAL driver.
+func TestListOpenOrdersScansExactMySQLDecimals(t *testing.T) {
+	const amount = "9007199254740993.01"
+	row := &claimConnectionTestRows{
+		columns: []string{"docno", "tot_amt_list", "tot_amt_actual", "paid_amount", "push_amount", "avg_discount", "items_json", "pay_items_json"},
+		values:  []driver.Value{"0007", []byte(amount), []byte(amount), []byte(amount), []byte(amount), []byte("0.1234"), []byte("[]"), []byte("[]")},
+	}
+	conn := sql.OpenDB(bojunOrderReadTestConnector{row})
+	t.Cleanup(func() { _ = conn.Close() })
+	db, err := gorm.Open(mysql.New(mysql.Config{Conn: conn, SkipInitializeWithVersion: true}), &gorm.Config{DisableAutomaticPing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	orders, err := NewBojunRetailOrderDAO(db).ListOpenOrders(t.Context(), OpenBojunOrderQuery{StartBillDate: 20260101, EndBillDate: 20260102, Limit: 5})
+	if err != nil || len(orders) != 1 {
+		t.Fatalf("orders: %+v, %v", orders, err)
+	}
+	order := orders[0]
+	if order.DocNo != "0007" || order.TotalAmtList != amount || order.TotalAmtActual != amount || order.PaidAmount != amount ||
+		order.PushAmount != amount || order.AvgDiscount != "0.1234" || order.ItemsJSON != "[]" || order.PayItemsJSON != "[]" {
+		t.Fatalf("order projection: %+v", order)
+	}
+}
+
+type bojunOrderReadTestConnector struct{ rows driver.Rows }
+
+func (c bojunOrderReadTestConnector) Connect(context.Context) (driver.Conn, error) {
+	return bojunOrderReadTestConn{c.rows}, nil
+}
+func (c bojunOrderReadTestConnector) Driver() driver.Driver { return c }
+func (c bojunOrderReadTestConnector) Open(string) (driver.Conn, error) {
+	return bojunOrderReadTestConn{c.rows}, nil
+}
+
+type bojunOrderReadTestConn struct{ rows driver.Rows }
+
+func (bojunOrderReadTestConn) Prepare(string) (driver.Stmt, error) { return nil, driver.ErrSkip }
+func (bojunOrderReadTestConn) Close() error                        { return nil }
+func (bojunOrderReadTestConn) Begin() (driver.Tx, error)           { return nil, driver.ErrSkip }
+func (c bojunOrderReadTestConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return c.rows, nil
 }

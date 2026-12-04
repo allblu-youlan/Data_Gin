@@ -57,6 +57,9 @@ func TestOpenBojunProductControllerParsesStrictJSON(t *testing.T) {
 			t.Fatalf("response is missing %q: %s", field, recorder.Body.String())
 		}
 	}
+	if response.Data["priceList"] != float64(179) || response.Data["value2"] != "090" {
+		t.Fatalf("wrong price or size type: %s", recorder.Body.String())
+	}
 	for _, internalID := range []string{"mProductColorId", "mProductId", "mProductAliasId", "mAttributeSetInstanceId"} {
 		if _, ok := response.Data[internalID]; ok {
 			t.Fatalf("response exposes internal field %q: %s", internalID, recorder.Body.String())

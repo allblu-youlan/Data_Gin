@@ -2,6 +2,7 @@ package data_svc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -26,34 +27,34 @@ type OpenBojunStockQueryService struct {
 }
 
 type OpenBojunStockDTO struct {
-	StoreCode              string  `json:"storeCode"`
-	StoreName              *string `json:"storeName"`
-	ProductCode            string  `json:"productCode"`
-	ProductColor           *string `json:"productColor"`
-	ProductName            *string `json:"productName"`
-	Value                  *string `json:"value"`
-	Value1                 *string `json:"value1"`
-	SizeCode               *string `json:"sizeCode"`
-	Value2                 *string `json:"value2"`
-	PriceList              *string `json:"priceList"`
-	Qty                    *string `json:"qty"`
-	AmtPriceQty            *string `json:"amtPriceQty"`
-	QtyBas                 *string `json:"qtyBas"`
-	QtyPreOut              *string `json:"qtyPreOut"`
-	QtyBasPreOut           *string `json:"qtyBasPreOut"`
-	AmtPriceQtyPreOut      *string `json:"amtPriceQtyPreOut"`
-	QtyPreIn               *string `json:"qtyPreIn"`
-	AmtPriceQtyPreIn       *string `json:"amtPriceQtyPreIn"`
-	QtyFreeze              *string `json:"qtyFreeze"`
-	QtyOms                 *string `json:"qtyOms"`
-	QtyValid               *string `json:"qtyValid"`
-	AmtPriceQtyValid       *string `json:"amtPriceQtyValid"`
-	QtyConsign             *string `json:"qtyConsign"`
-	JstPreOut              *string `json:"jstPreOut"`
-	JstDiffQty             *string `json:"jstDiffQty"`
-	QtyCan                 *string `json:"qtyCan"`
-	AttributeSetInstanceID *int64  `json:"attributeSetInstanceId"`
-	IsActive               *string `json:"isActive"`
+	StoreCode              string       `json:"storeCode"`
+	StoreName              *string      `json:"storeName"`
+	ProductCode            string       `json:"productCode"`
+	ProductColor           *string      `json:"productColor"`
+	ProductName            *string      `json:"productName"`
+	Value                  *string      `json:"value"`
+	Value1                 *string      `json:"value1"`
+	SizeCode               *string      `json:"sizeCode"`
+	Value2                 *string      `json:"value2"`
+	PriceList              *json.Number `json:"priceList"`
+	Qty                    *json.Number `json:"qty"`
+	AmtPriceQty            *json.Number `json:"amtPriceQty"`
+	QtyBas                 *json.Number `json:"qtyBas"`
+	QtyPreOut              *json.Number `json:"qtyPreOut"`
+	QtyBasPreOut           *json.Number `json:"qtyBasPreOut"`
+	AmtPriceQtyPreOut      *json.Number `json:"amtPriceQtyPreOut"`
+	QtyPreIn               *json.Number `json:"qtyPreIn"`
+	AmtPriceQtyPreIn       *json.Number `json:"amtPriceQtyPreIn"`
+	QtyFreeze              *json.Number `json:"qtyFreeze"`
+	QtyOms                 *json.Number `json:"qtyOms"`
+	QtyValid               *json.Number `json:"qtyValid"`
+	AmtPriceQtyValid       *json.Number `json:"amtPriceQtyValid"`
+	QtyConsign             *json.Number `json:"qtyConsign"`
+	JstPreOut              *json.Number `json:"jstPreOut"`
+	JstDiffQty             *json.Number `json:"jstDiffQty"`
+	QtyCan                 *json.Number `json:"qtyCan"`
+	AttributeSetInstanceID *int64       `json:"attributeSetInstanceId"`
+	IsActive               *string      `json:"isActive"`
 }
 
 type OpenBojunStockQueryDTO struct {

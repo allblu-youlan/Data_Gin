@@ -3,6 +3,7 @@ package reportoracle
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -68,23 +69,23 @@ type BojunStockRow struct {
 	Value1                 *string
 	SizeCode               *string
 	Value2                 *string
-	PriceList              *string
-	Qty                    *string
-	AmtPriceQty            *string
-	QtyBas                 *string
-	QtyPreOut              *string
-	QtyBasPreOut           *string
-	AmtPriceQtyPreOut      *string
-	QtyPreIn               *string
-	AmtPriceQtyPreIn       *string
-	QtyFreeze              *string
-	QtyOms                 *string
-	QtyValid               *string
-	AmtPriceQtyValid       *string
-	QtyConsign             *string
-	JstPreOut              *string
-	JstDiffQty             *string
-	QtyCan                 *string
+	PriceList              *json.Number
+	Qty                    *json.Number
+	AmtPriceQty            *json.Number
+	QtyBas                 *json.Number
+	QtyPreOut              *json.Number
+	QtyBasPreOut           *json.Number
+	AmtPriceQtyPreOut      *json.Number
+	QtyPreIn               *json.Number
+	AmtPriceQtyPreIn       *json.Number
+	QtyFreeze              *json.Number
+	QtyOms                 *json.Number
+	QtyValid               *json.Number
+	AmtPriceQtyValid       *json.Number
+	QtyConsign             *json.Number
+	JstPreOut              *json.Number
+	JstDiffQty             *json.Number
+	QtyCan                 *json.Number
 	AttributeSetInstanceID *int64
 	IsActive               *string
 }
@@ -110,34 +111,26 @@ func (adapter *Adapter) QueryBojunStocks(ctx context.Context, query BojunStockQu
 	result := make([]BojunStockRow, 0, query.PageSize+1)
 	for rows.Next() {
 		var storeCode, storeName, productCode, productColor, productName sql.NullString
-		var value, value1, sizeCode, value2, priceList sql.NullString
-		var qty, amtPriceQty, qtyBas, qtyPreOut, qtyBasPreOut, amtPriceQtyPreOut sql.NullString
-		var qtyPreIn, amtPriceQtyPreIn, qtyFreeze, qtyOms, qtyValid, amtPriceQtyValid sql.NullString
-		var qtyConsign, jstPreOut, jstDiffQty, qtyCan, isActive sql.NullString
+		var value, value1, sizeCode, value2, isActive sql.NullString
+		var row BojunStockRow
 		var attributeSetInstanceID sql.NullInt64
 		if err := rows.Scan(
 			&storeCode, &storeName, &productCode, &productColor, &productName,
-			&value, &value1, &sizeCode, &value2, &priceList,
-			&qty, &amtPriceQty, &qtyBas, &qtyPreOut, &qtyBasPreOut, &amtPriceQtyPreOut,
-			&qtyPreIn, &amtPriceQtyPreIn, &qtyFreeze, &qtyOms, &qtyValid, &amtPriceQtyValid,
-			&qtyConsign, &jstPreOut, &jstDiffQty, &qtyCan, &attributeSetInstanceID, &isActive,
+			&value, &value1, &sizeCode, &value2, bojunNumberDest{&row.PriceList},
+			bojunNumberDest{&row.Qty}, bojunNumberDest{&row.AmtPriceQty}, bojunNumberDest{&row.QtyBas},
+			bojunNumberDest{&row.QtyPreOut}, bojunNumberDest{&row.QtyBasPreOut}, bojunNumberDest{&row.AmtPriceQtyPreOut},
+			bojunNumberDest{&row.QtyPreIn}, bojunNumberDest{&row.AmtPriceQtyPreIn}, bojunNumberDest{&row.QtyFreeze},
+			bojunNumberDest{&row.QtyOms}, bojunNumberDest{&row.QtyValid}, bojunNumberDest{&row.AmtPriceQtyValid},
+			bojunNumberDest{&row.QtyConsign}, bojunNumberDest{&row.JstPreOut}, bojunNumberDest{&row.JstDiffQty},
+			bojunNumberDest{&row.QtyCan}, &attributeSetInstanceID, &isActive,
 		); err != nil {
 			return nil, fmt.Errorf("scan bojun stock: %w", err)
 		}
-		result = append(result, BojunStockRow{
-			StoreCode: strings.TrimSpace(storeCode.String), StoreName: nullableBojunString(storeName),
-			ProductCode: strings.TrimSpace(productCode.String), ProductColor: nullableBojunString(productColor),
-			ProductName: nullableBojunString(productName), Value: nullableBojunString(value),
-			Value1: nullableBojunString(value1), SizeCode: nullableBojunString(sizeCode), Value2: nullableBojunString(value2),
-			PriceList: nullableBojunString(priceList), Qty: nullableBojunString(qty), AmtPriceQty: nullableBojunString(amtPriceQty),
-			QtyBas: nullableBojunString(qtyBas), QtyPreOut: nullableBojunString(qtyPreOut), QtyBasPreOut: nullableBojunString(qtyBasPreOut),
-			AmtPriceQtyPreOut: nullableBojunString(amtPriceQtyPreOut), QtyPreIn: nullableBojunString(qtyPreIn),
-			AmtPriceQtyPreIn: nullableBojunString(amtPriceQtyPreIn), QtyFreeze: nullableBojunString(qtyFreeze), QtyOms: nullableBojunString(qtyOms),
-			QtyValid: nullableBojunString(qtyValid), AmtPriceQtyValid: nullableBojunString(amtPriceQtyValid),
-			QtyConsign: nullableBojunString(qtyConsign), JstPreOut: nullableBojunString(jstPreOut),
-			JstDiffQty: nullableBojunString(jstDiffQty), QtyCan: nullableBojunString(qtyCan),
-			AttributeSetInstanceID: nullableInt64(attributeSetInstanceID), IsActive: nullableBojunString(isActive),
-		})
+		row.StoreCode, row.ProductCode = strings.TrimSpace(storeCode.String), strings.TrimSpace(productCode.String)
+		row.StoreName, row.ProductColor, row.ProductName = nullableBojunString(storeName), nullableBojunString(productColor), nullableBojunString(productName)
+		row.Value, row.Value1, row.SizeCode, row.Value2 = nullableBojunString(value), nullableBojunString(value1), nullableBojunString(sizeCode), nullableBojunString(value2)
+		row.AttributeSetInstanceID, row.IsActive = nullableInt64(attributeSetInstanceID), nullableBojunString(isActive)
+		result = append(result, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate bojun stocks: %w", err)

@@ -44,16 +44,16 @@ func (service *fakeOpenBojunProductInfoQueryService) Query(_ context.Context, ac
 	}, nil
 }
 
-func TestOpenBojunProductInfoControllerReturnsProductIDsAsStringsAndEmptyValues(t *testing.T) {
+func TestOpenBojunProductInfoControllerReturnsProductIDsAsNumbersAndEmptyValues(t *testing.T) {
 	productID, productColorID, productAliasID := "9007199254740993", "9007199254740994", "9007199254740995"
 	service := &fakeOpenBojunProductInfoQueryService{items: []data_svc.OpenBojunProductInfoDTO{
-		{ProductID: &productID, ProductColorID: &productColorID, ProductAliasID: &productAliasID},
-		{},
+		{"productId": json.Number(productID), "productColorId": json.Number(productColorID), "productAliasId": json.Number(productAliasID)},
+		{"productId": (*json.Number)(nil), "productColorId": (*json.Number)(nil), "productAliasId": (*json.Number)(nil)},
 	}}
 	recorder := performOpenBojunProductInfoControllerRequest(t, service, openBojunProductInfoTestPath, `{}`)
 	var response struct {
 		Data struct {
-			Items []map[string]any `json:"items"`
+			Items []map[string]json.RawMessage `json:"items"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
@@ -65,11 +65,11 @@ func TestOpenBojunProductInfoControllerReturnsProductIDsAsStringsAndEmptyValues(
 	for _, field := range []struct{ name, value string }{
 		{"productId", productID}, {"productColorId", productColorID}, {"productAliasId", productAliasID},
 	} {
-		if response.Data.Items[0][field.name] != field.value {
-			t.Fatalf("ID precision or JSON string type changed for %s: %s", field.name, recorder.Body.String())
+		if string(response.Data.Items[0][field.name]) != field.value {
+			t.Fatalf("ID precision or JSON number type changed for %s: %s", field.name, recorder.Body.String())
 		}
-		if value, exists := response.Data.Items[1][field.name]; !exists || value != "" {
-			t.Fatalf("empty ID must be an empty string for %s: %s", field.name, recorder.Body.String())
+		if value, exists := response.Data.Items[1][field.name]; !exists || string(value) != "0" {
+			t.Fatalf("empty numeric ID must be zero for %s: %s", field.name, recorder.Body.String())
 		}
 	}
 }

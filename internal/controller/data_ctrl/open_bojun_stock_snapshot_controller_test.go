@@ -29,7 +29,7 @@ func (service *fakeOpenBojunStockSnapshotService) Query(_ context.Context, actor
 	if service.err != nil {
 		return nil, service.err
 	}
-	total := "9007199254740993.123456789"
+	total := json.Number("9007199254740993.123456789")
 	return &data_svc.OpenBojunStockSnapshotQueryDTO{
 		Items:      []data_svc.OpenBojunStockSnapshotDTO{{ChangeDate: request.ChangeDate, StoreCode: "001", ProductCode: "SKU", Total: &total}},
 		Pagination: data_svc.OpenBojunQueryPagination{Page: 1, PageSize: 50}, GeneratedAt: "2026-10-27 15:00:00",
@@ -67,7 +67,9 @@ func TestOpenBojunStockSnapshotControllerStrictJSONAndPublicFields(t *testing.T)
 			GeneratedAt string           `json:"generatedAt"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+	decoder := json.NewDecoder(strings.NewReader(response.Body.String()))
+	decoder.UseNumber()
+	if err := decoder.Decode(&body); err != nil {
 		t.Fatal(err)
 	}
 	fields := []string{"changeDate", "storeCode", "storeName", "productCode", "productName", "productColor", "priceList", "total", "amtList", "qtyPreIn"}
@@ -79,7 +81,7 @@ func TestOpenBojunStockSnapshotControllerStrictJSONAndPublicFields(t *testing.T)
 			t.Fatalf("missing %s", field)
 		}
 	}
-	if body.Data.Items[0]["total"] != "9007199254740993.123456789" || body.Data.Items[0]["storeName"] != "" {
+	if body.Data.Items[0]["total"] != json.Number("9007199254740993.123456789") || body.Data.Items[0]["storeName"] != "" {
 		t.Fatalf("decimal or empty string changed: %s", response.Body.String())
 	}
 }

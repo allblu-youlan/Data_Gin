@@ -3,6 +3,7 @@ package data_svc
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -49,13 +50,13 @@ type OpenBojunProductQueryService struct {
 }
 
 type OpenBojunProductDTO struct {
-	PriceList    string `json:"priceList"`
-	ProductName  string `json:"productName"`
-	Value        string `json:"value"`
-	ProductCode  string `json:"productCode"`
-	ProductColor string `json:"productColor"`
-	Value1       string `json:"value1"`
-	Value2       string `json:"value2"`
+	PriceList    json.Number `json:"priceList"`
+	ProductName  string      `json:"productName"`
+	Value        string      `json:"value"`
+	ProductCode  string      `json:"productCode"`
+	ProductColor string      `json:"productColor"`
+	Value1       string      `json:"value1"`
+	Value2       string      `json:"value2"`
 }
 
 func NewOpenBojunProductQueryService() *OpenBojunProductQueryService {
