@@ -76,14 +76,16 @@ func TestForOpenAPIPreservesValuesAndSource(t *testing.T) {
 		"amount":       "123456789012345678.1234567890",
 		"id":           int64(9007199254740993),
 		"empty":        (*string)(nil),
+		"decimal":      json.Number("9007199254740993.012300"),
+		"nullDecimal":  (*json.Number)(nil),
 		"fetchedAtUtc": time.Date(2026, 11, 4, 14, 0, 0, 0, time.UTC),
 	}
 	raw, err := json.Marshal(ForOpenAPI(value))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"amount":"123456789012345678.1234567890","empty":"",` +
-		`"fetchedAtUtc":"2026-11-04 14:00:00","id":9007199254740993,"text":"null"}`
+	want := `{"amount":"123456789012345678.1234567890","decimal":9007199254740993.012300,"empty":"",` +
+		`"fetchedAtUtc":"2026-11-04 14:00:00","id":9007199254740993,"nullDecimal":0,"text":"null"}`
 	if string(raw) != want {
 		t.Fatalf("response = %s, want %s", raw, want)
 	}

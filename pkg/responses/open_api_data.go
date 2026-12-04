@@ -94,6 +94,9 @@ func openAPIEmptyValue(source reflect.Value) interface{} {
 	for typ.Kind() == reflect.Pointer {
 		typ = typ.Elem()
 	}
+	if typ == reflect.TypeOf(json.Number("")) {
+		return 0
+	}
 	if typ == reflect.TypeOf(time.Time{}) {
 		return ""
 	}
