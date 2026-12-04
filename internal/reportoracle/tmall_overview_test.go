@@ -3,6 +3,7 @@ package reportoracle
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func TestQueryTmallOverviewBindsHourAndPreservesSourceValues(t *testing.T) {
 	values[7], values[8], values[9] = "123456789012345678.90", "-0.29980000", "200000000000000000.00"
 	values[10], values[16], values[37] = "999999999999999999", "0.06050000", "123.1234567890123456789"
 	values[55], values[56], values[57], values[58], values[59] = "202611131700", "2026-11-13 17:42:00", "2026-11-13 17:43:00", "2026-11-13 17:43:00", "2026-11-13 17:43:00"
-	rows := &bojunQueryTestRows{columns: make([]string, 60), values: [][]driver.Value{values, values}}
+	rows := tmallTestRows(TmallSycmOverviewHourly, values, values)
 	adapter := newBojunQueryTestAdapter(t, func(ctx context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 		for _, fragment := range []string{
 			"FROM YL_DBS.ODS_TM_SYCM_REALTIME_OVERVIEW a",
@@ -70,7 +71,7 @@ func TestQueryTmallOverviewBindsHourAndPreservesSourceValues(t *testing.T) {
 			t.Fatalf("binds=%#v want=%#v", got, want)
 		}
 		if _, ok := args[len(args)-1].Value.(godror.Option); !ok {
-			t.Fatal("Oracle numbers must be returned as strings")
+			t.Fatal("fetch Oracle numbers as text to preserve decimal precision")
 		}
 		return rows, nil
 	})
@@ -90,11 +91,11 @@ func TestQueryTmallOverviewBindsHourAndPreservesSourceValues(t *testing.T) {
 		"BATCH_NO": "202611131700", "DOWNLOAD_TIME": "2026-11-13 17:42:00", "WRITE_TIME": "2026-11-13 17:43:00",
 		"CREATED_TIME": "2026-11-13 17:43:00", "MODIFIED_TIME": "2026-11-13 17:43:00",
 	} {
-		if got := result[0][name]; got == nil || *got != want {
+		if got := result[0][name]; got != wantOpenColumnValue(rows.types[name], want) {
 			t.Errorf("%s=%v want=%q", name, got, want)
 		}
 	}
-	if result[0]["DATE_RANGE"] != nil || result[0]["SHOP_CUSTOMER_COUNT_YDAY"] != nil {
+	if result[0]["DATE_RANGE"] != (*string)(nil) || result[0]["SHOP_CUSTOMER_COUNT_YDAY"] != (*json.Number)(nil) {
 		t.Fatal("source NULL values must be preserved")
 	}
 }

@@ -2,7 +2,6 @@ package reportoracle
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"sort"
 	"strconv"
@@ -38,8 +37,7 @@ type TmallQuery struct {
 }
 
 // TmallRow preserves Oracle column names, NULLs and exact decimal values.
-// Numbers are strings so IDs and financial metrics do not lose precision.
-type TmallRow map[string]*string
+type TmallRow map[string]any
 
 type TmallColumn struct {
 	Name       string `json:"name"`
@@ -141,32 +139,9 @@ func (adapter *Adapter) QueryTmall(ctx context.Context, dataset TmallDataset, qu
 	if err != nil {
 		return nil, fmt.Errorf("query tmall %s: %w", dataset, err)
 	}
-	defer rows.Close()
-	result := make([]TmallRow, 0, query.PageSize+1)
-	for rows.Next() {
-		values := make([]sql.NullString, len(table.columns))
-		targets := make([]any, len(values))
-		for i := range values {
-			targets[i] = &values[i]
-		}
-		if err := rows.Scan(targets...); err != nil {
-			return nil, fmt.Errorf("scan tmall %s: %w", dataset, err)
-		}
-		row := make(TmallRow, len(values))
-		for i, column := range table.columns {
-			row[column.Name] = nil
-			if values[i].Valid {
-				value := values[i].String
-				row[column.Name] = &value
-			}
-		}
-		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
+	result, err := readOpenQueryRows[TmallRow](rows, query.PageSize+1)
+	if err != nil {
 		return nil, fmt.Errorf("read tmall %s: %w", dataset, err)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("close tmall %s: %w", dataset, err)
 	}
 	return result, nil
 }
@@ -176,7 +151,7 @@ func buildTmallQuery(table tmallTable, query TmallQuery) (string, []any) {
 	for _, column := range table.columns {
 		expression := "a." + column.Name
 		if column.DataType == "DATE" {
-			expression = "TO_CHAR(" + expression + ", 'YYYY-MM-DD HH24:MI:SS')"
+			expression = "TO_CHAR(" + expression + ", 'YYYY-MM-DD HH24:MI:SS') AS " + column.Name
 		}
 		projection = append(projection, expression)
 	}

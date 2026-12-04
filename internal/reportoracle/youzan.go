@@ -2,7 +2,6 @@ package reportoracle
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
@@ -26,7 +25,7 @@ type YouzanQuery struct {
 }
 
 // YouzanRow preserves Oracle column names, NULLs and exact decimal values.
-type YouzanRow map[string]*string
+type YouzanRow map[string]any
 
 // NormalizeYouzanQuery validates the bounded range or exact TID lookup and the
 // dataset's published filters before a pool is acquired or SQL is executed.
@@ -84,32 +83,9 @@ func (adapter *Adapter) QueryYouzan(ctx context.Context, dataset YouzanDataset, 
 	if err != nil {
 		return nil, fmt.Errorf("query youzan %s: %w", dataset, err)
 	}
-	defer rows.Close()
-	result := make([]YouzanRow, 0, query.PageSize+1)
-	for rows.Next() {
-		values := make([]sql.NullString, len(table.columns))
-		targets := make([]any, len(values))
-		for i := range values {
-			targets[i] = &values[i]
-		}
-		if err := rows.Scan(targets...); err != nil {
-			return nil, fmt.Errorf("scan youzan %s: %w", dataset, err)
-		}
-		row := make(YouzanRow, len(values))
-		for i, column := range table.columns {
-			row[column.name] = nil
-			if values[i].Valid {
-				value := values[i].String
-				row[column.name] = &value
-			}
-		}
-		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
+	result, err := readOpenQueryRows[YouzanRow](rows, query.PageSize+1)
+	if err != nil {
 		return nil, fmt.Errorf("read youzan %s: %w", dataset, err)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("close youzan %s: %w", dataset, err)
 	}
 	return result, nil
 }
@@ -119,7 +95,7 @@ func buildYouzanQuery(table youzanTable, query YouzanQuery) (string, []any) {
 	for _, column := range table.columns {
 		expression := "a." + column.name
 		if column.isDate {
-			expression = "TO_CHAR(" + expression + ", 'YYYY-MM-DD HH24:MI:SS')"
+			expression = "TO_CHAR(" + expression + ", 'YYYY-MM-DD HH24:MI:SS') AS " + column.name
 		}
 		projection = append(projection, expression)
 	}

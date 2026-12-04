@@ -216,12 +216,14 @@ func TestQueryFeishuAttendancePreservesExactValuesNullsAndLookahead(t *testing.T
 			test.values["ID"] = "9007199254740993123"
 			test.values["EMPLOYEE_NO"] = "000123"
 			test.values["MODIFIED_TIME"] = "2026-11-12 08:09:10"
+			dbRows := &openQueryTestRows{types: make(map[string]string)}
 			for i, column := range columns {
+				dbRows.addColumn(column.Name, column.DataType)
 				if value, ok := test.values[column.Name]; ok {
 					values[i] = value
 				}
 			}
-			dbRows := &bojunQueryTestRows{columns: make([]string, len(columns)), values: [][]driver.Value{values, values}}
+			dbRows.values = [][]driver.Value{values, values}
 			adapter := newBojunQueryTestAdapter(t, func(_ context.Context, statement string, _ []driver.NamedValue) (driver.Rows, error) {
 				identityAlias := "a"
 				if test.dataset != FeishuAttendanceDaily {
@@ -253,10 +255,13 @@ func TestQueryFeishuAttendancePreservesExactValuesNullsAndLookahead(t *testing.T
 					t.Fatalf("row fields=%d want=%d", len(row), len(columns))
 				}
 				for _, column := range columns {
-					want, present := test.values[column.Name]
+					var want driver.Value
+					if v, ok := test.values[column.Name]; ok {
+						want = v
+					}
 					actual := row[column.Name]
-					if (present && (actual == nil || *actual != want)) || (!present && actual != nil) {
-						t.Fatalf("field=%s actual=%v want=%q present=%v", column.Name, actual, want, present)
+					if actual != wantOpenColumnValue(column.DataType, want) {
+						t.Fatalf("field=%s actual=%v want=%v", column.Name, actual, want)
 					}
 				}
 			}

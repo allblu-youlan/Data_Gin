@@ -3,6 +3,7 @@ package reportoracle
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -15,7 +16,7 @@ func TestQueryTmallBindsDimensionsAndPreservesPrecisionAndNulls(t *testing.T) {
 	const product = "001' OR 1=1 --"
 	values := make([]driver.Value, 36)
 	values[0], values[1], values[3], values[19], values[34] = "9007199254740993123", "20261001", "000123", "123456789012.123456", "2026-10-02 09:10:11"
-	rows := &bojunQueryTestRows{columns: make([]string, 36), values: [][]driver.Value{values}}
+	rows := tmallTestRows(TmallSycm, values)
 	adapter := newBojunQueryTestAdapter(t, func(ctx context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 		if ctx != t.Context() || !strings.Contains(statement, "FROM YL_DBS.ODS_TM_SYCM_PRODUCTORDER_DAY a") || !strings.Contains(statement, "a.PRODUCT_ID = :") || strings.Contains(statement, product) || strings.Contains(statement, "SELECT *") {
 			t.Fatalf("unexpected query: %s", statement)
@@ -30,7 +31,7 @@ func TestQueryTmallBindsDimensionsAndPreservesPrecisionAndNulls(t *testing.T) {
 			t.Fatalf("unexpected binds: %#v", args)
 		}
 		if _, ok := args[len(args)-1].Value.(godror.Option); !ok {
-			t.Fatal("Oracle numbers must be returned as strings")
+			t.Fatal("fetch Oracle numbers as text to preserve decimal precision")
 		}
 		return rows, nil
 	})
@@ -38,7 +39,7 @@ func TestQueryTmallBindsDimensionsAndPreservesPrecisionAndNulls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result) != 1 || len(result[0]) != 36 || *result[0]["ID"] != "9007199254740993123" || *result[0]["PAY_DATE"] != "20261001" || *result[0]["PAY_AMT"] != "123456789012.123456" || *result[0]["PRODUCT_ID"] != "000123" || result[0]["PRODUCT_NAME"] != nil || *result[0]["CREATED_ODS"] != "2026-10-02 09:10:11" || !rows.closed {
+	if len(result) != 1 || len(result[0]) != 36 || result[0]["ID"] != json.Number("9007199254740993123") || result[0]["PAY_DATE"] != "20261001" || result[0]["PAY_AMT"] != json.Number("123456789012.123456") || result[0]["PRODUCT_ID"] != "000123" || result[0]["PRODUCT_NAME"] != (*string)(nil) || result[0]["CREATED_ODS"] != "2026-10-02 09:10:11" || !rows.closed {
 		t.Fatalf("result=%+v closed=%v", result, rows.closed)
 	}
 }
@@ -199,6 +200,7 @@ func TestQueryTmallReturnsCurrentColumnsAndExactDecimals(t *testing.T) {
 			for index, value := range test.values {
 				values[index] = value
 			}
+			dbRows := tmallTestRows(test.dataset, values)
 			adapter := newBojunQueryTestAdapter(t, func(_ context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 				for _, oldName := range []string{"STAT_DATE", "ENTITY_ID", "ENTITY_TYPE", "ENTITY_NAME"} {
 					if strings.Contains(statement, "a."+oldName) {
@@ -220,14 +222,14 @@ func TestQueryTmallReturnsCurrentColumnsAndExactDecimals(t *testing.T) {
 						t.Fatalf("unexpected product filter binds: %v", args)
 					}
 				}
-				return &bojunQueryTestRows{columns: make([]string, test.count), values: [][]driver.Value{values}}, nil
+				return dbRows, nil
 			})
 			rows, err := adapter.QueryTmall(t.Context(), test.dataset, TmallQuery{StartDate: "2026-10-01", EndDate: "2026-10-01", Filters: test.filters, PageSize: 50})
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("rows=%v error=%v", rows, err)
 			}
 			for name, want := range test.want {
-				if got := rows[0][name]; got == nil || *got != want {
+				if got := rows[0][name]; got != wantOpenColumnValue(dbRows.types[name], want) {
 					t.Errorf("%s=%v want %q", name, got, want)
 				}
 			}

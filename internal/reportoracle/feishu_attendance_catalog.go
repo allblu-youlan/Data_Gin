@@ -64,7 +64,7 @@ var feishuAttendanceTables = map[FeishuAttendanceDataset]feishuAttendanceTable{
 
 func attendanceColumnsWithIdentity(columns ...FeishuAttendanceColumn) []FeishuAttendanceColumn {
 	common := []FeishuAttendanceColumn{
-		{Name: "ID", Comment: "本行主键ID，按字符串返回", DataType: "NUMBER", Length: 22},
+		{Name: "ID", Comment: "本行主键ID，按 JSON 数字返回", DataType: "NUMBER", Length: 22},
 		{Name: "USER_ID", Comment: "飞书查询返回的员工标识，不等同于工号", DataType: "VARCHAR2", Length: 64},
 		{Name: "USER_NAME", Comment: "日汇总员工姓名，精确匹配", DataType: "VARCHAR2", Length: 200, Nullable: true, Filterable: true},
 		{Name: "EMPLOYEE_NO", Comment: "员工工号文本，保留前导零", DataType: "VARCHAR2", Length: 64, Nullable: true},

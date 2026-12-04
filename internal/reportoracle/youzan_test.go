@@ -121,14 +121,16 @@ func TestQueryYouzanProjectionBindingsAndExactValues(t *testing.T) {
 			values := make([]driver.Value, len(columns))
 			projection := make([]string, len(columns))
 			largeCLOB := `{"详情":"` + strings.Repeat("有赞地址及规格详情🌟", 1024) + `","tail":"complete"}`
+			rows := &openQueryTestRows{types: make(map[string]string)}
 			for i, field := range schema {
+				rows.addColumn(field.Name, field.DataType)
 				column := field.Name
 				columns[i] = column
 				projection[i] = "a." + column
 				values[i] = "value-" + column
 				switch field.DataType {
 				case "DATE":
-					projection[i] = "TO_CHAR(a." + column + ", 'YYYY-MM-DD HH24:MI:SS')"
+					projection[i] = "TO_CHAR(a." + column + ", 'YYYY-MM-DD HH24:MI:SS') AS " + column
 					values[i] = "2026-12-02 23:59:58"
 				case "NUMBER":
 					values[i] = "1"
@@ -154,7 +156,7 @@ func TestQueryYouzanProjectionBindingsAndExactValues(t *testing.T) {
 					values[i] = nil
 				}
 			}
-			rows := &bojunQueryTestRows{columns: columns, values: [][]driver.Value{values, make([]driver.Value, len(columns))}}
+			rows.values = [][]driver.Value{values, make([]driver.Value, len(columns))}
 			adapter := newBojunQueryTestAdapter(t, func(ctx context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 				if ctx != t.Context() {
 					t.Fatal("query did not propagate request context")
@@ -197,11 +199,7 @@ func TestQueryYouzanProjectionBindingsAndExactValues(t *testing.T) {
 						t.Errorf("row %d is missing %s", rowIndex, column)
 						continue
 					}
-					if rowIndex == 1 || values[i] == nil {
-						if value != nil {
-							t.Errorf("row %d %s must preserve NULL", rowIndex, column)
-						}
-					} else if value == nil || *value != values[i] {
+					if value != wantOpenColumnValue(schema[i].DataType, rows.values[rowIndex][i]) {
 						t.Errorf("row %d %s lost its exact value", rowIndex, column)
 					}
 				}

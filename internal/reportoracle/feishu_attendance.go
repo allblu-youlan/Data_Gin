@@ -2,7 +2,6 @@ package reportoracle
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -28,7 +27,7 @@ type FeishuAttendanceQuery struct {
 }
 
 // FeishuAttendanceRow preserves Oracle column names, exact numbers and NULLs.
-type FeishuAttendanceRow map[string]*string
+type FeishuAttendanceRow map[string]any
 
 type FeishuAttendanceColumn struct {
 	Name       string `json:"name"`
@@ -106,32 +105,9 @@ func (adapter *Adapter) QueryFeishuAttendance(ctx context.Context, dataset Feish
 	if err != nil {
 		return nil, fmt.Errorf("query feishu attendance %s: %w", dataset, mapExecutionError(ctx, err))
 	}
-	defer rows.Close()
-	result := make([]FeishuAttendanceRow, 0, query.PageSize+1)
-	for rows.Next() {
-		values := make([]sql.NullString, len(table.columns))
-		targets := make([]any, len(values))
-		for i := range values {
-			targets[i] = &values[i]
-		}
-		if err := rows.Scan(targets...); err != nil {
-			return nil, fmt.Errorf("scan feishu attendance %s: %w", dataset, mapExecutionError(ctx, err))
-		}
-		row := make(FeishuAttendanceRow, len(values))
-		for i, column := range table.columns {
-			row[column.Name] = nil
-			if values[i].Valid {
-				value := values[i].String
-				row[column.Name] = &value
-			}
-		}
-		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
+	result, err := readOpenQueryRows[FeishuAttendanceRow](rows, query.PageSize+1)
+	if err != nil {
 		return nil, fmt.Errorf("read feishu attendance %s: %w", dataset, mapExecutionError(ctx, err))
-	}
-	if err := rows.Close(); err != nil {
-		return nil, fmt.Errorf("close feishu attendance %s: %w", dataset, mapExecutionError(ctx, err))
 	}
 	return result, nil
 }
@@ -154,7 +130,7 @@ func buildFeishuAttendanceQuery(dataset FeishuAttendanceDataset, table feishuAtt
 			if column.Name == "MODIFIED_TIME" {
 				format = "YYYY-MM-DD HH24:MI:SS"
 			}
-			expression = "TO_CHAR(" + expression + ", '" + format + "')"
+			expression = "TO_CHAR(" + expression + ", '" + format + "') AS " + column.Name
 		}
 		projection = append(projection, expression)
 	}

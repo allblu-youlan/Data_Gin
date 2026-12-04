@@ -35,7 +35,7 @@ func (service *fakeOpenYouzanQueryService) Query(_ context.Context, actor uint, 
 		return nil, service.err
 	}
 	return &data_svc.OpenYouzanQueryDTO{
-		Items:      []reportoracle.YouzanRow{},
+		Items:      []reportoracle.YouzanRow{{"ID": json.Number("9007199254740993123"), "TID": "000123"}},
 		Pagination: data_svc.OpenBojunQueryPagination{Page: 1, PageSize: 50},
 	}, nil
 }
@@ -68,6 +68,10 @@ func TestOpenYouzanControllerSelectsDatasetAndReturnsEnvelope(t *testing.T) {
 			}
 			if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
 				t.Fatal(err)
+			}
+			if len(response.Data.Items) != 1 || !strings.Contains(string(response.Data.Items[0]), `"ID":9007199254740993123`) ||
+				!strings.Contains(string(response.Data.Items[0]), `"TID":"000123"`) {
+				t.Fatalf("incorrect row types: %s", recorder.Body.String())
 			}
 			if response.Code != 0 || response.Data.Items == nil || strings.Contains(recorder.Body.String(), `"columns"`) ||
 				response.Data.Pagination != (data_svc.OpenBojunQueryPagination{Page: 1, PageSize: 50}) {

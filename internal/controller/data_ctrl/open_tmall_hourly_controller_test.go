@@ -15,14 +15,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func TestOpenTmallQztgHourlyControllerReturnsEmptyStringsWithoutChangingValues(t *testing.T) {
-	roi, cost, productID := "0", "16.02", "90071992547409931234567890"
+func TestOpenTmallQztgHourlyControllerReturnsNumericMetricsAndTextIdentifiers(t *testing.T) {
+	roi, cost, productID := json.Number("0"), json.Number("16.02"), "90071992547409931234567890"
 	service := &fakeOpenTmallQueryService{items: []reportoracle.TmallRow{{
-		"ADD_CART_COST":            nil,
-		"PLATFORM_BOOST_CLICK_CNT": nil,
-		"ACTUAL_ROI":               &roi,
-		"COST":                     &cost,
-		"PRODUCT_ID":               &productID,
+		"ADD_CART_COST":            (*json.Number)(nil),
+		"PLATFORM_BOOST_CLICK_CNT": (*json.Number)(nil),
+		"ACTUAL_ROI":               roi,
+		"COST":                     cost,
+		"PRODUCT_ID":               productID,
 	}}}
 	recorder := performOpenTmallControllerRequest(service, "/api/open/tmall/qztg/hourly/query", `{"batchNo":"202611041300"}`)
 	var response struct {
@@ -31,17 +31,19 @@ func TestOpenTmallQztgHourlyControllerReturnsEmptyStringsWithoutChangingValues(t
 			Items []map[string]any `json:"items"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+	decoder := json.NewDecoder(recorder.Body)
+	decoder.UseNumber()
+	if err := decoder.Decode(&response); err != nil {
 		t.Fatal(err)
 	}
 	if recorder.Code != http.StatusOK || response.Code != 0 || len(response.Data.Items) != 1 {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 	want := map[string]any{
-		"ADD_CART_COST":            "",
-		"PLATFORM_BOOST_CLICK_CNT": "",
-		"ACTUAL_ROI":               "0",
-		"COST":                     "16.02",
+		"ADD_CART_COST":            json.Number("0"),
+		"PLATFORM_BOOST_CLICK_CNT": json.Number("0"),
+		"ACTUAL_ROI":               roi,
+		"COST":                     cost,
 		"PRODUCT_ID":               productID,
 	}
 	if !reflect.DeepEqual(response.Data.Items[0], want) {

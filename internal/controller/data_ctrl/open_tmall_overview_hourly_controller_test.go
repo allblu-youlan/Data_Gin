@@ -30,12 +30,12 @@ func TestOpenTmallSycmOverviewHourlyControllerMapsRequest(t *testing.T) {
 }
 
 func TestOpenTmallSycmOverviewHourlyControllerPreservesSourceValues(t *testing.T) {
-	amount, change, rate := "123456789012345678.90", "-0.29980000", "0.06050000"
-	average, visitors, exported := "123.4567890123456789", "0", "2026-11-13 17:41:48"
+	amount, change, rate := json.Number("123456789012345678.90"), json.Number("-0.29980000"), json.Number("0.06050000")
+	average, visitors, exported := json.Number("123.4567890123456789"), json.Number("0"), "2026-11-13 17:41:48"
 	service := &fakeOpenTmallQueryService{items: []reportoracle.TmallRow{{
-		"PAYMENT_AMOUNT": &amount, "PAYMENT_AMOUNT_CHG": &change, "PAY_CONVERSION_RATE": &rate,
-		"AVG_ORDER_VALUE": &average, "VISITOR_COUNT": &visitors, "EXPORT_TIME": &exported,
-		"REFUND_AMOUNT": nil, "DATE_RANGE": nil,
+		"PAYMENT_AMOUNT": amount, "PAYMENT_AMOUNT_CHG": change, "PAY_CONVERSION_RATE": rate,
+		"AVG_ORDER_VALUE": average, "VISITOR_COUNT": visitors, "EXPORT_TIME": exported,
+		"REFUND_AMOUNT": (*json.Number)(nil), "DATE_RANGE": (*string)(nil),
 	}}}
 	response := performOpenTmallControllerRequest(service, "/api/open/tmall/sycm/overview/hourly/query", `{"batchNo":"202611131700"}`)
 	if response.Code != http.StatusOK {
@@ -47,7 +47,9 @@ func TestOpenTmallSycmOverviewHourlyControllerPreservesSourceValues(t *testing.T
 			Items []map[string]any `json:"items"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+	decoder := json.NewDecoder(response.Body)
+	decoder.UseNumber()
+	if err := decoder.Decode(&result); err != nil {
 		t.Fatal(err)
 	}
 	if response.Code != http.StatusOK || result.Code != 0 || len(result.Data.Items) != 1 {
@@ -56,7 +58,7 @@ func TestOpenTmallSycmOverviewHourlyControllerPreservesSourceValues(t *testing.T
 	want := map[string]any{
 		"PAYMENT_AMOUNT": amount, "PAYMENT_AMOUNT_CHG": change, "PAY_CONVERSION_RATE": rate,
 		"AVG_ORDER_VALUE": average, "VISITOR_COUNT": visitors, "EXPORT_TIME": exported,
-		"REFUND_AMOUNT": "", "DATE_RANGE": "",
+		"REFUND_AMOUNT": json.Number("0"), "DATE_RANGE": "",
 	}
 	if !reflect.DeepEqual(result.Data.Items[0], want) {
 		t.Fatalf("row=%#v want=%#v", result.Data.Items[0], want)

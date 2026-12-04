@@ -126,7 +126,7 @@ func TestQueryTmallHourlyBindsBatchAndPreservesSourceValues(t *testing.T) {
 			for index, value := range test.values {
 				values[index] = value
 			}
-			rows := &bojunQueryTestRows{columns: make([]string, test.columns), values: [][]driver.Value{values, values}}
+			rows := tmallTestRows(test.dataset, values, values)
 			adapter := newBojunQueryTestAdapter(t, func(ctx context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 				for _, fragment := range []string{"FROM " + test.table + " a", "WHERE a.BATCH_NO = :1", "ORDER BY a.ID\nOFFSET :4 ROWS FETCH NEXT :5 ROWS ONLY", "TO_CHAR(a.DOWNLOAD_TIME, 'YYYY-MM-DD HH24:MI:SS')", "TO_CHAR(a.WRITE_TIME, 'YYYY-MM-DD HH24:MI:SS')"} {
 					if !strings.Contains(statement, fragment) {
@@ -150,7 +150,7 @@ func TestQueryTmallHourlyBindsBatchAndPreservesSourceValues(t *testing.T) {
 					t.Fatalf("binds=%#v want=%#v", got, want)
 				}
 				if _, ok := args[len(args)-1].Value.(godror.Option); !ok {
-					t.Fatal("Oracle numbers must be returned as strings")
+					t.Fatal("fetch Oracle numbers as text to preserve decimal precision")
 				}
 				return rows, nil
 			})
@@ -162,7 +162,7 @@ func TestQueryTmallHourlyBindsBatchAndPreservesSourceValues(t *testing.T) {
 				t.Fatalf("rows=%d closed=%v", len(result), rows.closed)
 			}
 			for name, want := range test.want {
-				if got := result[0][name]; got == nil || *got != want {
+				if got := result[0][name]; got != wantOpenColumnValue(rows.types[name], want) {
 					t.Errorf("%s=%v want=%q", name, got, want)
 				}
 			}
@@ -171,7 +171,7 @@ func TestQueryTmallHourlyBindsBatchAndPreservesSourceValues(t *testing.T) {
 					t.Errorf("returned removed column %s", name)
 				}
 			}
-			if result[0][test.nullColumn] != nil {
+			if result[0][test.nullColumn] != (*string)(nil) {
 				t.Errorf("NULL %s is not preserved", test.nullColumn)
 			}
 		})

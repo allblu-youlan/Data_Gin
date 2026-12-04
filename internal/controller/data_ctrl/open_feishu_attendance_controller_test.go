@@ -35,7 +35,7 @@ func (service *fakeOpenFeishuAttendanceQueryService) Query(_ context.Context, ac
 		return nil, service.err
 	}
 	return &data_svc.OpenFeishuAttendanceQueryDTO{
-		Items:      []reportoracle.FeishuAttendanceRow{},
+		Items:      []reportoracle.FeishuAttendanceRow{{"ID": json.Number("9007199254740993123"), "EMPLOYEE_NO": "000123"}},
 		Pagination: data_svc.OpenBojunQueryPagination{Page: 1, PageSize: 50},
 	}, nil
 }
@@ -69,6 +69,10 @@ func TestOpenFeishuAttendanceControllerSelectsDatasetAndReturnsEnvelope(t *testi
 			}
 			if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
 				t.Fatal(err)
+			}
+			if len(response.Data.Items) != 1 || !strings.Contains(string(response.Data.Items[0]), `"ID":9007199254740993123`) ||
+				!strings.Contains(string(response.Data.Items[0]), `"EMPLOYEE_NO":"000123"`) {
+				t.Fatalf("incorrect row types: %s", recorder.Body.String())
 			}
 			if response.Code != 0 || response.Data.Items == nil || strings.Contains(recorder.Body.String(), `"columns"`) ||
 				response.Data.Pagination != (data_svc.OpenBojunQueryPagination{Page: 1, PageSize: 50}) {

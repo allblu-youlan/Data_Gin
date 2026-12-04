@@ -2,6 +2,7 @@ package data_svc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -20,14 +21,14 @@ func TestTmallOrdersServiceNormalizesQueryAndPaginates(t *testing.T) {
 		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 10*time.Second {
 			t.Fatal("missing deadline")
 		}
-		payment := "123456789.12345678"
-		return []reportoracle.TmallRow{{"PAYMENT": &payment}, {"PAYMENT": nil}}, nil
+		payment := json.Number("123456789.12345678")
+		return []reportoracle.TmallRow{{"PAYMENT": payment}, {"PAYMENT": nil}}, nil
 	}, permissions, time.Now)
 	result, err := service.Query(t.Context(), 17, reportoracle.TmallOrders, requestbody.OpenTmallQueryRequest{StartTime: " 2026-11-06 00:00:00 ", EndTime: "2026-11-07 00:00:00", PageSize: &size})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if permissions.permission != "tmall.orders.read" || len(result.Items) != 1 || !result.Pagination.HasMore || *result.Items[0]["PAYMENT"] != "123456789.12345678" {
+	if permissions.permission != "tmall.orders.read" || len(result.Items) != 1 || !result.Pagination.HasMore || result.Items[0]["PAYMENT"] != json.Number("123456789.12345678") {
 		t.Fatalf("result=%+v permission=%s", result, permissions.permission)
 	}
 }

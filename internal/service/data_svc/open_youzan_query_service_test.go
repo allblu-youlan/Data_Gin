@@ -2,6 +2,7 @@ package data_svc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestOpenYouzanQueryAuthorizesDatasetAndPreservesValues(t *testing.T) {
 		t.Run(string(test.dataset), func(t *testing.T) {
 			permissions := &tmallTestPermissions{allowed: true}
 			page, size := 2, 1
-			id, amount := "12345678901234567890", "123456789.12345678"
+			id, amount := json.Number("12345678901234567890"), json.Number("123456789.12345678")
 			service := newOpenYouzanQueryService(func(ctx context.Context, dataset reportoracle.YouzanDataset, q reportoracle.YouzanQuery) ([]reportoracle.YouzanRow, error) {
 				if dataset != test.dataset || q.TimeField != "modifiedDwd" || q.StartTime != "2026-11-12 00:00:00" || q.EndTime != "2026-11-13 00:00:00" || q.Offset != 1 || q.PageSize != 1 {
 					t.Fatalf("dataset=%s query=%+v", dataset, q)
@@ -29,7 +30,7 @@ func TestOpenYouzanQueryAuthorizesDatasetAndPreservesValues(t *testing.T) {
 				if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 10*time.Second {
 					t.Fatal("query needs a bounded deadline")
 				}
-				return []reportoracle.YouzanRow{{"ID": &id, "PAYMENT": &amount, "UPDATE_TIME": nil}, {}}, nil
+				return []reportoracle.YouzanRow{{"ID": id, "PAYMENT": amount, "UPDATE_TIME": nil}, {}}, nil
 			}, permissions, time.Now)
 			result, err := service.Query(t.Context(), 17, test.dataset, requestbody.OpenYouzanQueryRequest{
 				StartTime: " 2026-11-12 00:00:00 ", EndTime: "2026-11-13 00:00:00", Page: &page, PageSize: &size,
@@ -37,7 +38,7 @@ func TestOpenYouzanQueryAuthorizesDatasetAndPreservesValues(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if permissions.permission != test.permission || len(result.Items) != 1 || result.Pagination != (OpenBojunQueryPagination{Page: 2, PageSize: 1, HasMore: true}) || *result.Items[0]["ID"] != id || *result.Items[0]["PAYMENT"] != amount || result.Items[0]["UPDATE_TIME"] != nil {
+			if permissions.permission != test.permission || len(result.Items) != 1 || result.Pagination != (OpenBojunQueryPagination{Page: 2, PageSize: 1, HasMore: true}) || result.Items[0]["ID"] != id || result.Items[0]["PAYMENT"] != amount || result.Items[0]["UPDATE_TIME"] != nil {
 				t.Fatalf("result=%+v permission=%s", result, permissions.permission)
 			}
 		})

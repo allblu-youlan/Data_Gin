@@ -47,7 +47,7 @@ func (service *fakeOpenTmallQueryService) Query(_ context.Context, actor uint, d
 
 func TestOpenTmallControllerSelectsDatasetAndReturnsEnvelope(t *testing.T) {
 	page, pageSize := 2, 25
-	productID, emptyName := "000123", ""
+	productID := "000123"
 	wantRequest := requestbody.OpenTmallQueryRequest{
 		StartDate: "2026-10-01", EndDate: "2026-10-31",
 		Filters: map[string]string{"BATCH_ID": "batch-20261001"}, Page: &page, PageSize: &pageSize,
@@ -67,8 +67,8 @@ func TestOpenTmallControllerSelectsDatasetAndReturnsEnvelope(t *testing.T) {
 				wantItems []reportoracle.TmallRow
 			}{
 				{"empty", []reportoracle.TmallRow{}, []reportoracle.TmallRow{}},
-				{"nonempty", []reportoracle.TmallRow{{"PRODUCT_ID": &productID, "PRODUCT_NAME": nil}},
-					[]reportoracle.TmallRow{{"PRODUCT_ID": &productID, "PRODUCT_NAME": &emptyName}}},
+				{"nonempty", []reportoracle.TmallRow{{"PRODUCT_ID": productID, "PRODUCT_NAME": (*string)(nil)}},
+					[]reportoracle.TmallRow{{"PRODUCT_ID": productID, "PRODUCT_NAME": ""}}},
 			} {
 				t.Run(data.name, func(t *testing.T) {
 					service := &fakeOpenTmallQueryService{items: data.items}

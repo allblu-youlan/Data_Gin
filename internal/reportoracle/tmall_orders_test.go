@@ -3,6 +3,7 @@ package reportoracle
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ func TestTmallOrdersQuerySelectsPublicFieldsAndBindsTimeRange(t *testing.T) {
 		t.Run(field, func(t *testing.T) {
 			values := make([]driver.Value, 18)
 			values[0], values[1], values[17] = "9007199254740993123", "2026-11-06 01:02:03", "123456789.12345678"
-			rows := &bojunQueryTestRows{columns: make([]string, 18), values: [][]driver.Value{values}}
+			rows := tmallTestRows(TmallOrders, values)
 			adapter := newBojunQueryTestAdapter(t, func(_ context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
 				col := "CREATED"
 				if field == "modified" {
@@ -47,7 +48,7 @@ func TestTmallOrdersQuerySelectsPublicFieldsAndBindsTimeRange(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(result) != 1 || len(result[0]) != 18 || *result[0]["TID"] != "9007199254740993123" || *result[0]["PAYMENT"] != "123456789.12345678" || result[0]["PAY_TIME"] != nil || !rows.closed {
+			if len(result) != 1 || len(result[0]) != 18 || result[0]["TID"] != "9007199254740993123" || result[0]["PAYMENT"] != json.Number("123456789.12345678") || result[0]["PAY_TIME"] != (*string)(nil) || !rows.closed {
 				t.Fatalf("unexpected rows: %+v", result)
 			}
 			for _, col := range TmallColumns(TmallDataset("orders")) {

@@ -2,6 +2,7 @@ package data_svc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -115,7 +116,7 @@ func TestOpenTmallQueryOmitsItemNoFromResponse(t *testing.T) {
 		reportoracle.TmallQztgHourly, reportoracle.TmallSycmHourly,
 	} {
 		t.Run(string(dataset), func(t *testing.T) {
-			id, itemNo := "9007199254740993", "A01"
+			id, itemNo := json.Number("9007199254740993"), "A01"
 			request := requestbody.OpenTmallQueryRequest{StartDate: "2026-10-01", EndDate: "2026-10-01"}
 			if dataset == reportoracle.TmallQztgHourly || dataset == reportoracle.TmallSycmHourly {
 				request = requestbody.OpenTmallQueryRequest{BatchNo: "202611041300"}
@@ -130,8 +131,8 @@ func TestOpenTmallQueryOmitsItemNoFromResponse(t *testing.T) {
 						t.Fatal("ITEM_NO filtering must remain supported")
 					}
 					return []reportoracle.TmallRow{
-						{"ID": &id, "ITEM_NO": &itemNo},
-						{"ID": &id, "ITEM_NO": nil},
+						{"ID": id, "ITEM_NO": itemNo},
+						{"ID": id, "ITEM_NO": nil},
 					}, nil
 				},
 				&tmallTestPermissions{allowed: true},
@@ -148,7 +149,7 @@ func TestOpenTmallQueryOmitsItemNoFromResponse(t *testing.T) {
 				if _, exists := item["ITEM_NO"]; exists {
 					t.Error("ITEM_NO must not appear in response items, including NULL values")
 				}
-				if item["ID"] == nil || *item["ID"] != id {
+				if item["ID"] != id {
 					t.Fatalf("other fields must be preserved: %+v", item)
 				}
 			}
