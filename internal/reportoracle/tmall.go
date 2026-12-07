@@ -20,6 +20,7 @@ const (
 	TmallQztg               TmallDataset = "qztg"
 	TmallTot                TmallDataset = "tot"
 	TmallQztgHourly         TmallDataset = "qztg_hourly"
+	TmallRqtgHourly         TmallDataset = "rqtg_hourly"
 	TmallSycmHourly         TmallDataset = "sycm_hourly"
 	TmallSycmOverviewHourly TmallDataset = "sycm_overview_hourly"
 )
@@ -77,7 +78,7 @@ func NormalizeTmallQuery(dataset TmallDataset, query TmallQuery) (TmallQuery, er
 		}
 	} else if query.StartTime != "" || query.EndTime != "" || query.TimeField != "" {
 		return TmallQuery{}, fmt.Errorf("time range is only supported for realtime orders")
-	} else if dataset == TmallQztgHourly || dataset == TmallSycmHourly || dataset == TmallSycmOverviewHourly {
+	} else if dataset == TmallRqtgHourly || dataset == TmallQztgHourly || dataset == TmallSycmHourly || dataset == TmallSycmOverviewHourly {
 		if query.StartDate != "" || query.EndDate != "" {
 			return TmallQuery{}, fmt.Errorf("startDate and endDate are not supported for hourly tmall datasets")
 		}
