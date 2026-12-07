@@ -19,11 +19,11 @@ func TestCatalogIncludesCompleteReferenceFields(t *testing.T) {
 	if err := json.Unmarshal(catalogJSON, &source); err != nil {
 		t.Fatal(err)
 	}
-	if source.Title != "allblu开放接口文档" || len(source.Operations) != 42 {
+	if source.Title != "allblu开放接口文档" || len(source.Operations) != 43 {
 		t.Fatalf("unexpected reference: %s, %d operations", source.Title, len(source.Operations))
 	}
 	seen := map[string]bool{}
-	counts := map[string]int{"tmall-orders-realtime": 18, "tmall-sycm": 35, "tmall-sycm-hourly": 46, "tmall-sycm-overview-hourly": 60, "tmall-qztg": 90, "tmall-qztg-hourly": 102, "tmall-tot": 31}
+	counts := map[string]int{"tmall-orders-realtime": 18, "tmall-sycm": 35, "tmall-sycm-hourly": 46, "tmall-sycm-overview-hourly": 60, "tmall-qztg": 90, "tmall-qztg-hourly": 102, "tmall-rqtg-hourly": 119, "tmall-tot": 31}
 	for _, operation := range source.Operations {
 		t.Run(operation.ID, func(t *testing.T) {
 			if seen[operation.ID] || model.OpenAPIPermissionParent(operation.Permission) == "" {
@@ -144,6 +144,7 @@ func TestFeishuAttendanceContracts(t *testing.T) {
 func TestBuildUsesRegisteredRoutesAndSharedPermissionHierarchy(t *testing.T) {
 	document, err := Build(map[string]bool{
 		"POST /api/open/tmall/sycm/overview/hourly/query": true,
+		"POST /api/open/tmall/rqtg/hourly/query":          true,
 		"GET /api/open/bojun/orders/query":                true,
 		"POST /api/unknown":                               true,
 	})
@@ -154,14 +155,18 @@ func TestBuildUsesRegisteredRoutesAndSharedPermissionHierarchy(t *testing.T) {
 		t.Fatalf("unexpected groups: %+v", document.Groups)
 	}
 	children := document.Groups[0].Children
-	if len(children) != 1 || len(children[0].Operations) != 1 {
-		t.Fatalf("unregistered routes leaked: %+v", children)
+	want := map[string]string{
+		model.PermissionTmallSycmRead: "tmall-sycm-overview-hourly",
+		"tmall.rqtg.read":             "tmall-rqtg-hourly",
 	}
-	if children[0].Operations[0].ParentPermission != model.PermissionTmallRead {
-		t.Fatal("missing inherited permission")
+	if len(children) != len(want) {
+		t.Fatalf("unexpected Tmall categories: %+v", children)
 	}
-	if children[0].Code != model.PermissionTmallSycmRead || children[0].Operations[0].ID != "tmall-sycm-overview-hourly" {
-		t.Fatalf("overview missing from sycm category: %+v", children)
+	for _, child := range children {
+		if len(child.Operations) != 1 || child.Operations[0].ID != want[child.Code] || child.Operations[0].ParentPermission != model.PermissionTmallRead {
+			t.Fatalf("incorrect Tmall permission mapping: %+v", child)
+		}
+		delete(want, child.Code)
 	}
 	empty, err := Build(nil)
 	if err != nil || empty.Groups == nil || len(empty.Groups) != 0 {

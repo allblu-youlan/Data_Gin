@@ -3,7 +3,7 @@
   "info": {
     "title": "天猫数据开放接口",
     "version": "2.0.0",
-    "description": "提供生意参谋、全站推广、商品汇总三个按日期范围查询接口，以及生意参谋商品ID、全站推广、首页概况三个按小时批次查询接口，均为只读分页查询。使用开放账号的 token 请求头认证，各数据集分别授权；小时接口复用对应数据集的权限。请求仅使用 JSON 对象，拒绝 URL 查询参数、未知字段和多个 JSON 值。原日期范围接口的 startDate/endDate 为 YYYY-MM-DD，包含起止两天，最多查询连续31天。小时接口仅按必填 batchNo 精确匹配 BATCH_NO，不接受 startDate/endDate；batchNo 为 yyyyMMddHHmm，分钟必须为00，日期和小时必须合法，例如202611041300表示数据所属2026-11-04 13:00整点，与下载、导出及写入时间无关。小时接口直接返回该批次源数据，不进行小时差分、聚合或比率换算；推广比率以小数存储（0.061表示6.1%），生意参谋商品ID小时表的比率以百分数原值存储（4.32表示4.32%），首页概况表的比率以小数存储（0.0605表示6.05%）。返回字段保留 Oracle 原列名；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。字符列中的前导零保留，长整数和高精度小数应使用精确十进制解析器。Oracle DATE 列非空时按 YYYY-MM-DD HH:mm:ss 返回，不添加数据库未提供的时区。所有接口成功响应data仅包含items和pagination；字段含义、Oracle类型等信息见本文档字段定义，不在响应中重复返回。小时接口BATCH_NO采用数据所属整点的业务定义。每页多读一条判断 hasMore，不执行 COUNT，不返回总条数或总页数。 所有天猫接口的items不返回ITEM_NO，原有ITEM_NO精确筛选继续支持。新增天猫订单商品明细实时查询，默认按created、可选modified查询半开时间区间，最多31天；仅返回指定18字段，不返回ID、ETL_PLATFORM_JSON_ID。 2.0 返回类型变更示例：实时订单的 {\"NUM_IID\":\"9007199254740993\"} 现返回 {\"NUM_IID\":9007199254740993}。JavaScript 调用方应从原始响应文本精确解析超出安全整数范围的 ID。"
+    "description": "提供生意参谋、全站推广、商品汇总三个按日期范围查询接口，以及生意参谋商品ID、全站推广、首页概况、人群推广计划四个按小时批次查询接口，均为只读分页查询。使用开放账号的 token 请求头认证，各数据集分别授权；人群推广计划小时接口使用独立权限 tmall.rqtg.read。请求仅使用 JSON 对象，拒绝 URL 查询参数、未知字段和多个 JSON 值。原日期范围接口的 startDate/endDate 为 YYYY-MM-DD，包含起止两天，最多查询连续31天。小时接口仅按必填 batchNo 精确匹配 BATCH_NO，不接受 startDate/endDate；batchNo 为 yyyyMMddHHmm，分钟必须为00，日期和小时必须合法，例如202611041300表示数据所属2026-11-04 13:00整点，与下载、导出及写入时间无关。小时接口直接返回该批次源数据，不进行小时差分、聚合或比率换算；推广比率以小数存储（0.061表示6.1%），生意参谋商品ID小时表的比率以百分数原值存储（4.32表示4.32%），首页概况表的比率以小数存储（0.0605表示6.05%）。返回字段保留 Oracle 原列名；Oracle NUMBER 返回 JSON number，数值列为空时返回 0，字符和日期列为空时返回空字符串。字符列中的前导零保留，长整数和高精度小数应使用精确十进制解析器。Oracle DATE 列非空时按 YYYY-MM-DD HH:mm:ss 返回，不添加数据库未提供的时区。所有接口成功响应data仅包含items和pagination；字段含义、Oracle类型等信息见本文档字段定义，不在响应中重复返回。小时接口BATCH_NO采用数据所属整点的业务定义。每页多读一条判断 hasMore，不执行 COUNT，不返回总条数或总页数。 所有天猫接口的items不返回ITEM_NO，原有ITEM_NO精确筛选继续支持。新增天猫订单商品明细实时查询，默认按created、可选modified查询半开时间区间，最多31天；仅返回指定18字段，不返回ID、ETL_PLATFORM_JSON_ID。 2.0 返回类型变更示例：实时订单的 {\"NUM_IID\":\"9007199254740993\"} 现返回 {\"NUM_IID\":9007199254740993}。JavaScript 调用方应从原始响应文本精确解析超出安全整数范围的 ID。"
   },
   "servers": [
     {
@@ -412,6 +412,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QztgHourlyQueryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/open/tmall/rqtg/hourly/query": {
+      "post": {
+        "tags": [
+          "天猫"
+        ],
+        "summary": "天猫人群推广计划小时查询",
+        "operationId": "queryTmallRqtgHourly",
+        "description": "按 batchNo 精确匹配 YL_DBS.ODS_TM_RQTG_PLAN_HOUR.BATCH_NO，每个计划每个批次一行，按 ID 升序分页。202612071500 表示数据所属时间为 2026-12-07 15:00。",
+        "x-required-permission": "tmall.rqtg.read",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RqtgHourlyQueryRequest"
+              },
+              "examples": {
+                "hour": {
+                  "summary": "查询小时批次",
+                  "value": {
+                    "batchNo": "202612071500",
+                    "page": 1,
+                    "pageSize": 50
+                  }
+                },
+                "plan": {
+                  "summary": "按计划 ID 精确筛选",
+                  "value": {
+                    "batchNo": "202612071500",
+                    "page": 1,
+                    "pageSize": 50,
+                    "filters": {
+                      "PLAN_ID": "000143"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "返回本批次的计划与分页信息。数值空值返回 0，字符和日期空值返回空字符串；无记录时 items 为空数组。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RqtgHourlyQueryResponse"
                 }
               }
             }
@@ -4212,6 +4284,1425 @@
           }
         }
       },
+      "RqtgHourlyFilters": {
+        "type": "object",
+        "nullable": true,
+        "additionalProperties": false,
+        "description": "按字符串精确匹配，多个条件同时生效。",
+        "properties": {
+          "PLAN_ID": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "计划 ID，去除首尾空白后匹配。"
+          },
+          "STATUS": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "计划状态，去除首尾空白后匹配。"
+          },
+          "PLAN_GROUP": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "计划组，去除首尾空白后匹配。"
+          }
+        }
+      },
+      "RqtgHourlyQueryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "batchNo"
+        ],
+        "properties": {
+          "batchNo": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 12,
+            "pattern": "^(?!0000)[0-9]{4}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])([01][0-9]|2[0-3])00$",
+            "description": "数据所属整点批次，格式 YYYYMMDDHH00。例如 202612071500 表示 2026-12-07 15:00。",
+            "example": "202612071500"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/RqtgHourlyFilters"
+          },
+          "page": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 1,
+            "description": "页码，省略或null时为1。"
+          },
+          "pageSize": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50,
+            "description": "每页条数，省略或null时为50。"
+          }
+        },
+        "example": {
+          "batchNo": "202612071500",
+          "page": 1,
+          "pageSize": 50,
+          "filters": {
+            "PLAN_ID": "000143"
+          }
+        },
+        "description": "查询数据所属的单个整点批次；不接受startDate/endDate或其他未声明字段。"
+      },
+      "RqtgHourlyRow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ID",
+          "BATCH_NO",
+          "STATUS",
+          "PLAN_NAME",
+          "PLAN_ID",
+          "PLAN_REMARK",
+          "MARKETING_RADAR",
+          "PLAN_GROUP",
+          "PLAN_TAG",
+          "PRODUCT_ID",
+          "OPTIMIZE_TARGET",
+          "COLD_START_STATUS",
+          "BUDGET",
+          "BUDGET_UNIT",
+          "TIME_DISCOUNT",
+          "BID_TYPE",
+          "BID_TARGET",
+          "BID_DETAIL",
+          "OPTIMIZE_NET_DEAL",
+          "BID_TAG",
+          "AD_PLACEMENT",
+          "AD_REGION",
+          "PUT_DATE",
+          "PUT_DAYS",
+          "IMPRESSION_CNT",
+          "CLICK_CNT",
+          "COST",
+          "CLICK_RATE",
+          "AVG_CLICK_COST",
+          "CPM",
+          "POSITION_SUCCESS_RATE",
+          "ORDER_CNT",
+          "ORDER_AMT",
+          "TOTAL_PRESALE_PAY_AMT",
+          "TOTAL_PRESALE_PAY_CNT",
+          "DIRECT_PRESALE_PAY_AMT",
+          "DIRECT_PRESALE_PAY_CNT",
+          "INDIRECT_PRESALE_PAY_AMT",
+          "INDIRECT_PRESALE_PAY_CNT",
+          "DIRECT_PAY_AMT",
+          "INDIRECT_PAY_AMT",
+          "TOTAL_PAY_AMT",
+          "TOTAL_PAY_CNT",
+          "DIRECT_PAY_CNT",
+          "INDIRECT_PAY_CNT",
+          "CLICK_CONV_RATE",
+          "ROI",
+          "DIRECT_ROI",
+          "PRESALE_ROI",
+          "TOTAL_PAY_COST",
+          "PAY_BUYER_CNT",
+          "AVG_PAY_CNT_PER_USER",
+          "AVG_PAY_AMT_PER_USER",
+          "TOTAL_CART_CNT",
+          "DIRECT_CART_CNT",
+          "INDIRECT_CART_CNT",
+          "ADD_CART_RATE",
+          "TOTAL_FAV_ITEM_CNT",
+          "FAV_SHOP_CNT",
+          "SHOP_FAV_COST",
+          "TOTAL_FAV_CART_CNT",
+          "TOTAL_FAV_CART_COST",
+          "ITEM_FAV_CART_CNT",
+          "ITEM_FAV_CART_COST",
+          "FAV_ITEM_CNT",
+          "ITEM_FAV_COST",
+          "ITEM_FAV_RATE",
+          "ADD_CART_COST",
+          "DIRECT_FAV_ITEM_CNT",
+          "INDIRECT_FAV_ITEM_CNT",
+          "COUPON_GET_CNT",
+          "SHOPPING_GOLD_RECHARGE_CNT",
+          "SHOPPING_GOLD_RECHARGE_AMT",
+          "WANGWANG_CHAT_CNT",
+          "WANGWANG_CHAT_COST",
+          "AVG_IMPRESSION_RANK",
+          "TOTAL_FAV_CART_RATE",
+          "REACH_USER_CNT",
+          "AVG_REACH_COST",
+          "NEW_VISIT_USER_INCR",
+          "NEW_VISIT_USER_COST",
+          "NEW_VISIT_USER_FLOW_RATE",
+          "NEW_INTEREST_USER_INCR",
+          "NEW_INTEREST_USER_COST",
+          "NEW_INTEREST_USER_FLOW_RATE",
+          "FIRST_BUYER_INCR",
+          "FIRST_BUYER_COST",
+          "FIRST_BUYER_FLOW_RATE",
+          "REPEAT_BUYER_COST",
+          "REPEAT_BUYER_FLOW_RATE",
+          "NEW_CUSTOMER_COST",
+          "NEW_CUSTOMER_PAY_CNT",
+          "NEW_CUSTOMER_PAY_AMT",
+          "NEW_CUSTOMER_ROI",
+          "NEW_CUSTOMER_COST_RATIO",
+          "RETURNING_CUSTOMER_COST",
+          "RETURNING_CUSTOMER_PAY_CNT",
+          "RETURNING_CUSTOMER_ROI",
+          "NEW_BUYER_CNT",
+          "NEW_BUYER_RATIO",
+          "RETURNING_CUSTOMER_PAY_AMT",
+          "INDIRECT_ROI",
+          "DIRECT_CONV_RATE",
+          "INDIRECT_CONV_RATE",
+          "DIRECT_ADD_CART_RATE",
+          "INDIRECT_ADD_CART_RATE",
+          "DIRECT_FAV_CART_RATE",
+          "INDIRECT_FAV_CART_RATE",
+          "DIRECT_DEAL_COST",
+          "INDIRECT_DEAL_COST",
+          "DIRECT_ADD_CART_COST",
+          "INDIRECT_ADD_CART_COST",
+          "UV",
+          "DIRECT_UV",
+          "INDIRECT_UV",
+          "DOWNLOAD_TIME",
+          "WRITE_TIME",
+          "CREATE_TIME",
+          "MODIFIED"
+        ],
+        "description": "人群推广计划在指定整点的快照。",
+        "properties": {
+          "ID": {
+            "type": "number",
+            "nullable": false,
+            "description": "记录主键",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "记录主键",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0,
+            "example": 143
+          },
+          "BATCH_NO": {
+            "type": "string",
+            "nullable": false,
+            "description": "数据所属整点批次（YYYYMMDDHH00）",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "数据所属整点批次（YYYYMMDDHH24MI，分钟固定为00）",
+            "example": "202612071500"
+          },
+          "STATUS": {
+            "type": "string",
+            "nullable": false,
+            "description": "计划状态",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "状态",
+            "x-oracle-char-length": 32,
+            "x-oracle-length-semantics": "CHAR",
+            "example": "暂停推广"
+          },
+          "PLAN_NAME": {
+            "type": "string",
+            "nullable": false,
+            "description": "计划名称",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "计划名称",
+            "x-oracle-char-length": 200,
+            "x-oracle-length-semantics": "CHAR",
+            "example": "冬季拉新"
+          },
+          "PLAN_ID": {
+            "type": "string",
+            "nullable": false,
+            "description": "计划 ID",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "计划ID",
+            "x-oracle-char-length": 32,
+            "x-oracle-length-semantics": "CHAR",
+            "example": "000143"
+          },
+          "PLAN_REMARK": {
+            "type": "string",
+            "nullable": false,
+            "description": "计划备注",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "计划备注",
+            "x-oracle-char-length": 500,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "MARKETING_RADAR": {
+            "type": "string",
+            "nullable": false,
+            "description": "营销雷达",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "营销雷达",
+            "x-oracle-char-length": 200,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "PLAN_GROUP": {
+            "type": "string",
+            "nullable": false,
+            "description": "计划组",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "计划组",
+            "x-oracle-char-length": 64,
+            "x-oracle-length-semantics": "CHAR",
+            "example": "外套"
+          },
+          "PLAN_TAG": {
+            "type": "string",
+            "nullable": false,
+            "description": "计划标签",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "计划标签",
+            "x-oracle-char-length": 200,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "PRODUCT_ID": {
+            "type": "string",
+            "nullable": false,
+            "description": "商品ID（Excel“主体”）",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "商品ID（Excel“主体”）",
+            "example": "1000000000143",
+            "x-oracle-char-length": 500,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "OPTIMIZE_TARGET": {
+            "type": "string",
+            "nullable": false,
+            "description": "优化目标",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "优化目标",
+            "x-oracle-char-length": 128,
+            "x-oracle-length-semantics": "CHAR",
+            "example": "提升首购新客人数"
+          },
+          "COLD_START_STATUS": {
+            "type": "string",
+            "nullable": false,
+            "description": "冷启动状态",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "冷启动状态",
+            "x-oracle-char-length": 64,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "BUDGET": {
+            "type": "number",
+            "nullable": false,
+            "description": "预算",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "预算",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8,
+            "example": 500
+          },
+          "BUDGET_UNIT": {
+            "type": "string",
+            "nullable": false,
+            "description": "预算单位",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "单位",
+            "x-oracle-char-length": 32,
+            "x-oracle-length-semantics": "CHAR",
+            "example": "元/日"
+          },
+          "TIME_DISCOUNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "分时折扣（1 表示 100%）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "分时折扣",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 1
+          },
+          "BID_TYPE": {
+            "type": "string",
+            "nullable": false,
+            "description": "出价方式",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "出价方式",
+            "x-oracle-char-length": 64,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "BID_TARGET": {
+            "type": "string",
+            "nullable": false,
+            "description": "出价目标",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "出价目标",
+            "x-oracle-char-length": 128,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "BID_DETAIL": {
+            "type": "string",
+            "nullable": false,
+            "description": "出价明细",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "出价明细",
+            "x-oracle-char-length": 256,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "OPTIMIZE_NET_DEAL": {
+            "type": "string",
+            "nullable": false,
+            "description": "优化净成交",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "优化净成交",
+            "x-oracle-char-length": 32,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "BID_TAG": {
+            "type": "string",
+            "nullable": false,
+            "description": "出价标签",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "出价标签",
+            "x-oracle-char-length": 200,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "AD_PLACEMENT": {
+            "type": "string",
+            "nullable": false,
+            "description": "投放资源位",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "投放资源位",
+            "x-oracle-char-length": 500,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "AD_REGION": {
+            "type": "string",
+            "nullable": false,
+            "description": "投放地域",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "投放地域",
+            "x-oracle-char-length": 500,
+            "x-oracle-length-semantics": "CHAR"
+          },
+          "PUT_DATE": {
+            "type": "string",
+            "nullable": false,
+            "description": "计划投放日期范围原文",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-comment": "投放日期",
+            "x-oracle-char-length": 64,
+            "x-oracle-length-semantics": "CHAR",
+            "example": "2026-11-27至不限"
+          },
+          "PUT_DAYS": {
+            "type": "number",
+            "nullable": false,
+            "description": "投放天数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "投放天数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "IMPRESSION_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "展现量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "展现量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "CLICK_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "点击量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "点击量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "花费",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "花费",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "CLICK_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "点击率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "点击率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "AVG_CLICK_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "平均点击花费",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "平均点击花费",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "CPM": {
+            "type": "number",
+            "nullable": false,
+            "description": "千次展现花费",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "千次展现花费",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "POSITION_SUCCESS_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "抢位成功率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "抢位成功率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "ORDER_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "拍下订单笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "拍下订单笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "ORDER_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "拍下订单金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "拍下订单金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_PRESALE_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总预售成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总预售成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_PRESALE_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总预售成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总预售成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "DIRECT_PRESALE_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接预售成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接预售成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_PRESALE_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接预售成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接预售成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "INDIRECT_PRESALE_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接预售成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接预售成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_PRESALE_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接预售成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接预售成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "DIRECT_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "DIRECT_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "INDIRECT_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "CLICK_CONV_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "点击转化率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "点击转化率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "ROI": {
+            "type": "number",
+            "nullable": false,
+            "description": "投入产出比（倍）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "投入产出比",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_ROI": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接成交ROI（倍）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接成交ROI",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "PRESALE_ROI": {
+            "type": "number",
+            "nullable": false,
+            "description": "含预售投产比（倍）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "含预售投产比",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_PAY_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "总成交成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总成交成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "PAY_BUYER_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "成交人数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "成交人数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "AVG_PAY_CNT_PER_USER": {
+            "type": "number",
+            "nullable": false,
+            "description": "人均成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "人均成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "AVG_PAY_AMT_PER_USER": {
+            "type": "number",
+            "nullable": false,
+            "description": "人均成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "人均成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_CART_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总购物车数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总购物车数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "DIRECT_CART_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接购物车数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接购物车数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "INDIRECT_CART_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接购物车数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接购物车数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "ADD_CART_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "加购率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "加购率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_FAV_ITEM_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总收藏宝贝数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总收藏宝贝数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "FAV_SHOP_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "收藏店铺数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "收藏店铺数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "SHOP_FAV_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "店铺收藏成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "店铺收藏成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_FAV_CART_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总收藏加购数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总收藏加购数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "TOTAL_FAV_CART_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "总收藏加购成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总收藏加购成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "ITEM_FAV_CART_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "宝贝收藏加购数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "宝贝收藏加购数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "ITEM_FAV_CART_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "宝贝收藏加购成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "宝贝收藏加购成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "FAV_ITEM_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "总收藏数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总收藏数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "ITEM_FAV_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "宝贝收藏成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "宝贝收藏成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "ITEM_FAV_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "宝贝收藏率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "宝贝收藏率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "ADD_CART_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "加购成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "加购成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_FAV_ITEM_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接收藏宝贝数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接收藏宝贝数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "INDIRECT_FAV_ITEM_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接收藏宝贝数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接收藏宝贝数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "COUPON_GET_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "优惠券领取量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "优惠券领取量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "SHOPPING_GOLD_RECHARGE_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "购物金充值笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "购物金充值笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "SHOPPING_GOLD_RECHARGE_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "购物金充值金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "购物金充值金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "WANGWANG_CHAT_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "旺旺咨询量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "旺旺咨询量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "WANGWANG_CHAT_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "旺旺咨询成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "旺旺咨询成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "AVG_IMPRESSION_RANK": {
+            "type": "number",
+            "nullable": false,
+            "description": "平均展现排名",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "平均展现排名",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "TOTAL_FAV_CART_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "总收藏加购率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "总收藏加购率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "REACH_USER_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "触达人数总量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "触达人数总量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "AVG_REACH_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "平均触达成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "平均触达成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "NEW_VISIT_USER_INCR": {
+            "type": "number",
+            "nullable": false,
+            "description": "访问新客增量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "访问新客增量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "NEW_VISIT_USER_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "访问新客成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "访问新客成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "NEW_VISIT_USER_FLOW_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "访问新客流转率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "访问新客流转率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "NEW_INTEREST_USER_INCR": {
+            "type": "number",
+            "nullable": false,
+            "description": "兴趣新客增量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "兴趣新客增量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "NEW_INTEREST_USER_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "兴趣新客成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "兴趣新客成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "NEW_INTEREST_USER_FLOW_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "兴趣新客流转率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "兴趣新客流转率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "FIRST_BUYER_INCR": {
+            "type": "number",
+            "nullable": false,
+            "description": "首购人群增量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "首购人群增量",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "FIRST_BUYER_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "首购人群成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "首购人群成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "FIRST_BUYER_FLOW_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "首购人群流转率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "首购人群流转率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "REPEAT_BUYER_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "复购人群成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "复购人群成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "REPEAT_BUYER_FLOW_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "复购人群流转率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "复购人群流转率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "NEW_CUSTOMER_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "新客花费",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "新客花费",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "NEW_CUSTOMER_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "新客成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "新客成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "NEW_CUSTOMER_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "新客成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "新客成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "NEW_CUSTOMER_ROI": {
+            "type": "number",
+            "nullable": false,
+            "description": "新客投产比（倍）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "新客投产比",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "NEW_CUSTOMER_COST_RATIO": {
+            "type": "number",
+            "nullable": false,
+            "description": "新客花费占比（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "新客花费占比",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "RETURNING_CUSTOMER_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "老客花费",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "老客花费",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "RETURNING_CUSTOMER_PAY_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "老客成交笔数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "老客成交笔数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "RETURNING_CUSTOMER_ROI": {
+            "type": "number",
+            "nullable": false,
+            "description": "老客投产比（倍）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "老客投产比",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "NEW_BUYER_CNT": {
+            "type": "number",
+            "nullable": false,
+            "description": "成交新客数",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "成交新客数",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 0
+          },
+          "NEW_BUYER_RATIO": {
+            "type": "number",
+            "nullable": false,
+            "description": "成交新客占比（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "成交新客占比",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "RETURNING_CUSTOMER_PAY_AMT": {
+            "type": "number",
+            "nullable": false,
+            "description": "老客成交金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "老客成交金额",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_ROI": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接成交ROI（倍）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接成交ROI",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_CONV_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接转化率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接转化率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_CONV_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接转化率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接转化率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_ADD_CART_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接加购率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接加购率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_ADD_CART_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接加购率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接加购率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_FAV_CART_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接收藏加购率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接收藏加购率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_FAV_CART_RATE": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接收藏加购率（小数比例）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接收藏加购率",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_DEAL_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接成交成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接成交成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_DEAL_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接成交成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接成交成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_ADD_CART_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接加购成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接加购成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_ADD_CART_COST": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接加购成本",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接加购成本",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "UV": {
+            "type": "number",
+            "nullable": false,
+            "description": "UV 指标",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "UV",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "DIRECT_UV": {
+            "type": "number",
+            "nullable": false,
+            "description": "直接 UV 指标",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "直接UV",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "INDIRECT_UV": {
+            "type": "number",
+            "nullable": false,
+            "description": "间接 UV 指标",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-comment": "间接UV",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 18,
+            "x-oracle-scale": 8
+          },
+          "DOWNLOAD_TIME": {
+            "type": "string",
+            "nullable": false,
+            "description": "文件下载时间",
+            "x-oracle-data-type": "DATE",
+            "x-oracle-comment": "文件下载时间",
+            "x-oracle-data-length": 7,
+            "example": "2026-12-07 15:04:24"
+          },
+          "WRITE_TIME": {
+            "type": "string",
+            "nullable": false,
+            "description": "本次导入时间",
+            "x-oracle-data-type": "DATE",
+            "x-oracle-comment": "本次导入时间",
+            "x-oracle-data-length": 7,
+            "example": "2026-12-07 15:06:00"
+          },
+          "CREATE_TIME": {
+            "type": "string",
+            "nullable": false,
+            "description": "首次入库时间",
+            "x-oracle-data-type": "DATE",
+            "x-oracle-comment": "首次入库时间",
+            "x-oracle-data-length": 7,
+            "example": "2026-12-07 15:06:00"
+          },
+          "MODIFIED": {
+            "type": "string",
+            "nullable": false,
+            "description": "最后修改时间",
+            "x-oracle-data-type": "DATE",
+            "x-oracle-comment": "最后修改时间",
+            "x-oracle-data-length": 7,
+            "example": "2026-12-07 15:06:00"
+          }
+        }
+      },
+      "RqtgHourlyQueryData": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "pagination"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/RqtgHourlyRow"
+            },
+            "description": "该小时批次的本页数据；无数据时为[]。按ID升序排列。"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/Pagination"
+          }
+        }
+      },
+      "RqtgHourlyQueryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "msg",
+          "data"
+        ],
+        "properties": {
+          "code": {
+            "type": "integer",
+            "enum": [
+              0
+            ]
+          },
+          "msg": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/RqtgHourlyQueryData"
+          }
+        }
+      },
       "SycmHourlyFilters": {
         "type": "object",
         "nullable": true,
@@ -5973,7 +7464,7 @@
             "example": {
               "code": 100401,
               "msg": "身份凭证缺失或格式错误",
-              "data": null
+              "data": {}
             }
           }
         }
@@ -5988,7 +7479,7 @@
             "example": {
               "code": 100403,
               "msg": "无权执行此操作",
-              "data": null
+              "data": {}
             }
           }
         }
@@ -6003,7 +7494,7 @@
             "example": {
               "code": 100422,
               "msg": "天猫查询参数校验失败",
-              "data": null
+              "data": {}
             }
           }
         }
@@ -6018,7 +7509,7 @@
             "example": {
               "code": 100429,
               "msg": "开放接口请求过于频繁",
-              "data": null
+              "data": {}
             }
           }
         },
@@ -6042,7 +7533,7 @@
             "example": {
               "code": 100500,
               "msg": "天猫查询服务暂时不可用",
-              "data": null
+              "data": {}
             }
           }
         }
@@ -6057,7 +7548,7 @@
             "example": {
               "code": 100503,
               "msg": "天猫查询服务暂时不可用",
-              "data": null
+              "data": {}
             }
           }
         }

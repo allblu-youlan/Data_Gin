@@ -179,7 +179,10 @@ test('locates the overview hourly contract before references in shared Tmall not
   assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, ' TMALL.SYCM.READ ')), [
     'tmall-sycm', 'tmall-sycm-hourly', 'tmall-sycm-overview-hourly',
   ])
-  assert.equal(operationIDs(filterApiGroups(parsed.groups, '天猫')).length, 7)
+  assert.equal(operationIDs(filterApiGroups(parsed.groups, '天猫')).length, 8)
+  for (const query of ['人群推广', 'tmall.rqtg.read', '/api/open/tmall/rqtg/hourly/query', 'POSITION_SUCCESS_RATE']) {
+    assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, query)), ['tmall-rqtg-hourly'])
+  }
   assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, 'PAYMENT_AMOUNT_CHG')), ['tmall-sycm-overview-hourly'])
 })
 

@@ -19,6 +19,7 @@ func TestOpenTmallHourlyQueryAuthorizesAndPreservesBatch(t *testing.T) {
 		filter     string
 	}{
 		{reportoracle.TmallQztgHourly, model.PermissionTmallQztgRead, "PRODUCT_ID"},
+		{reportoracle.TmallRqtgHourly, model.PermissionTmallRqtgRead, "PLAN_ID"},
 		{reportoracle.TmallSycmHourly, model.PermissionTmallSycmRead, "PRODUCT_ID"},
 		{reportoracle.TmallSycmOverviewHourly, model.PermissionTmallSycmRead, "SECTION_NAME"},
 	} {
@@ -60,7 +61,7 @@ func TestOpenTmallHourlyQueryAuthorizesAndPreservesBatch(t *testing.T) {
 }
 
 func TestOpenTmallHourlyQueryRejectsInvalidBatchBeforeOracle(t *testing.T) {
-	for _, dataset := range []reportoracle.TmallDataset{reportoracle.TmallQztgHourly, reportoracle.TmallSycmHourly, reportoracle.TmallSycmOverviewHourly} {
+	for _, dataset := range []reportoracle.TmallDataset{reportoracle.TmallQztgHourly, reportoracle.TmallRqtgHourly, reportoracle.TmallSycmHourly, reportoracle.TmallSycmOverviewHourly} {
 		for _, batch := range []string{"", "2026110413", "202611041330", "202602301300", "202611042400"} {
 			t.Run(string(dataset)+"/"+batch, func(t *testing.T) {
 				service := newOpenTmallQueryService(func(context.Context, reportoracle.TmallDataset, reportoracle.TmallQuery) ([]reportoracle.TmallRow, error) {
@@ -76,7 +77,7 @@ func TestOpenTmallHourlyQueryRejectsInvalidBatchBeforeOracle(t *testing.T) {
 }
 
 func TestOpenTmallHourlyQueryHandlesAccessOutageAndEmptyResult(t *testing.T) {
-	for _, dataset := range []reportoracle.TmallDataset{reportoracle.TmallSycmHourly, reportoracle.TmallSycmOverviewHourly} {
+	for _, dataset := range []reportoracle.TmallDataset{reportoracle.TmallRqtgHourly, reportoracle.TmallSycmHourly, reportoracle.TmallSycmOverviewHourly} {
 		for _, test := range []struct {
 			name           string
 			allowed        bool

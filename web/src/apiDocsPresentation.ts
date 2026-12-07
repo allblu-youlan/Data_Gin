@@ -9,7 +9,7 @@ const knownOperationIds = new Set([
   'bojun-orders', 'bojun-order-details', 'bojun-products', 'bojun-sync-status',
   'bojun-stores', 'bojun-stocks', 'bojun-stock-snapshots', 'bojun-product-infos',
   'business-payments', 'tmall-orders-realtime', 'tmall-sycm', 'tmall-sycm-hourly',
-  'tmall-qztg', 'tmall-qztg-hourly', 'tmall-tot',
+  'tmall-qztg', 'tmall-qztg-hourly', 'tmall-rqtg-hourly', 'tmall-tot',
   'monitoring-hourly', 'monitoring-daily', 'monitoring-areas',
 ])
 
@@ -18,6 +18,7 @@ const operationLabels: Record<string, string> = {
   'tmall-sycm-hourly': '商品小时数据',
   'tmall-qztg': '全站推广（日）',
   'tmall-qztg-hourly': '全站推广（小时）',
+  'tmall-rqtg-hourly': '人群推广计划（小时）',
   'tmall-orders-realtime': '订单明细（小时）',
   'tmall-tot': '投放资料（日）',
   'weather-history-day': '历史单日实况',

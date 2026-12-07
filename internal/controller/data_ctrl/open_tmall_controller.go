@@ -51,6 +51,11 @@ func (controller *OpenTmallController) QueryQztgHourly(c *gin.Context) {
 	controller.queryHourly(c, reportoracle.TmallQztgHourly)
 }
 
+// QueryRqtgHourly 按数据所属整点查询天猫人群推广计划。
+func (controller *OpenTmallController) QueryRqtgHourly(c *gin.Context) {
+	controller.queryHourly(c, reportoracle.TmallRqtgHourly)
+}
+
 // QuerySycmHourly 天猫生意参谋商品ID数据-小时维度查询。
 func (controller *OpenTmallController) QuerySycmHourly(c *gin.Context) {
 	controller.queryHourly(c, reportoracle.TmallSycmHourly)

@@ -46,6 +46,7 @@ func TestOpenTmallRoutesRequireTheirOwnPermission(t *testing.T) {
 		{"sycm/hourly", model.PermissionTmallSycmRead, reportoracle.TmallDataset("sycm_hourly")},
 		{"sycm/overview/hourly", model.PermissionTmallSycmRead, reportoracle.TmallDataset("sycm_overview_hourly")},
 		{"qztg/hourly", model.PermissionTmallQztgRead, reportoracle.TmallDataset("qztg_hourly")},
+		{"rqtg/hourly", model.PermissionTmallRqtgRead, reportoracle.TmallRqtgHourly},
 	} {
 		t.Run(route.path, func(t *testing.T) {
 			for _, test := range []struct {

@@ -35,4 +35,5 @@ func registerOpenTmallRoutesWithLimiters(
 	group.POST("/sycm/hourly/query", middleware.RequirePermission(model.PermissionTmallSycmRead), userRouteLimiter, controller.QuerySycmHourly)
 	group.POST("/sycm/overview/hourly/query", middleware.RequirePermission(model.PermissionTmallSycmRead), userRouteLimiter, controller.QuerySycmOverviewHourly)
 	group.POST("/qztg/hourly/query", middleware.RequirePermission(model.PermissionTmallQztgRead), userRouteLimiter, controller.QueryQztgHourly)
+	group.POST("/rqtg/hourly/query", middleware.RequirePermission(model.PermissionTmallRqtgRead), userRouteLimiter, controller.QueryRqtgHourly)
 }

@@ -51,6 +51,32 @@ func TestOpenTmallQztgHourlyControllerReturnsNumericMetricsAndTextIdentifiers(t 
 	}
 }
 
+func TestOpenTmallRqtgHourlyControllerReturnsSnapshotBatch(t *testing.T) {
+	const batch = "202612071500"
+	const download = "2026-12-07 16:04:24"
+	service := &fakeOpenTmallQueryService{items: []reportoracle.TmallRow{{
+		"BATCH_NO": batch, "DOWNLOAD_TIME": download, "PLAN_ID": "001", "PRODUCT_ID": "009",
+	}}}
+	response := performOpenTmallControllerRequest(service, "/api/open/tmall/rqtg/hourly/query",
+		`{"batchNo":"202612071500","filters":{"PLAN_ID":"001"}}`)
+	if response.Code != http.StatusOK || service.dataset != reportoracle.TmallRqtgHourly ||
+		service.request.BatchNo != batch || service.request.Filters["PLAN_ID"] != "001" {
+		t.Fatalf("status=%d service=%+v", response.Code, service)
+	}
+	var payload struct {
+		Data struct {
+			Items []map[string]string `json:"items"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Data.Items) != 1 || payload.Data.Items[0]["BATCH_NO"] != batch ||
+		payload.Data.Items[0]["DOWNLOAD_TIME"] != download || payload.Data.Items[0]["PRODUCT_ID"] != "009" {
+		t.Fatalf("unexpected snapshot: %s", response.Body.String())
+	}
+}
+
 func TestOpenTmallHourlyControllerMapsBatchAndPagination(t *testing.T) {
 	page, size := 2, 25
 	want := requestbody.OpenTmallQueryRequest{
