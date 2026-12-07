@@ -143,3 +143,55 @@ test('切换参数后移除绑定指标及其表达式旧值，保留独立固�
   const values=snapshotValues(saved,{...saved,parameters:[{...p,value:'B'}]},snapshot)
   assert.deepEqual([...values.keys()],['first/C1'])
 })
+
+test('命名分组按实际成员一次收起和展开，间隔与相邻行独立', async () => {
+  const { hideRowGroup, toggleRowGroup, renameRowGroup, sectionRowGroups, gridRows, resizedSection } = await import('../.test-dist/tableBoard/grid.js')
+  const section = resizedSection(newBoard().layout.sections[0], 10, 2)
+  const withFirst = hideRowGroup(section, [8, 2, 3], '  经营活动  ')
+  const both = hideRowGroup(withFirst, [4, 5], '其他活动')
+  const [a,b] = sectionRowGroups(both)
+  assert.deepEqual(a, {first:2,last:8,rows:[2,3,8],name:'经营活动'})
+  assert.deepEqual(b, {first:4,last:5,name:'其他活动'})
+  assert.deepEqual(both.hiddenRows, [2,3,4,5,8])
+  assert.equal(both.cells, section.cells)
+  assert.deepEqual(gridRows(both, true), [1,a,b,6,7,9,10])
+  const opened = toggleRowGroup(both, a, false)
+  assert.deepEqual(opened.hiddenRows, [4,5])
+  assert.deepEqual(gridRows(opened, true), [1,a,2,3,b,6,7,8,9,10])
+  assert.deepEqual(toggleRowGroup(opened, a, true).hiddenRows, both.hiddenRows)
+  const renamed = renameRowGroup(opened, a, '周末活动')
+  assert.equal(renamed.rowGroups[0].name, '周末活动')
+  assert.deepEqual(renamed.hiddenRows, [4,5])
+  assert.deepEqual(renamed.rowGroups[1], b)
+  assert.throws(() => hideRowGroup(renamed, [1,8], '新组'), /周末活动/)
+  assert.deepEqual(resizedSection(renamed, 7, 2).rowGroups, [{first:2,last:3,name:'周末活动'},b])
+  assert.deepEqual(resizedSection(renamed, 1, 2).rowGroups, undefined)
+})
+
+test('旧隐藏行可直接重命名，行号支持列表和区间并拒绝无效输入', async () => {
+  const { renameRowGroup, toggleRowGroup, sectionRowGroups, parseRowNumbers } = await import('../.test-dist/tableBoard/grid.js')
+  const section = { ...newBoard().layout.sections[0], hiddenRows:[2,3] }
+  const [legacy] = sectionRowGroups(section)
+  const named = renameRowGroup(section, legacy, '旧分组')
+  assert.deepEqual(named.rowGroups, [{first:2,last:3,name:'旧分组'}])
+  assert.deepEqual(named.hiddenRows, [2,3])
+  assert.deepEqual(toggleRowGroup(named, legacy, false).hiddenRows, undefined)
+  assert.deepEqual(parseRowNumbers(' 10-12， 2–5,8 ', 12), [2,3,4,5,8,10,11,12])
+  for (const text of ['', '2--4', '2.5', '0,2', '12-13', '4-2', '2-4,4', '1,,2']) {
+    assert.throws(() => parseRowNumbers(text, 12))
+  }
+  assert.throws(() => renameRowGroup(named, legacy, '😀'.repeat(101)), /100/)
+  assert.equal(renameRowGroup(named,legacy,' ').rowGroups[0].name,undefined)
+})
+
+test('解除离散分组只恢复该组成员，保留其他组及原数据，恢复行可以重新编组', async () => {
+  const { hideRowGroup, removeRowGroup } = await import('../.test-dist/tableBoard/grid.js')
+  const base = newBoard().layout.sections[0]
+  const first = hideRowGroup(base, [2,5], '旧项目')
+  const withOther = hideRowGroup(first, [3,4], '保留组')
+  const updated = removeRowGroup(withOther, withOther.rowGroups[0])
+  assert.deepEqual(updated.hiddenRows, [3,4])
+  assert.deepEqual(updated.rowGroups, [{first:3,last:4,name:'保留组'}])
+  assert.equal(updated.cells, base.cells)
+  assert.deepEqual(hideRowGroup(updated, [1,2,5], '新项目').hiddenRows, [1,2,3,4,5])
+})

@@ -169,3 +169,21 @@ test('空值和非空算符不取固定值，也不绑定看板参数', () => {
     assert.throws(parse)
   }
 })
+
+test('导入命名和离散行分组按实际成员校验名称、边界及冲突', () => {
+  const {layout} = newBoard()
+  const section = layout.sections[0]
+  const parse = () => parseBoardConfig(JSON.stringify({layout})).layout.sections[0]
+  section.rowGroups = [{first:2,last:5,rows:[5,2],name:'😀'.repeat(100)}, {first:3,last:4}]
+  assert.deepEqual(parse().rowGroups,section.rowGroups)
+  section.rowGroups = [{first:1,last:2,name:null,rows:null}]
+  assert.deepEqual(parse().rowGroups,[{first:1,last:2}])
+  for (const bad of [
+    [{first:1,last:3,rows:[]}], [{first:1,last:3,rows:[1,2]}], [{first:1,last:3,rows:[1,3,3]}],
+    [{first:1,last:3,rows:[1,2.5,3]}], [{first:1,last:3,rows:[1,3]},{first:2,last:3,rows:[2,3]}],
+    [{first:1,last:2,name:12}], [{first:1,last:2,name:'😀'.repeat(101)}],
+  ]) {
+    section.rowGroups = bad
+    assert.throws(parse,/行分组/)
+  }
+})

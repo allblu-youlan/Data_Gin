@@ -1,12 +1,12 @@
-import { Fragment, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { renderParameterText } from './parameters'
 import { Link2 } from 'lucide-react'
 import { Button } from '../ui'
 import { addressOf, periods } from './formula'
 import { columnName } from './clipboard'
-import { gridRows, gridWidth, sectionRowGroups } from './grid'
+import { describeRows, gridRows, gridWidth, groupMembers } from './grid'
 import { fitScale, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
-import { resolveCell, type BoardParameter, type BoardCell, type Period, type BoardSection, type BoardValues, type DisplayCell } from './types'
+import { resolveCell, type BoardParameter, type BoardCell, type Period, type RowGroup, type BoardSection, type BoardValues, type DisplayCell } from './types'
 import styles from './BoardCanvas.module.css'
 
 type Props = {
@@ -18,8 +18,8 @@ type Props = {
   zoom: Zoom
   selection?: BoardSelection
   onSelectRows: (number: number, extend: boolean, toggle: boolean) => void
-  onCollapseRows: (first: number, last: number) => void
-  onShowRows: (first: number, last: number) => void
+  onToggleGroup: (group: RowGroup, hide: boolean) => void
+  onRenameGroup: (group: RowGroup) => void
   onSelect: (point: Point, extend: boolean, origin?: Point) => void
   onEdit: (row: number, column: number) => void
   onPaste: (row: number, column: number, text: string, token?: string) => void
@@ -27,11 +27,11 @@ type Props = {
   onChangePeriods: (top: number, left: number, bottom: number, right: number, period: Period, rows?: number[]) => void
 }
 
-export function SectionGrid({ section, parameters, values, display, editing, zoom, selection, onSelectRows, onCollapseRows, onShowRows, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
+export function SectionGrid({ section, parameters, values, display, editing, zoom, selection, onSelectRows, onToggleGroup, onRenameGroup, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
   const width = gridWidth(section)
-  const rows = gridRows(section)
+  const rows = gridRows(section, editing)
   const visibleRows = rows.filter((item): item is number => typeof item === 'number')
-  const openGroups = new Map(sectionRowGroups(section).map(group => [visibleRows.find(n => group.first <= n && n <= group.last), group]))
+  const hidden = new Set(section.hiddenRows)
   const drag = useRef<{ id: number; origin: Point; last: Point } | null>(null)
   const dragged = useRef(false)
   const viewport = useRef<HTMLDivElement>(null)
@@ -175,25 +175,25 @@ export function SectionGrid({ section, parameters, values, display, editing, zoo
         <tbody>{rows.map(item => {
           if (typeof item !== 'number') {
             if (!editing) return null
-            const label = item.first === item.last ? `第${item.first}行` : `第${item.first}–${item.last}行`
-            return <tr key={'gap-' + item.first} className={styles.hiddenRows}><td colSpan={width + 1}>
-              <div><span>{label}已隐藏</span>
-                <Button aria-label={'展开查看' + label} onClick={() => {
-                  onShowRows(item.first, item.last)
-                  requestAnimationFrame(() => cellButton(item.first, 0)?.focus())
-                }}>展开查看</Button>
+            const members = groupMembers(item)
+            const range = '第' + describeRows(members) + '行'
+            const label = item.name || range
+            const hiddenCount = members.filter(n => hidden.has(n)).length
+            const action = hiddenCount ? '展开查看' : '再次收起'
+            const state = hiddenCount === members.length ? '已隐藏' : hiddenCount ? '部分隐藏' : '已展开'
+            return <tr key={'group-' + item.first} className={styles.hiddenRows}><td colSpan={width + 1}>
+              <div><strong title={label}>{label}</strong>{item.name && <span title={range}>{range}</span>}
+                <span>{members.length} 行 · {state}</span>
+                <Button aria-label={action + label} onClick={() => {
+                  onToggleGroup(item, !hiddenCount)
+                  if (hiddenCount) requestAnimationFrame(() => cellButton(item.first, 0)?.focus({ preventScroll: true }))
+                }}>{action}</Button>
+                <Button aria-label={'重命名' + label} onClick={() => onRenameGroup(item)}>重命名</Button>
               </div>
             </td></tr>
           }
           const r = item - 1
-          const group = editing && openGroups.get(item)
-          const label = group && (group.first === group.last ? `第${group.first}行` : `第${group.first}–${group.last}行`)
-          return <Fragment key={item}>{group && <tr className={styles.hiddenRows}><td colSpan={width + 1}>
-            <div><span>{label}已展开</span>
-              <Button aria-label={'再次收起' + label} onClick={() => onCollapseRows(group.first, group.last)}>再次收起</Button>
-            </div>
-          </td></tr>}
-          <tr data-row-number={item} data-first-visible={item === visibleRows[0] || undefined}>
+          return <tr key={item} data-row-number={item} data-first-visible={item === visibleRows[0] || undefined}>
             {editing && <th scope="row"><button type="button" className={styles.rowNumber} aria-label={`选择第${item}行`}
               tabIndex={r === row ? 0 : -1} aria-pressed={selection?.rows?.includes(item) ?? false}
               onClick={event => onSelectRows(item, event.shiftKey, event.ctrlKey || event.metaKey)}
@@ -222,7 +222,7 @@ export function SectionGrid({ section, parameters, values, display, editing, zoo
                 </button> : <span className={styles.value}>{value}</span>}
               </td>
             })}
-          </tr></Fragment>
+          </tr>
         })}</tbody>
       </table>
     </div>

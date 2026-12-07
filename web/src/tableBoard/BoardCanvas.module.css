@@ -114,6 +114,12 @@
   position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px;
   padding-inline: 8px; white-space: nowrap; font-size: 11px;
 }
+.hiddenRows strong, .hiddenRows span[title] {
+  max-width: min(22ch, 20vw); overflow: hidden; text-overflow: ellipsis;
+}
+.ungroup { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ungroup small { color: var(--color-text-secondary); }
+.hiddenRows strong { color: var(--color-text); }
 .hiddenRows button { min-height: 22px; padding: 0 6px; font-size: 11px; }
 .value, .grid .cell {
   box-sizing: border-box;
