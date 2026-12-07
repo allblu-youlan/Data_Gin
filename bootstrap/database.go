@@ -166,7 +166,7 @@ func applySupplementalSchemaMigrations(db *gorm.DB) error {
 	if err := applyQimaiSalesSyncIndexMigration(db); err != nil {
 		return err
 	}
-	if err := applyOpenMonitoringPermissionMigration(db); err != nil {
+	if err := applyModulePermissions(db); err != nil {
 		return err
 	}
 	const version = "2026-11-26-table-boards-v1"

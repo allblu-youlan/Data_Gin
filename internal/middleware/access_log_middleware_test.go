@@ -289,3 +289,38 @@ func TestAccessLogSanitizesStructuredResponseBodies(t *testing.T) {
 		t.Fatalf("sanitized response=%q", got)
 	}
 }
+
+func TestAssetAccessLogKeepsRecordValuesOutOfLogs(t *testing.T) {
+	if config.Instance() == nil {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("app: {}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		config.NewConfig("", dir+string(os.PathSeparator))
+	}
+	cfg := config.Instance()
+	origPath := cfg.Get("cfg.upload.static_fs_relative_path")
+	cfg.Set("cfg.upload.static_fs_relative_path", "/uploads/")
+	core, logs := observer.New(zap.InfoLevel)
+	origLogger := logger.Logger
+	logger.Logger = zap.New(core)
+	t.Cleanup(func() { logger.Logger = origLogger; cfg.Set("cfg.upload.static_fs_relative_path", origPath) })
+	route := "/api/v1/data-assets/systems/:id/members/:memberId/rows/search"
+	path := "/api/v1/data-assets/systems/1/members/2/rows/search"
+	engine := gin.New()
+	engine.Use(AccessLog())
+	engine.POST(route, func(c *gin.Context) { c.JSON(200, gin.H{"customer": "private-name"}) })
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("POST", path, strings.NewReader(`{"filters":[{"value":"private-key"}]}`))
+	r.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(w, r)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "private-name") || logs.Len() != 1 {
+		t.Fatal(w.Code, logs.Len())
+	}
+	fields := logs.All()[0].ContextMap()
+	for _, key := range []string{"request_body", "response_body"} {
+		if _, ok := fields[key]; ok {
+			t.Fatalf("资产请求含正文日志字段 %s", key)
+		}
+	}
+}

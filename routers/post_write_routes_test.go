@@ -55,6 +55,7 @@ func TestAllWriteRoutesHaveAuthenticatedPOSTAliases(t *testing.T) {
 	apiData(router.Group("/api"))
 	registerAccessRoutes(router.Group("/api"))
 	registerTableEmailRoutes(router.Group("/api"))
+	registerDataAssets(router.Group("/api"))
 	routes := make(map[string]gin.RouteInfo)
 	for _, route := range router.Routes() {
 		routes[route.Method+" "+route.Path] = route
@@ -90,8 +91,8 @@ func TestAllWriteRoutesHaveAuthenticatedPOSTAliases(t *testing.T) {
 			}
 		})
 	}
-	if writeCount != 49 {
-		t.Fatalf("registered write route count = %d, want 49", writeCount)
+	if writeCount != 58 {
+		t.Fatalf("registered write route count = %d, want 58", writeCount)
 	}
 }
 

@@ -28,6 +28,9 @@ import { canViewNavigationItem, resolveAccessibleNavigationItem } from './naviga
 export type NavKey =
   | 'business_overview'
   | 'sales_summary'
+  | 'asset_systems'
+  | 'asset_catalog'
+  | 'asset_tags'
   | 'overview'
   | 'etl_monitor'
   | 'runs'
@@ -101,6 +104,14 @@ export const navGroups: NavGroup[] = [
       { key: 'youzan_distribution', label: '有赞分销', description: '每日拉取与手动补拉', icon: <Download aria-hidden="true" /> },
     ],
   },
+  {
+    label: '数据资产',
+    items: [
+      { key: 'asset_systems', label: '业务系统', description: '按系统浏览业务记录与关联', icon: <Building2 aria-hidden="true" /> },
+      { key: 'asset_catalog', label: '资产目录', description: 'Oracle 表、字段及业务释义', icon: <Database aria-hidden="true" /> },
+      { key: 'asset_tags', label: '标签管理', description: '维护资产标签层级', icon: <ListChecks aria-hidden="true" /> },
+    ],
+  },
   { label: '数据服务', items: [
     { key: 'mall_weather', label: '商场天气', description: '实况、趋势与预警', icon: <CloudSun aria-hidden="true" /> },
     { key: 'passenger_flow', label: '监控客流', description: '小时客流图表与 XLSX 下载', icon: <ChartColumn aria-hidden="true" /> },
@@ -172,6 +183,7 @@ export const navGroups: NavGroup[] = [
 const navItems = navGroups.flatMap((group) => group.items)
 const navKeys = navItems.map((item) => item.key)
 const compactWorkspaceKeys = new Set<NavKey>([
+  'asset_systems', 'asset_catalog', 'asset_tags',
   'access_management', 'sources', 'receive', 'pull_records', 'backfill', 'youzan_distribution', 'rules', 'processed',
   'methods', 'destinations', 'tasks', 'push_policy', 'overview', 'etl_monitor', 'runs', 'delivery_logs', 'step_runs', 'business_overview', 'sales_summary', 'store_info',
   'mall_weather', 'passenger_flow', 'report_catalog', 'report_configuration', 'report_query', 'report_exports', 'table_board', 'excel_jobs',

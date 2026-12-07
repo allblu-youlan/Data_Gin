@@ -15,6 +15,7 @@ const BojunBackfillPage = lazy(() => import('../backfillPages/BojunBackfillPage'
 const YouzanDistributionPage = lazy(() => import('../backfillPages/YouzanDistributionPage').then((module) => ({ default: module.YouzanDistributionPage })))
 const BusinessOverviewPage = lazy(() => import('../businessOverviewPages/BusinessOverviewPage').then((module) => ({ default: module.BusinessOverviewPage })))
 const PassengerFlowPage = lazy(() => import('../passengerFlow/PassengerMonitorPage').then((module) => ({ default: module.PassengerMonitorPage })))
+const AssetWorkspace = lazy(() => import('../dataAssets/AssetWorkspace'))
 const SalesSummaryPage = lazy(() => import('../salesSummary/SalesSummaryPage').then((module) => ({ default: module.SalesSummaryPage })))
 const DeliveryTasksPage = lazy(() => import('../configurationPages/DeliveryTasksPage/DeliveryTasksPage').then((module) => ({ default: module.DeliveryTasksPage })))
 const DestinationsPage = lazy(() => import('../configurationPages/DestinationsPage/DestinationsPage').then((module) => ({ default: module.DestinationsPage })))
@@ -113,6 +114,8 @@ function WorkspacePage(props: WorkspaceRouterProps) {
     return <PageCanvas><FeedbackState kind="error" title="当前账号无可访问页面" description="请联系管理员为账号分配至少一项页面查看权限。" /></PageCanvas>
   }
 
+  if (activeNav === 'asset_systems' || activeNav === 'asset_catalog' || activeNav === 'asset_tags')
+    return <AssetWorkspace key={actorID} section={activeNav} client={client} permissions={permissions} />
   if (activeNav === 'business_overview') return <BusinessOverviewPage client={client} />
   if (activeNav === 'sales_summary') return <SalesSummaryPage
     client={client}

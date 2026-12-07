@@ -116,3 +116,24 @@ func TestYouzanPermissionsAreGrantableWithDeclaredHierarchy(t *testing.T) {
 		})
 	}
 }
+
+func TestAssetPermissionSeedsRemainConsoleAdminOnly(t *testing.T) {
+	required := map[string]bool{"asset.read": false, "asset.records.read": false, "asset.manage": false, "asset.admin": false, "asset.writeback": false}
+	for _, p := range PermissionCatalog() {
+		if p.Code == model.PermissionTableBoardUse && defaultRoleIncludesPermission(model.RoleCodeOperator, p) {
+			t.Fatal("operator received table board permission")
+		}
+		if _, asset := required[p.Code]; !asset {
+			continue
+		}
+		required[p.Code] = true
+		if p.APIGrantable || !defaultRoleIncludesPermission(model.RoleCodeSuperAdmin, p) || !defaultRoleIncludesPermission(model.RoleCodeAdmin, p) || defaultRoleIncludesPermission(model.RoleCodeOperator, p) || defaultRoleIncludesPermission(model.RoleCodeViewer, p) {
+			t.Errorf("unexpected default grant for %s", p.Code)
+		}
+	}
+	for code, present := range required {
+		if !present {
+			t.Errorf("missing permission %s", code)
+		}
+	}
+}

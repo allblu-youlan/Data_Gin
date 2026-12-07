@@ -19,6 +19,11 @@ type permissionSeed struct {
 }
 
 var accessPermissionSeeds = []permissionSeed{
+	{"asset.read", "查看资产目录", "数据资产", "查看已授权范围的元数据", "LOW", false, 850},
+	{"asset.records.read", "读取资产记录", "数据资产", "按系统成员、行和列策略查看源库数据", "HIGH", false, 851},
+	{"asset.manage", "维护资产释义", "数据资产", "更新释义、业务资料、标签和采集任务", "MEDIUM", false, 852},
+	{"asset.admin", "配置数据资产", "数据资产", "管理范围、范围授权、业务系统和关系", "HIGH", false, 853},
+	{"asset.writeback", "写回源库注释", "数据资产", "将选定的中文释义写回 Oracle", "HIGH", false, 854},
 	{model.PermissionSystemAccountRead, "查看账号", "系统管理", "查看控制台与开放 API 账号", "MEDIUM", false, 10},
 	{model.PermissionSystemAccountManage, "管理账号", "系统管理", "创建、编辑、启停和重置账号", "HIGH", false, 20},
 	{model.PermissionSystemRoleRead, "查看角色", "系统管理", "查看角色和权限矩阵", "MEDIUM", false, 30},
@@ -191,7 +196,7 @@ func defaultRoleIncludesPermission(roleCode string, permission model.Permission)
 	case model.RoleCodeSuperAdmin, model.RoleCodeAdmin:
 		return true
 	case model.RoleCodeOperator:
-		return permission.Module != "系统管理" && permission.Code != model.PermissionTableBoardUse && permission.Code != model.PermissionWeatherRawRead && !isOfficeMentionPermission(permission.Code)
+		return permission.Module != "数据资产" && permission.Module != "系统管理" && permission.Code != model.PermissionTableBoardUse && permission.Code != model.PermissionWeatherRawRead && !isOfficeMentionPermission(permission.Code)
 	case model.RoleCodeViewer:
 		switch permission.Code {
 		case model.PermissionBusinessOverviewRead, model.PermissionMallRead, model.PermissionWeatherRead, model.PermissionSourceRead, model.PermissionPipelineRead, model.PermissionDeliveryRead, model.PermissionDataRead, model.PermissionExcelRead, model.PermissionReportRead, model.PermissionOfficeMessageRead:
