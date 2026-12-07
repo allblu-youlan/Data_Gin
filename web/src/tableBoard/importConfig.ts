@@ -1,5 +1,5 @@
 import { orderedSections } from './sections.js'
-import { maxCells, maxColumns, maxRows, maxSections } from './grid.js'
+import { groupMembers, maxCells, maxColumns, maxRows, maxSections } from './grid.js'
 import { filterOperators, validateBoardParameters } from './parameters.js'
 import { periods } from './formula.js'
 import type { BoardFilter, BoardLayout, BoardSource, Mapping, Metric } from './types'
@@ -88,7 +88,22 @@ export function parseBoardConfig(text:string):ImportedConfig {
         check(object(group) && typeof group.first === 'number' && typeof group.last === 'number' &&
           Number.isInteger(group.first) && Number.isInteger(group.last) && group.first >= 1 && group.first <= group.last && group.last <= height,
           '行分组必须是区块范围内的整数行号区间。')
-        for (let row = group.first; row <= group.last; row++) {
+        if (group.name == null || group.name === '') delete group.name
+        else {
+          check(typeof group.name === 'string', '行分组名称须为文本。')
+          const name = group.name.trim()
+          check([...name].length <= 100, '行分组名称最多 100 个字符。')
+          if (name) group.name = name
+          else delete group.name
+        }
+        if (group.rows == null) delete group.rows
+        else {
+          check(Array.isArray(group.rows) && group.rows.length > 0 && group.rows.length <= height &&
+            group.rows.every(n => Number.isInteger(n) && n >= 1 && n <= height) &&
+            Math.min(...group.rows) === group.first && Math.max(...group.rows) === group.last, '行分组成员必须是区块内的行号，且与首末行相符。')
+        }
+        const members = group.rows as number[] | undefined
+        for (const row of groupMembers({first:group.first, last:group.last, rows:members})) {
           check(!used.has(row), '行分组不能重复或重叠。')
           used.add(row)
         }

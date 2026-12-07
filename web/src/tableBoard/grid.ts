@@ -21,7 +21,7 @@ export function resizedCells(section: BoardSection, rows: number, columns: numbe
 export function resizedSection(section: BoardSection, rows: number, columns: number): BoardSection {
   const hiddenRows = section.hiddenRows?.filter(number => number <= rows)
   const rowGroups = section.rowGroups?.filter(group => group.first <= rows)
-    .map(group => ({ first: group.first, last: Math.min(group.last, rows) }))
+    .map(group => makeRowGroup(groupMembers(group).filter(n => n <= rows), group.name))
   return { ...section, cells: resizedCells(section, rows, columns),
     hiddenRows: hiddenRows?.length ? hiddenRows : undefined, rowGroups: rowGroups?.length ? rowGroups : undefined }
 }
@@ -36,10 +36,69 @@ export function rowRanges(numbers: Iterable<number>): RowGroup[] {
   return ranges
 }
 
+
+export function groupMembers(group: RowGroup): number[] {
+  return group.rows ? [...group.rows].sort((a, b) => a - b)
+    : Array.from({ length: group.last - group.first + 1 }, (_, i) => group.first + i)
+}
+
+export function describeRows(numbers: number[]) {
+  return rowRanges(numbers).map(({ first, last }) => first === last ? String(first) : first + '–' + last).join(', ')
+}
+
+export function parseRowNumbers(input: string, height: number): number[] {
+  const rows = new Set<number>()
+  for (const part of input.split(/[,，、]/)) {
+    const match = /^(\d+)\s*([-–—]\s*(\d+))?$/.exec(part.trim())
+    if (!match) throw new Error('请输入行号或区间，例如 2-5, 8, 10-12。')
+    const first = Number(match[1]), last = Number(match[3] ?? match[1])
+    if (first < 1 || last < first || last > height) throw new Error(`行号须在 1 至 ${height} 之间，区间从小到大填写。`)
+    for (let n = first; n <= last; n++) {
+      if (rows.has(n)) throw new Error('重复选择了第 ' + n + ' 行。')
+      rows.add(n)
+    }
+  }
+  return [...rows].sort((a, b) => a - b)
+}
+
+function makeRowGroup(rows: number[], name?: string): RowGroup {
+  const first = rows[0], last = rows[rows.length - 1]
+  const label = name?.trim()
+  if (label && [...label].length > 100) throw new Error('行分组名称最多 100 个字符。')
+  return { first, last, ...(rows.length === last - first + 1 ? {} : { rows }), ...(label ? { name: label } : {}) }
+}
+
+export function hideRowGroup(section: BoardSection, members: number[], name?: string): BoardSection {
+  const rows = [...new Set(members)].sort((a, b) => a - b)
+  if (!rows.length || rows.some(n => !Number.isInteger(n) || n < 1 || n > section.cells.length)) throw new Error('请选择区块范围内的行号。')
+  const groups = sectionRowGroups(section)
+  const selected = new Set(rows)
+  const conflict = groups.find(group => groupMembers(group).some(row => selected.has(row)))
+  if (conflict) throw new Error('所选行已属于「' + (conflict.name || '第' + describeRows(groupMembers(conflict)) + '行') + '」。请使用原分组的展开、收起或重命名操作。')
+  const group = makeRowGroup(rows, name)
+  return toggleRowGroup({ ...section, rowGroups: [...groups, group] }, group, true)
+}
+
+export function toggleRowGroup(section: BoardSection, group: RowGroup, hide: boolean): BoardSection {
+  const hidden = new Set(section.hiddenRows)
+  for (const row of groupMembers(group)) {
+    if (hide) hidden.add(row)
+    else hidden.delete(row)
+  }
+  return { ...section, hiddenRows: hidden.size ? [...hidden].sort((a, b) => a - b) : undefined,
+    rowGroups: sectionRowGroups(section) }
+}
+
+export function renameRowGroup(section: BoardSection, group: RowGroup, name: string): BoardSection {
+  const groups = sectionRowGroups(section).map(item => item.first === group.first ? makeRowGroup(groupMembers(item), name) : item)
+  return { ...section, rowGroups: groups }
+}
+
 // Older layouts only have hiddenRows. Keep adjacent explicit groups independent.
 export function sectionRowGroups(section: BoardSection): RowGroup[] {
   const saved = section.rowGroups ?? []
-  const ungrouped = (section.hiddenRows ?? []).filter(number => !saved.some(g => g.first <= number && number <= g.last))
+  const members = new Set(saved.flatMap(groupMembers))
+  const ungrouped = (section.hiddenRows ?? []).filter(number => !members.has(number))
   return [...saved, ...rowRanges(ungrouped)].sort((a, b) => a.first - b.first)
 }
 
@@ -52,7 +111,8 @@ export function setRowsHidden(section: BoardSection, first: number, last: number
   }
   let groups = sectionRowGroups(section)
   if (hide) {
-    const overlap = groups.filter(group => first <= group.last && group.first <= last)
+    const overlap = groups.filter(group => groupMembers(group).some(row => first <= row && row <= last))
+    if (overlap.some(group => group.name || group.rows)) throw new Error('请通过已有行分组收起这些行。')
     const merged = { first: Math.min(first, ...overlap.map(g => g.first)), last: Math.max(last, ...overlap.map(g => g.last)) }
     groups = [...groups.filter(group => !overlap.includes(group)), merged].sort((a, b) => a.first - b.first)
   }
@@ -60,18 +120,16 @@ export function setRowsHidden(section: BoardSection, first: number, last: number
     rowGroups: groups.length ? groups : undefined }
 }
 
-export function gridRows(section: BoardSection): (number | RowGroup)[] {
+export function gridRows(section: BoardSection, includeExpandedGroups = false): (number | RowGroup)[] {
   const hidden = new Set(section.hiddenRows)
-  const starts = new Set(sectionRowGroups(section).map(group => group.first))
+  const groups = sectionRowGroups(section)
+  const markers = includeExpandedGroups ? groups : groups.flatMap(group => rowRanges(groupMembers(group).filter(n => hidden.has(n))))
+  const starts = new Map(markers.map(group => [group.first, group]))
   const rows: (number | RowGroup)[] = []
   for (let number = 1; number <= section.cells.length; number++) {
-    if (!hidden.has(number)) {
-      rows.push(number)
-      continue
-    }
-    const first = number
-    while (hidden.has(number + 1) && !starts.has(number + 1)) number++
-    rows.push({ first, last: number })
+    const marker = starts.get(number)
+    if (marker) rows.push(marker)
+    if (!hidden.has(number)) rows.push(number)
   }
   return rows
 }
