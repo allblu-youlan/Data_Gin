@@ -104,8 +104,9 @@ func TestBoardHiddenRowsInSnapshotDownloads(t *testing.T) {
 	layout := tableboard.Layout{
 		Foreground: "#000000", Background: "#ffffff", Sources: []tableboard.Source{},
 		Sections: []tableboard.Section{
-			{ID: "child", ParentID: "root", Title: "明细", HiddenRows: []int{2},
-				Cells: [][]tableboard.Cell{expr("=1/4"), expr("=1/2"), expr("=SUM(A1:A2)")}},
+			{ID: "child", ParentID: "root", Title: "明细", HiddenRows: []int{1, 3},
+				RowGroups: []tableboard.RowGroup{{First: 1, Last: 3, Rows: []int{1, 3}, Name: "组成项"}},
+				Cells:     [][]tableboard.Cell{expr("=1/4"), expr("=1/2"), expr("=SUM(A1:A2)"), expr("=A3")}},
 			{ID: "root", Title: "汇总", HiddenRows: []int{1},
 				Cells: [][]tableboard.Cell{{{Kind: "text", Text: "隐藏标题行"}}}},
 		},
@@ -118,7 +119,7 @@ func TestBoardHiddenRowsInSnapshotDownloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	layout.Sections[0].HiddenRows[0] = 3
+	layout.Sections[0].HiddenRows[0] = 2
 	stored, err := json.Marshal(snapshot)
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +132,7 @@ func TestBoardHiddenRowsInSnapshotDownloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(data), "\ufeff汇总\n明细\n25.00%\n75.00%\n"; got != want {
+	if got, want := string(data), "\ufeff汇总\n明细\n50.00%\n75.00%\n"; got != want {
 		t.Errorf("CSV rows or total = %q, want %q", got, want)
 	}
 	data, err = RenderBoardXLSX(reopened)
@@ -150,9 +151,10 @@ func TestBoardHiddenRowsInSnapshotDownloads(t *testing.T) {
 		address, display, raw string
 	}{
 		{"1 汇总", 1, false, "A1", "隐藏标题行", "隐藏标题行"},
-		{"2 明细", 1, true, "A1", "25.00%", "0.25"},
-		{"2 明细", 2, false, "A2", "50.00%", "0.5"},
-		{"2 明细", 3, true, "A3", "75.00%", "0.75"},
+		{"2 明细", 1, false, "A1", "25.00%", "0.25"},
+		{"2 明细", 2, true, "A2", "50.00%", "0.5"},
+		{"2 明细", 3, false, "A3", "75.00%", "0.75"},
+		{"2 明细", 4, true, "A4", "75.00%", "0.75"},
 	} {
 		visible, err := book.GetRowVisible(item.sheet, item.row)
 		if err != nil || visible != item.visible {

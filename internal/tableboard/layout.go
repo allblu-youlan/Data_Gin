@@ -43,10 +43,13 @@ type Section struct {
 	Cells      [][]Cell   `json:"cells"`
 }
 
-// RowGroup remembers an inclusive, one-based range even while its rows are visible.
+// RowGroup remembers physical rows even while they are visible. Without Rows,
+// the group contains the entire inclusive, one-based range from First to Last.
 type RowGroup struct {
-	First int `json:"first"`
-	Last  int `json:"last"`
+	First int    `json:"first"`
+	Last  int    `json:"last"`
+	Name  string `json:"name,omitempty"`
+	Rows  []int  `json:"rows,omitempty"`
 }
 
 type CellStyle struct {
@@ -200,7 +203,19 @@ func (s Section) validateRowGroups() error {
 		if group.First < 1 || group.Last < group.First || group.Last > len(s.Cells) {
 			return fmt.Errorf("行分组 %d 至 %d 的范围无效", group.First, group.Last)
 		}
-		for row := group.First; row <= group.Last; row++ {
+		if group.Name != "" && !validName(group.Name) {
+			return errors.New("分组名称需要 1 至 100 个字符")
+		}
+		rows := group.Rows
+		if rows == nil {
+			rows = make([]int, group.Last-group.First+1)
+			for i := range rows {
+				rows[i] = group.First + i
+			}
+		} else if len(rows) == 0 || slices.Min(rows) != group.First || slices.Max(rows) != group.Last {
+			return fmt.Errorf("行分组的成员与范围 %d 至 %d 不符", group.First, group.Last)
+		}
+		for _, row := range rows {
 			if grouped[row] {
 				return fmt.Errorf("第 %d 行属于多个行分组", row)
 			}

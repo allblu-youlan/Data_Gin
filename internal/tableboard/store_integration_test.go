@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -50,8 +51,14 @@ func TestMySQLStoreOwnerAndRevision(t *testing.T) {
 	ctx := t.Context()
 	t.Cleanup(func() { db.Where("owner_id = ?", ownerID).Delete(&model.TableBoard{}) })
 	in := Input{Name: "演示看板", Layout: sampleLayout()}
-	in.Layout.Sections[0].HiddenRows = []int{1}
-	in.Layout.Sections[0].RowGroups = []RowGroup{{First: 1, Last: 1}}
+	section := &in.Layout.Sections[0]
+	section.Cells = append(section.Cells, section.Cells[0], section.Cells[0])
+	section.HiddenRows = []int{1, 3}
+	groups := []RowGroup{{First: 1, Last: 3, Name: "自营渠道", Rows: []int{1, 3}}}
+	section.RowGroups = groups
+	if err := in.Validate(true); err != nil {
+		t.Fatal(err)
+	}
 	board, err := first.Save(ctx, 0, in)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +74,8 @@ func TestMySQLStoreOwnerAndRevision(t *testing.T) {
 	if err := json.Unmarshal([]byte(got.Layout), &saved); err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Sections) != 1 || !slices.Equal(saved.Sections[0].HiddenRows, []int{1}) {
+	if len(saved.Sections) != 1 || !slices.Equal(saved.Sections[0].HiddenRows, []int{1, 3}) ||
+		!reflect.DeepEqual(saved.Sections[0].RowGroups, groups) {
 		t.Fatalf("stored hidden rows: %s", got.Layout)
 	}
 	if _, err := other.Get(ctx, board.ID); !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -108,7 +116,7 @@ func TestMySQLStoreOwnerAndRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(reopened.Sections) != 1 || len(reopened.Sections[0].HiddenRows) != 0 ||
-		!slices.Equal(reopened.Sections[0].RowGroups, []RowGroup{{First: 1, Last: 1}}) {
+		!reflect.DeepEqual(reopened.Sections[0].RowGroups, groups) {
 		t.Fatalf("stored expanded group: %s", expanded.Layout)
 	}
 	if err := first.Delete(ctx, board.ID, 1); !errors.Is(err, ErrConflict) {
