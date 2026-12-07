@@ -37,6 +37,7 @@ var openAPIPermissionGroups = []PermissionGroup{
 		Children: []PermissionDefinition{
 			{Code: PermissionTmallSycmRead, Name: "天猫生意参谋查询", Description: "查询生意参谋商品订单与首页概况数据"},
 			{Code: PermissionTmallQztgRead, Name: "天猫全站推广查询", Description: "查询全站推广商品数据"},
+			{Code: PermissionTmallRqtgRead, Name: "天猫人群推广查询", Description: "按整点批次查询人群推广计划"},
 			{Code: PermissionTmallTotRead, Name: "天猫商品汇总查询", Description: "查询商品汇总数据"},
 			{Code: PermissionTmallOrdersRead, Name: "天猫订单商品明细查询", Description: "实时查询订单商品明细数据"},
 		},

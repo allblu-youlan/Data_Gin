@@ -19,6 +19,8 @@ func TestParentGrantsCoverOnlyTheirDeclaredChildren(t *testing.T) {
 		{"tmall parent", model.PermissionTmallRead, model.PermissionTmallRead, true},
 		{"tmall sycm", model.PermissionTmallRead, model.PermissionTmallSycmRead, true},
 		{"tmall qztg", model.PermissionTmallRead, model.PermissionTmallQztgRead, true},
+		{"tmall rqtg", model.PermissionTmallRead, model.PermissionTmallRqtgRead, true},
+		{"qztg cannot grant rqtg", model.PermissionTmallQztgRead, model.PermissionTmallRqtgRead, false},
 		{"tmall total", model.PermissionTmallRead, model.PermissionTmallTotRead, true},
 		{"tmall orders", model.PermissionTmallRead, model.PermissionTmallOrdersRead, true},
 		{"youzan orders", "youzan.read", "youzan.orders.read", true},
@@ -188,7 +190,7 @@ func TestAccountProfileExpandsParentPermissionForNavigation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{model.PermissionTmallRead, model.PermissionTmallSycmRead, model.PermissionTmallQztgRead, model.PermissionTmallTotRead, model.PermissionTmallOrdersRead, model.PermissionBojunOrderRead}
+	want := []string{model.PermissionTmallRead, model.PermissionTmallSycmRead, model.PermissionTmallQztgRead, model.PermissionTmallRqtgRead, model.PermissionTmallTotRead, model.PermissionTmallOrdersRead, model.PermissionBojunOrderRead}
 	sort.Strings(want)
 	if !reflect.DeepEqual(profile.Permissions, want) {
 		t.Fatalf("profile permissions = %v, want %v", profile.Permissions, want)
