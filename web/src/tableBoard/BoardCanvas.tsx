@@ -12,10 +12,11 @@ import { SectionEditor } from './SectionEditor'
 import { SectionIndex } from './SectionIndex'
 import { moveSection, orderedSections, removeSection } from './sections'
 import { paintSelection, selectBoardRow, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
+import { RowGroupDialog } from './RowGroupDialog'
 import { SectionGrid } from './SectionGrid'
 import { parseClipboardTable } from './clipboard'
-import { gridWidth, maxSections, pasteRange, rowRanges, setRowsHidden, writeBlock, type CopiedRange } from './grid'
-import type { BoardCell, BoardLayout, BoardSection, BoardValues, CellStyle, DisplayCell } from './types'
+import { describeRows, gridWidth, groupMembers, maxSections, pasteRange, setRowsHidden, toggleRowGroup, writeBlock, type CopiedRange } from './grid'
+import type { BoardCell, BoardLayout, BoardSection, BoardValues, CellStyle, DisplayCell, RowGroup } from './types'
 import styles from './BoardCanvas.module.css'
 
 type Props = { asOf?: string; client: ReportCenterClient; display?: Map<string, DisplayCell>; layout: BoardLayout; onChange: (layout: BoardLayout) => void; values: BoardValues; editing: boolean }
@@ -29,6 +30,8 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
   const [activeId, setActiveId] = useState('')
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const [sectionDraft, setSectionDraft] = useState<{ id?: string } | null>(null)
+  const [rowDialog, setRowDialog] = useState<{ id: string; selected: number[]; group?: RowGroup } | null>(null)
+  const rowDialogSection = rowDialog && layout.sections.find(section => section.id === rowDialog.id)
   const [manage,setManage] = useState(false)
   const [batch,setBatch] = useState(false)
   const [undo,setUndo] = useState<{previous:BoardSection;applied:BoardSection} | null>(null)
@@ -46,8 +49,9 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
     focus && target.cells[focus.row]?.[focus.column] && selection.rows?.some(n => n > target.cells.length || target.hiddenRows?.includes(n)) !== true ? selection : undefined
   const range = validSelection && selectionBounds(validSelection)
   const rowSelection = validSelection?.rows
-  const selectedGroups = rowSelection ? rowRanges(rowSelection) : range ? [{ first: range.top + 1, last: range.bottom + 1 }] : []
-  const rowLabel = selectedGroups.map(group => group.first === group.last ? group.first : group.first + '–' + group.last).join('、')
+  const selectedRows = rowSelection ?? (range ? Array.from({ length: range.bottom - range.top + 1 }, (_, i) => range.top + 1 + i)
+    .filter(row => !target?.hiddenRows?.includes(row)) : [])
+  const rowLabel = rowSelection && describeRows(rowSelection)
   const focusStyle = validSelection && target?.cells[validSelection.focus.row]?.[validSelection.focus.column]?.style
   const paletteDisabled = colorScope === 'selection' && !range
 
@@ -111,11 +115,10 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
       <Button disabled={!validSelection || !!rowSelection} onClick={() => {
         if (validSelection) setCursor({ id: validSelection.id, ...validSelection.focus })
       }}><Pencil/>编辑所选格</Button>
-      <Button disabled={!range} onClick={() => {
-        if (!target || !range) return
-        replace(selectedGroups.reduce((section, group) => setRowsHidden(section, group.first, group.last, true), target))
-        setSelection(null)
-      }}>隐藏所选行</Button>
+      <Button disabled={!active} onClick={() => {
+        const section = target ?? active
+        if (section) setRowDialog({ id: section.id, selected: selectedRows })
+      }}>隐藏行</Button>
       {layout.sections.some(section => section.hiddenRows?.length) && <Button onClick={() => {
         const sections = layout.sections.map(section => section.hiddenRows?.length
           ? setRowsHidden(section, 1, section.cells.length, false) : section)
@@ -154,14 +157,12 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
         <SectionGrid parameters={layout.parameters} onSelectRows={(number, extend, toggle) => {
           setActiveId(section.id)
           setSelection(previous => selectBoardRow(section, number, previous, extend, toggle))
-        }} onCollapseRows={(first, last) => {
-          replace(setRowsHidden(section, first, last, true))
-          setSelection(null)
-        }} onShowRows={(first, last) => {
-          replace(setRowsHidden(section, first, last, false))
+        }} onToggleGroup={(group, hide) => {
+          replace(toggleRowGroup(section, group, hide))
           setActiveId(section.id)
-          setSelection({ id: section.id, anchor: { row: last - 1, column: 0 }, focus: { row: first - 1, column: 0 } })
-        }}
+          setSelection(hide ? null : { id: section.id, rows: groupMembers(group),
+            anchor: { row: group.first - 1, column: 0 }, focus: { row: group.first - 1, column: gridWidth(section) - 1 } })
+        }} onRenameGroup={group => setRowDialog({ id: section.id, selected: [], group })}
           zoom={zoom} selection={validSelection?.id === section.id ? validSelection : undefined}
           onSelect={(point, extend, origin) => selectCell(section.id, point, extend, origin)} display={display} editing={editing} section={section} values={values}
           onPaste={(r, c, text, token) => paste(section, r, c, text, token)}
@@ -179,6 +180,12 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
           onEdit={(row, column) => { setActiveId(section.id); setCursor({ id: section.id, row, column }) }} />
       </section>
     })}</div>
+    {editing && rowDialog && rowDialogSection && <RowGroupDialog section={rowDialogSection} selectedRows={rowDialog.selected}
+      group={rowDialog.group} onClose={() => setRowDialog(null)} onApply={section => {
+        replace(section)
+        if (!rowDialog.group) setSelection(null)
+        setRowDialog(null)
+      }}/>}
     {editing && !manage && !batch && cursor && current && <CellEditor parameters={layout.parameters} reportDate={layout.reportDate} startFormula={cursor.formula} result={display?.get(cursor.id + '/' + addressOf(cursor.row,cursor.column))} asOf={asOf} client={client} metrics={layout.metrics ?? []} onManage={()=>{setCursor({...cursor,formula:true});setManage(true)}} onBatch={()=>setBatch(true)} key={`${cursor.id}-${cursor.row}-${cursor.column}`} section={current}
       sources={layout.sources} values={values} row={cursor.row} column={cursor.column} onClose={() => setCursor(null)}
       onWrite={block => write(current, cursor.row, cursor.column, block)} />}

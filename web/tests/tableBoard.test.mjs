@@ -183,3 +183,15 @@ test('旧隐藏行可直接重命名，行号支持列表和区间并拒绝无�
   assert.throws(() => renameRowGroup(named, legacy, '😀'.repeat(101)), /100/)
   assert.equal(renameRowGroup(named,legacy,' ').rowGroups[0].name,undefined)
 })
+
+test('解除离散分组只恢复该组成员，保留其他组及原数据，恢复行可以重新编组', async () => {
+  const { hideRowGroup, removeRowGroup } = await import('../.test-dist/tableBoard/grid.js')
+  const base = newBoard().layout.sections[0]
+  const first = hideRowGroup(base, [2,5], '旧项目')
+  const withOther = hideRowGroup(first, [3,4], '保留组')
+  const updated = removeRowGroup(withOther, withOther.rowGroups[0])
+  assert.deepEqual(updated.hiddenRows, [3,4])
+  assert.deepEqual(updated.rowGroups, [{first:3,last:4,name:'保留组'}])
+  assert.equal(updated.cells, base.cells)
+  assert.deepEqual(hideRowGroup(updated, [1,2,5], '新项目').hiddenRows, [1,2,3,4,5])
+})
