@@ -41,7 +41,7 @@ func TestNormalizeTmallHourlyQueryRequiresDataHour(t *testing.T) {
 }
 
 func TestNormalizeTmallDailyQueryRejectsBatch(t *testing.T) {
-	for _, dataset := range []TmallDataset{TmallSycm, TmallQztg, TmallTot} {
+	for _, dataset := range []TmallDataset{TmallSycm, TmallQztg, TmallRqtg, TmallTot} {
 		t.Run(string(dataset), func(t *testing.T) {
 			_, err := NormalizeTmallQuery(dataset, TmallQuery{BatchNo: "202611041300", StartDate: "2026-11-04", EndDate: "2026-11-04", PageSize: 50})
 			if err == nil || !strings.Contains(err.Error(), "batchNo") {
