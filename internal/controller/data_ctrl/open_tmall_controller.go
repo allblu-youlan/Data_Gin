@@ -42,6 +42,15 @@ func (controller *OpenTmallController) QueryQztg(c *gin.Context) {
 	controller.query(c, reportoracle.TmallQztg)
 }
 
+// QueryRqtg 按付款日期查询人群推广商品数据。
+func (controller *OpenTmallController) QueryRqtg(c *gin.Context) {
+	if c.ContentType() != "application/json" {
+		writeOpenTmallError(c, data_svc.ErrOpenTmallInvalidQuery)
+		return
+	}
+	controller.query(c, reportoracle.TmallRqtg)
+}
+
 func (controller *OpenTmallController) QueryTot(c *gin.Context) {
 	controller.query(c, reportoracle.TmallTot)
 }
@@ -49,6 +58,11 @@ func (controller *OpenTmallController) QueryTot(c *gin.Context) {
 // QueryQztgHourly 天猫全站推广数据-小时维度查询。
 func (controller *OpenTmallController) QueryQztgHourly(c *gin.Context) {
 	controller.queryHourly(c, reportoracle.TmallQztgHourly)
+}
+
+// QueryRqtgHourly 按数据所属整点查询天猫人群推广计划。
+func (controller *OpenTmallController) QueryRqtgHourly(c *gin.Context) {
+	controller.queryHourly(c, reportoracle.TmallRqtgHourly)
 }
 
 // QuerySycmHourly 天猫生意参谋商品ID数据-小时维度查询。

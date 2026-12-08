@@ -24,8 +24,11 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 			Schemas map[string]struct {
 				Required   []string `json:"required"`
 				Properties map[string]struct {
-					Type     string `json:"type"`
-					Nullable bool   `json:"nullable"`
+					Type         string `json:"type"`
+					Nullable     bool   `json:"nullable"`
+					OracleType   string `json:"x-oracle-data-type"`
+					OracleLength int    `json:"x-oracle-data-length"`
+					MaxBytes     int    `json:"x-max-utf8-bytes"`
 				} `json:"properties"`
 			} `json:"schemas"`
 		} `json:"components"`
@@ -45,6 +48,8 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 		{"tmall-sycm-overview-hourly", "SycmOverviewHourly", reportoracle.TmallDataset("sycm_overview_hourly")},
 		{"tmall-qztg", "Qztg", reportoracle.TmallQztg},
 		{"tmall-qztg-hourly", "QztgHourly", reportoracle.TmallQztgHourly},
+		{"tmall-rqtg", "Rqtg", reportoracle.TmallRqtg},
+		{"tmall-rqtg-hourly", "RqtgHourly", reportoracle.TmallRqtgHourly},
 	} {
 		t.Run(test.id, func(t *testing.T) {
 			var operation *Operation
@@ -104,6 +109,14 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 					}
 				} else if field == nil || field.Type != wantType || !field.Required || field.Nullable || !exists || property.Type != wantType || property.Nullable || !required[column.Name] || !exampleExists || !exampleMatchesType(exampleValue, wantType) {
 					t.Errorf("missing or invalid response field %s", column.Name)
+				}
+				if test.dataset == reportoracle.TmallRqtg {
+					if property.OracleType != column.DataType || property.OracleLength != column.Length {
+						t.Errorf("%s source type or length differs from Oracle metadata", column.Name)
+					}
+					if column.Filterable && filterSchema.Properties[column.Name].MaxBytes != column.Length {
+						t.Errorf("%s filter byte limit differs from its source width", column.Name)
+					}
 				}
 				if column.Filterable {
 					filterCount++

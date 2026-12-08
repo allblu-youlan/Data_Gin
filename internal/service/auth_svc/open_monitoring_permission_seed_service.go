@@ -32,12 +32,20 @@ func SyncOpenMonitoringPermissionSeeds(ctx context.Context, tx *gorm.DB) error {
 }
 
 func SyncTableBoardPermission(ctx context.Context, tx *gorm.DB) error {
+	return syncCatalogPermission(ctx, tx, model.PermissionTableBoardUse, []string{model.RoleCodeAdmin, model.RoleCodeSuperAdmin})
+}
+
+func SyncTmallRqtgPermission(ctx context.Context, tx *gorm.DB) error {
+	return syncCatalogPermission(ctx, tx, model.PermissionTmallRqtgRead, []string{model.RoleCodeAdmin, model.RoleCodeOperator})
+}
+
+func syncCatalogPermission(ctx context.Context, tx *gorm.DB, code string, roleCodes []string) error {
 	for _, permission := range PermissionCatalog() {
-		if permission.Code == model.PermissionTableBoardUse {
-			return syncPermissionSubset(ctx, tx, []model.Permission{permission}, []string{model.RoleCodeAdmin, model.RoleCodeSuperAdmin})
+		if permission.Code == code {
+			return syncPermissionSubset(ctx, tx, []model.Permission{permission}, roleCodes)
 		}
 	}
-	return fmt.Errorf("table board permission missing from catalog")
+	return fmt.Errorf("permission %s missing from catalog", code)
 }
 
 func syncPermissionSubset(ctx context.Context, tx *gorm.DB, permissions []model.Permission, roleCodes []string) error {

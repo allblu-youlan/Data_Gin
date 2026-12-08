@@ -18,8 +18,10 @@ const (
 	TmallOrders             TmallDataset = "orders"
 	TmallSycm               TmallDataset = "sycm"
 	TmallQztg               TmallDataset = "qztg"
+	TmallRqtg               TmallDataset = "rqtg"
 	TmallTot                TmallDataset = "tot"
 	TmallQztgHourly         TmallDataset = "qztg_hourly"
+	TmallRqtgHourly         TmallDataset = "rqtg_hourly"
 	TmallSycmHourly         TmallDataset = "sycm_hourly"
 	TmallSycmOverviewHourly TmallDataset = "sycm_overview_hourly"
 )
@@ -52,7 +54,7 @@ type TmallColumn struct {
 
 type tmallTable struct {
 	name          string
-	payDateLayout string
+	payDateLayout string // For a daily dataset, empty means PAY_DATE is an Oracle DATE.
 	columns       []TmallColumn
 }
 
@@ -77,7 +79,7 @@ func NormalizeTmallQuery(dataset TmallDataset, query TmallQuery) (TmallQuery, er
 		}
 	} else if query.StartTime != "" || query.EndTime != "" || query.TimeField != "" {
 		return TmallQuery{}, fmt.Errorf("time range is only supported for realtime orders")
-	} else if dataset == TmallQztgHourly || dataset == TmallSycmHourly || dataset == TmallSycmOverviewHourly {
+	} else if dataset == TmallRqtgHourly || dataset == TmallQztgHourly || dataset == TmallSycmHourly || dataset == TmallSycmOverviewHourly {
 		if query.StartDate != "" || query.EndDate != "" {
 			return TmallQuery{}, fmt.Errorf("startDate and endDate are not supported for hourly tmall datasets")
 		}
@@ -169,8 +171,14 @@ func buildTmallQuery(table tmallTable, query TmallQuery) (string, []any) {
 	} else {
 		start, _ := time.Parse("2006-01-02", query.StartDate)
 		end, _ := time.Parse("2006-01-02", query.EndDate)
-		statement += "\nWHERE a.PAY_DATE >= :1 AND a.PAY_DATE < :2"
-		arguments = []any{start.Format(table.payDateLayout), end.AddDate(0, 0, 1).Format(table.payDateLayout)}
+		layout := table.payDateLayout
+		if layout == "" {
+			statement += "\nWHERE a.PAY_DATE >= TO_DATE(:1, 'YYYY-MM-DD') AND a.PAY_DATE < TO_DATE(:2, 'YYYY-MM-DD')"
+			layout = time.DateOnly
+		} else {
+			statement += "\nWHERE a.PAY_DATE >= :1 AND a.PAY_DATE < :2"
+		}
+		arguments = []any{start.Format(layout), end.AddDate(0, 0, 1).Format(layout)}
 		orderBy = "a.PAY_DATE, a.ID"
 	}
 	names := make([]string, 0, len(query.Filters))

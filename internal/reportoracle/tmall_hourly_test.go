@@ -11,7 +11,7 @@ import (
 )
 
 func TestNormalizeTmallHourlyQueryRequiresDataHour(t *testing.T) {
-	for _, dataset := range []TmallDataset{TmallQztgHourly, TmallSycmHourly, TmallSycmOverviewHourly} {
+	for _, dataset := range []TmallDataset{TmallQztgHourly, TmallSycmHourly, TmallSycmOverviewHourly, TmallRqtgHourly} {
 		t.Run(string(dataset), func(t *testing.T) {
 			for _, batch := range []string{"202611041300", "202611040000", "202402292300", " 202611041300 "} {
 				t.Run(batch, func(t *testing.T) {
@@ -41,7 +41,7 @@ func TestNormalizeTmallHourlyQueryRequiresDataHour(t *testing.T) {
 }
 
 func TestNormalizeTmallDailyQueryRejectsBatch(t *testing.T) {
-	for _, dataset := range []TmallDataset{TmallSycm, TmallQztg, TmallTot} {
+	for _, dataset := range []TmallDataset{TmallSycm, TmallQztg, TmallRqtg, TmallTot} {
 		t.Run(string(dataset), func(t *testing.T) {
 			_, err := NormalizeTmallQuery(dataset, TmallQuery{BatchNo: "202611041300", StartDate: "2026-11-04", EndDate: "2026-11-04", PageSize: 50})
 			if err == nil || !strings.Contains(err.Error(), "batchNo") {
@@ -56,6 +56,7 @@ func TestTmallHourlyQueryValidatesDimensionsAndPagination(t *testing.T) {
 		dataset TmallDataset
 		filters map[string]string
 	}{
+		{TmallRqtgHourly, map[string]string{"PLAN_ID": "001", "PLAN_GROUP": strings.Repeat("组", 64), "STATUS": strings.Repeat("态", 32)}},
 		{TmallQztgHourly, map[string]string{"PRODUCT_ID": "001", "PLAN_ID": "002", "PLAN_GROUP_ID": "003", "STATUS": "正在推广"}},
 		{TmallSycmHourly, map[string]string{"PRODUCT_ID": "001", "ITEM_NO": "A01", "CATEGORY_NAME": "外套", "PRODUCT_STATUS": "在售"}},
 		{TmallSycmOverviewHourly, map[string]string{"SECTION_NAME": "首页", "MENU_NAME": "数据概览", "DATA_POINT": "实时", "DIMENSION_NAME": "本店", "DATE_RANGE": "2026-11-13"}},

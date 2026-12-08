@@ -31,6 +31,7 @@ func TestOpenTmallQueryAuthorizesEachDatasetAndPaginates(t *testing.T) {
 	}{
 		{reportoracle.TmallSycm, model.PermissionTmallSycmRead},
 		{reportoracle.TmallQztg, model.PermissionTmallQztgRead},
+		{reportoracle.TmallRqtg, model.PermissionTmallRqtgRead},
 		{reportoracle.TmallTot, model.PermissionTmallTotRead},
 	} {
 		t.Run(string(test.dataset), func(t *testing.T) {

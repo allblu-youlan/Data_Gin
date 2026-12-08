@@ -17,6 +17,7 @@ const (
 	PermissionBojunStockRead       = "bojun.stock.read"
 	PermissionTmallSycmRead        = "tmall.sycm.read"
 	PermissionTmallQztgRead        = "tmall.qztg.read"
+	PermissionTmallRqtgRead        = "tmall.rqtg.read"
 	PermissionTmallTotRead         = "tmall.tot.read"
 	PermissionTmallOrdersRead      = "tmall.orders.read"
 	PermissionYouzanOrdersRead     = "youzan.orders.read"
@@ -38,6 +39,7 @@ var mallWeatherAdminPermissions = [...]string{
 	PermissionBojunStockRead,
 	PermissionTmallSycmRead,
 	PermissionTmallQztgRead,
+	PermissionTmallRqtgRead,
 	PermissionTmallTotRead,
 	PermissionTmallOrdersRead,
 	PermissionYouzanOrdersRead,

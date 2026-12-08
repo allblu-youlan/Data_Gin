@@ -58,6 +58,7 @@ func TestOpenTmallControllerSelectsDatasetAndReturnsEnvelope(t *testing.T) {
 	}{
 		{"sycm", reportoracle.TmallSycm},
 		{"qztg", reportoracle.TmallQztg},
+		{"rqtg", reportoracle.TmallRqtg},
 		{"tot", reportoracle.TmallTot},
 	} {
 		t.Run(test.path, func(t *testing.T) {
@@ -173,10 +174,12 @@ func performOpenTmallControllerRequest(service OpenTmallQueryService, path, body
 	router.POST("/api/open/tmall/orders/realtime/query", controller.QueryOrdersRealtime)
 	router.POST("/api/open/tmall/sycm/query", controller.QuerySycm)
 	router.POST("/api/open/tmall/qztg/query", controller.QueryQztg)
+	router.POST("/api/open/tmall/rqtg/query", controller.QueryRqtg)
 	router.POST("/api/open/tmall/tot/query", controller.QueryTot)
 	router.POST("/api/open/tmall/sycm/hourly/query", controller.QuerySycmHourly)
 	router.POST("/api/open/tmall/sycm/overview/hourly/query", controller.QuerySycmOverviewHourly)
 	router.POST("/api/open/tmall/qztg/hourly/query", controller.QueryQztgHourly)
+	router.POST("/api/open/tmall/rqtg/hourly/query", controller.QueryRqtgHourly)
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	recorder := httptest.NewRecorder()

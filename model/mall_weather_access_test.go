@@ -4,8 +4,8 @@ import "testing"
 
 func TestMallWeatherAdminPermissions(t *testing.T) {
 	permissions := MallWeatherAdminPermissions()
-	if len(permissions) != 18 {
-		t.Fatalf("MallWeatherAdminPermissions() len = %d, want 18", len(permissions))
+	if len(permissions) != 19 {
+		t.Fatalf("MallWeatherAdminPermissions() len = %d, want 19", len(permissions))
 	}
 
 	seen := make(map[string]struct{}, len(permissions))
@@ -24,7 +24,7 @@ func TestMallWeatherAdminPermissions(t *testing.T) {
 	if _, exists := seen[PermissionBojunOrderRead]; !exists {
 		t.Fatalf("missing permission %q", PermissionBojunOrderRead)
 	}
-	for _, permission := range []string{"tmall.sycm.read", "tmall.qztg.read", "tmall.tot.read", "tmall.orders.read"} {
+	for _, permission := range []string{"tmall.sycm.read", "tmall.qztg.read", "tmall.rqtg.read", "tmall.tot.read", "tmall.orders.read"} {
 		if _, exists := seen[permission]; !exists {
 			t.Fatalf("missing tmall permission %q", permission)
 		}

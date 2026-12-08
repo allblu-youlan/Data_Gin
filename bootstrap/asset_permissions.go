@@ -12,6 +12,9 @@ func applyModulePermissions(db *gorm.DB) error {
 	if err := applyOpenMonitoringPermissionMigration(db); err != nil {
 		return err
 	}
+	if err := applyTmallRqtgPermissionMigration(db); err != nil {
+		return err
+	}
 	const version = "2026-12-03-asset-permissions"
 	return db.Transaction(func(tx *gorm.DB) error {
 		applied, err := schemaMigrationApplied(tx, version)

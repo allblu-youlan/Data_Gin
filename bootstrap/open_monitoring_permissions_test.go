@@ -80,7 +80,26 @@ func TestOpenMonitoringPermissionMigrationWithoutSystemRoles(t *testing.T) {
 	}
 }
 
+func TestTmallRqtgPermissionMigrationUpgradesExistingCatalogOnce(t *testing.T) {
+	state := newMonitoringPermissionMigrationState(t)
+	state.version = tmallRqtgPermissionMigrationVersion
+	db := newMonitoringPermissionMigrationDB(t, state)
+	if err := applyTmallRqtgPermissionMigration(db); err != nil {
+		t.Fatal(err)
+	}
+	code := model.PermissionTmallRqtgRead
+	if !state.marker || !state.permissions[code] || len(state.permissions) != 2 || len(state.grants) != 4 ||
+		!state.grants["1:"+code] || !state.grants["2:"+code] || !state.grants["9:custom.read"] {
+		t.Fatalf("unexpected permission migration: %+v", state)
+	}
+	writes := state.writes
+	if err := applyTmallRqtgPermissionMigration(db); err != nil || state.writes != writes {
+		t.Fatalf("reapplying migration: writes %d -> %d, error %v", writes, state.writes, err)
+	}
+}
+
 type monitoringPermissionMigrationState struct {
+	version     string
 	t           *testing.T
 	permissions map[string]bool
 	grants      map[string]bool
@@ -92,7 +111,7 @@ type monitoringPermissionMigrationState struct {
 
 func newMonitoringPermissionMigrationState(t *testing.T) *monitoringPermissionMigrationState {
 	return &monitoringPermissionMigrationState{
-		t: t, permissions: map[string]bool{"existing.read": true},
+		version: openMonitoringPermissionMigrationVersion, t: t, permissions: map[string]bool{"existing.read": true},
 		grants: map[string]bool{"1:existing.read": true, "9:custom.read": true},
 		roles:  [][]driver.Value{{int64(1), model.RoleCodeAdmin}, {int64(2), model.RoleCodeOperator}},
 	}
@@ -163,7 +182,7 @@ func (conn *monitoringPermissionMigrationConnection) QueryContext(_ context.Cont
 	}
 	switch {
 	case strings.Contains(query, "FROM `app_schema_versions`"):
-		if len(args) != 1 || args[0].Value != openMonitoringPermissionMigrationVersion {
+		if len(args) != 1 || args[0].Value != state.version {
 			state.t.Fatalf("unexpected marker query: %s %#v", query, args)
 		}
 		count := int64(0)
@@ -201,7 +220,7 @@ func (conn *monitoringPermissionMigrationConnection) ExecContext(_ context.Conte
 				return nil, errors.New("permission catalog must support existing rows")
 			}
 			for _, arg := range args {
-				if code, ok := arg.Value.(string); ok && strings.HasPrefix(code, "monitoring.") {
+				if code, ok := arg.Value.(string); ok && (strings.HasPrefix(code, "monitoring.") || code == model.PermissionTmallRqtgRead) {
 					state.permissions[code] = true
 				}
 			}
@@ -213,7 +232,7 @@ func (conn *monitoringPermissionMigrationConnection) ExecContext(_ context.Conte
 				state.grants[fmt.Sprint(args[i].Value)+":"+fmt.Sprint(args[i+1].Value)] = true
 			}
 		case "app_schema_versions":
-			if len(args) != 2 || args[0].Value != openMonitoringPermissionMigrationVersion {
+			if len(args) != 2 || args[0].Value != state.version {
 				return nil, errors.New("unexpected migration marker")
 			}
 			state.marker = true
