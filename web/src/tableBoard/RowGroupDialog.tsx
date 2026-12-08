@@ -40,7 +40,7 @@ export function RowGroupDialog({ section, selectedRows, group, onApply, onClose 
       <label>行号范围<input ref={rangeInput} value={range} readOnly={!!group} placeholder="例如 2-5, 8, 10-12"
         onChange={e => { setRange(e.target.value); setError('') }} /></label>
       {group && <div className={styles.ungroup}><Button variant="danger" onClick={() => onApply(removeRowGroup(section, group))}>
-        解除分组</Button><small>显示本组行并移除分组，单元格数据保留。</small></div>}
+        取消隐藏</Button><small>显示本组行并移除分组，单元格数据保留。</small></div>}
       {error && <p className={styles.error} role="alert">{error}</p>}
     </form>
   </Dialog>

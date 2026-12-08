@@ -23,6 +23,7 @@ type Props = {
   selection?: BoardSelection
   onSelectRows: (next: BoardSelection | null) => void
   onToggleGroup: (group: RowGroup, hide: boolean) => void
+  onRemoveGroup: (group: RowGroup) => void
   onRenameGroup: (group: RowGroup) => void
   onSelect: (point: Point, extend: boolean, origin?: Point) => void
   onEdit: (row: number, column: number) => void
@@ -31,7 +32,7 @@ type Props = {
   onChangePeriods: (top: number, left: number, bottom: number, right: number, period: Period, rows?: number[]) => void
 }
 
-export function SectionGrid({ section, parameters, values, display, editing, zoom, selection, onSelectRows, onToggleGroup, onRenameGroup, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
+export function SectionGrid({ section, parameters, values, display, editing, zoom, selection, onSelectRows, onToggleGroup, onRemoveGroup, onRenameGroup, onSelect, onEdit, onPaste, onCopy, onChangePeriods }: Props) {
   const width = gridWidth(section)
   const rows = gridRows(section, editing)
   const visibleRows = rows.filter((item): item is number => typeof item === 'number')
@@ -213,6 +214,10 @@ export function SectionGrid({ section, parameters, values, display, editing, zoo
                   onToggleGroup(item, !hiddenCount)
                   if (hiddenCount) requestAnimationFrame(() => cellButton(item.first, 0)?.focus({ preventScroll: true }))
                 }}>{action}</Button>
+                <Button aria-label={'取消隐藏' + label} title="显示本组行并移除分组" onClick={() => {
+                  onRemoveGroup(item)
+                  requestAnimationFrame(() => cellButton(item.first, 0)?.focus({ preventScroll: true }))
+                }}>取消隐藏</Button>
                 <Button aria-label={'重命名' + label} onClick={() => onRenameGroup(item)}>重命名</Button>
               </div>
             </td></tr>
