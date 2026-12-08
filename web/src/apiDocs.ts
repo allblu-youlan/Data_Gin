@@ -62,6 +62,19 @@ export function formatApiFieldDescription(description: string): string {
   }).filter(Boolean).join('\n')
 }
 
+export function getApiSourceFields(operation: ApiOperation): { sourceTable: string; fields: ApiField[] } | undefined {
+  if (operation.id !== 'tmall-rqtg' && operation.id !== 'tmall-rqtg-hourly') return undefined
+  const source = operation.notes?.find(note => note.title === '数据来源')
+  const sourceTable = source?.body.trim().match(/^(?:源表[：:]\s*)?([A-Z][A-Z0-9_]*\.[A-Z][A-Z0-9_]*)\b/)?.[1]
+  const data = operation.responseFields.find(field => field.name === 'data')
+  const fields = data?.children?.find(field => field.name === 'items')?.children
+  if (!sourceTable || !fields?.length) return undefined
+  return {
+    sourceTable,
+    fields: fields.map(field => ({ ...field, description: formatApiFieldDescription(field.description) })),
+  }
+}
+
 function htmlText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
@@ -153,6 +166,7 @@ export function buildApiMarkdown(document: ApiDocument, baseURL: string, operati
     for (const child of group.children) {
       sections.push(`### ${markdownCell(child.name)}`)
       for (const operation of child.operations) {
+        const source = getApiSourceFields(operation)
         const hasRequestBody = operation.method.toUpperCase() !== 'GET' && operation.requestExample !== undefined && operation.requestExample !== null
         sections.push(
           `#### ${markdownCell(operation.title)}`,
@@ -165,7 +179,8 @@ export function buildApiMarkdown(document: ApiDocument, baseURL: string, operati
           '##### cURL 示例',
           markdownCode(buildCurl(operation, baseURL), 'bash'),
           '##### 响应字段',
-          markdownFields(operation.responseFields, false),
+          ...(source ? [`来源表：${source.sourceTable}。data.items[] 含 ${source.fields.length} 个字段。`] : []),
+          markdownFields(source?.fields ?? operation.responseFields, false),
           '##### 响应 JSON',
           markdownCode(formatApiExample(operation, 'response'), 'json'),
           '##### 错误说明',
@@ -216,7 +231,7 @@ export function filterApiGroups(groups: ApiGroup[], query: string, displayText?:
   return directMatches.length ? directMatches : search(true)
 }
 
-export function filterApiFields(fields: ApiField[], query: string): ApiField[] {
+export function filterApiFields(fields: ApiField[], query: string, parentPath = ''): ApiField[] {
   const term = query.trim().toLocaleLowerCase()
   if (!term) return fields
 
@@ -231,7 +246,7 @@ export function filterApiFields(fields: ApiField[], query: string): ApiField[] {
     })
   }
 
-  return filterChildren(fields, '')
+  return filterChildren(fields, parentPath)
 }
 
 export function buildCurl(operation: ApiOperation, baseURL: string): string {

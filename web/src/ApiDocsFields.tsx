@@ -10,6 +10,7 @@ type ApiDocsFieldsProps = {
   id: string
   title: string
   fields: ApiField[]
+  sourceTable?: string
   request?: boolean
   query?: string
 }
@@ -43,11 +44,12 @@ function fieldRowIds(fields: ApiField[], groupId: string): string[] {
   return ids
 }
 
-export default function ApiDocsFields({ id, title, fields, request = false, query = '' }: ApiDocsFieldsProps) {
+export default function ApiDocsFields({ id, title, fields, sourceTable, request = false, query = '' }: ApiDocsFieldsProps) {
   const instanceId = useId()
   const [fieldQuery, setFieldQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
-  const visibleFields = filterApiFields(fields, fieldQuery)
+  const parentPath = sourceTable ? 'data.items[]' : ''
+  const visibleFields = filterApiFields(fields, fieldQuery, parentPath)
   const term = (fieldQuery.trim() || query).trim().toLocaleLowerCase()
   const [expansion, setExpansion] = useState({ query: term, mode: 'default', revision: 0 })
   const mode = expansion.query === term ? expansion.mode : 'default'
@@ -63,11 +65,12 @@ export default function ApiDocsFields({ id, title, fields, request = false, quer
         {expandable && <Button type="button" variant="ghost" size="sm" aria-expanded={expanded} aria-controls={`${groupId}-body`} onClick={() => setExpansion(previous => ({ query: term, mode: expanded ? 'collapsed' : 'expanded', revision: previous.revision + 1 }))}>{expanded ? '全部收起' : '全部展开'}</Button>}
       </div>
     </div>
+    {sourceTable && <p className={styles.fieldSource}>源表 <code>{sourceTable}</code> · 响应路径 <code>{parentPath}</code></p>}
     <div id={`${groupId}-search`} className={styles.fieldSearch} hidden={!searchOpen}>{searchOpen && <Input autoFocus type="search" aria-label={`搜索${title}`} placeholder="字段名称、路径或说明" value={fieldQuery} onChange={event => setFieldQuery(event.currentTarget.value)} />}</div>
     {visibleFields.length ? <Table className={styles.fieldTable} aria-label={title} role="table">
       <TableHeader role="rowgroup"><TableRow role="row"><TableHead role="columnheader">字段</TableHead><TableHead role="columnheader">类型</TableHead><TableHead role="columnheader">含义</TableHead></TableRow></TableHeader>
       <TableBody id={`${groupId}-body`} role="rowgroup">
-        <FieldRows key={`${term}-${expansion.revision}`} fields={visibleFields} groupId={groupId} depth={0} request={request} query={term} expanded={expanded || Boolean(fieldQuery.trim())} expandMatches={mode !== 'collapsed'} />
+        <FieldRows key={`${term}-${expansion.revision}`} fields={visibleFields} groupId={groupId} parentPath={parentPath} depth={0} request={request} query={term} expanded={expanded || Boolean(fieldQuery.trim())} expandMatches={mode !== 'collapsed'} />
       </TableBody>
     </Table> : <p className={styles.fieldMeaning}>{fieldQuery.trim() ? '没有匹配字段，请修改或清除搜索。' : request ? '无需提供参数。' : '暂无响应字段说明。'}</p>}
   </section>

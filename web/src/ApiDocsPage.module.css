@@ -59,6 +59,7 @@
 .sectionHeading h2 span { color: var(--color-text-secondary); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .sectionHeading button { color: var(--color-text-secondary); font-size: 12px; }
 .sectionActions { display: flex; align-items: center; gap: 4px; }
+.fieldSource { font-size: 13px; overflow-wrap: anywhere; }
 .fieldSearch { max-width: 360px; margin-bottom: 12px; }
 .fieldSearch input { box-shadow: none; }
 .fieldTable { table-layout: fixed; border-collapse: collapse; }
@@ -118,8 +119,11 @@
 .permissionGroup { margin-top: 24px; }
 .permissionGroup h3 { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 12px 0; font-size: 15px; border-bottom: 1px solid var(--color-border-strong); }
 .permissionGroup code { color: var(--color-text-secondary); font-weight: 400; overflow-wrap: anywhere; }
-.permissionRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--color-border); font-size: 13px; }
+.permissionRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 16px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--color-border); font-size: 13px; }
+.permissionName { display: grid; gap: 4px; padding-block: 6px; }
+.permissionRow ul { list-style: none; margin: 0; padding: 0; }
 .permissionRow a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--color-text); text-decoration: none; }
+.permissionRow a svg { flex-shrink: 0; }
 .permissionRow a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .muted, .noMatches { color: var(--color-text-secondary); }
 .noMatches { padding: 12px 8px; }
@@ -198,8 +202,7 @@
   .errorTable th:nth-child(2) { width: 24%; }
   .errorTable th, .errorTable td { padding-inline: 4px; font-size: 12px; }
   .errorTable td code { font-size: 11px; }
-  .permissionRow { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-  .permissionRow>code { grid-column: 1; } .permissionRow>a { grid-column: 2; grid-row: 1 / 3; }
+  .permissionRow { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 @media (max-width: 379px) { .menuLabel { display: none; } }
 @media (prefers-reduced-motion: reduce) {
