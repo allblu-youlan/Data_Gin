@@ -42,6 +42,15 @@ func (controller *OpenTmallController) QueryQztg(c *gin.Context) {
 	controller.query(c, reportoracle.TmallQztg)
 }
 
+// QueryRqtg 按付款日期查询人群推广商品数据。
+func (controller *OpenTmallController) QueryRqtg(c *gin.Context) {
+	if c.ContentType() != "application/json" {
+		writeOpenTmallError(c, data_svc.ErrOpenTmallInvalidQuery)
+		return
+	}
+	controller.query(c, reportoracle.TmallRqtg)
+}
+
 func (controller *OpenTmallController) QueryTot(c *gin.Context) {
 	controller.query(c, reportoracle.TmallTot)
 }

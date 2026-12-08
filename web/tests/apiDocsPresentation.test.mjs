@@ -13,6 +13,7 @@ test('shortens known names without losing frequency and detail distinctions', ()
     ['tmall-sycm-hourly', '商品小时数据'],
     ['tmall-qztg', '全站推广（日）'],
     ['tmall-qztg-hourly', '全站推广（小时）'],
+    ['tmall-rqtg', '人群推广商品（日）'],
     ['tmall-rqtg-hourly', '人群推广计划（小时）'],
     ['tmall-orders-realtime', '订单明细（小时）'],
     ['bojun-orders', '订单'],

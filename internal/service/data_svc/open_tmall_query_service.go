@@ -63,7 +63,7 @@ func (service *OpenTmallQueryService) Query(ctx context.Context, actor uint, dat
 		permission = model.PermissionTmallSycmRead
 	case reportoracle.TmallQztg, reportoracle.TmallQztgHourly:
 		permission = model.PermissionTmallQztgRead
-	case reportoracle.TmallRqtgHourly:
+	case reportoracle.TmallRqtg, reportoracle.TmallRqtgHourly:
 		permission = model.PermissionTmallRqtgRead
 	case reportoracle.TmallOrders:
 		permission = model.PermissionTmallOrdersRead

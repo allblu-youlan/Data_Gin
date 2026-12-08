@@ -179,11 +179,40 @@ test('locates the overview hourly contract before references in shared Tmall not
   assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, ' TMALL.SYCM.READ ')), [
     'tmall-sycm', 'tmall-sycm-hourly', 'tmall-sycm-overview-hourly',
   ])
-  assert.equal(operationIDs(filterApiGroups(parsed.groups, '天猫')).length, 8)
-  for (const query of ['人群推广', 'tmall.rqtg.read', '/api/open/tmall/rqtg/hourly/query', 'POSITION_SUCCESS_RATE']) {
+  assert.equal(operationIDs(filterApiGroups(parsed.groups, '天猫')).length, 9)
+  for (const query of ['人群推广', 'tmall.rqtg.read']) {
+    assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, query)), ['tmall-rqtg', 'tmall-rqtg-hourly'])
+  }
+  for (const query of ['/api/open/tmall/rqtg/query', 'AUDIENCE_TYPE']) {
+    assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, query)), ['tmall-rqtg'])
+  }
+  for (const query of ['/api/open/tmall/rqtg/hourly/query', 'POSITION_SUCCESS_RATE']) {
     assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, query)), ['tmall-rqtg-hourly'])
   }
   assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, 'PAYMENT_AMOUNT_CHG')), ['tmall-sycm-overview-hourly'])
+})
+
+test('publishes daily audience filters, timestamps and sourced collection metrics', () => {
+  const daily = tmallOperations.find(item => item.id === 'tmall-rqtg')
+  const spec = JSON.parse(readFileSync(new URL('../../docs/open_tmall_api.openapi.json', import.meta.url), 'utf8'))
+  const { RqtgRow, RqtgFilters, QztgRow, QztgFilters } = spec.components.schemas
+  assert.equal(spec.paths[daily.path.slice('/api'.length)].post['x-required-permission'], daily.permission)
+  assert.deepEqual(Object.keys(RqtgFilters.properties).sort(), [...Object.keys(QztgFilters.properties), 'AUDIENCE_TYPE'].sort())
+  assert.equal(RqtgFilters.properties.AUDIENCE_TYPE['x-max-utf8-bytes'], 20)
+  assert.equal(RqtgRow.properties.PAY_DATE['x-oracle-data-type'], 'DATE')
+  const row = daily.responseExample.data.items[0]
+  assert.match(row.PAY_DATE, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  assert.equal(row.AUDIENCE_TYPE, daily.requestExample.filters.AUDIENCE_TYPE)
+  assert.equal(row.PRODUCT_ID, daily.requestExample.filters.PRODUCT_ID)
+  assert.equal(RqtgRow.properties.FAV_ITEM_CNT.description, '收藏宝贝数')
+  assert.equal(RqtgRow.properties.TOTAL_FAV_CNT.description, '总收藏数')
+  const sourced = Object.entries(RqtgRow.properties).filter(([, item]) => item['x-description-source'])
+  assert.equal(sourced.length, 37)
+  for (const [name, item] of sourced) {
+    assert.equal(item['x-description-source'], 'YL_DBS.ODS_TM_QZTG_PRODUCT_DAY.' + name)
+    assert.equal(item.description, QztgRow.properties[name]['x-oracle-comment'])
+    assert.equal(Object.hasOwn(item, 'x-oracle-comment'), false)
+  }
 })
 
 test('renders overview examples with all 60 source fields and numeric metrics', () => {
