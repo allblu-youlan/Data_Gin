@@ -76,6 +76,23 @@ test('exports every real catalog operation and nested field without shortening n
   assert.equal(text.split('授权说明').length - 1, 1)
 })
 
+test('exports the daily and hourly source dictionaries with complete response JSON in Word', async () => {
+  const catalog = JSON.parse(readFileSync(new URL('../../internal/apidoc/catalog.json', import.meta.url), 'utf8'))
+  const operations = catalog.operations.filter(item => ['tmall-rqtg', 'tmall-rqtg-hourly'].includes(item.id))
+  assert.equal(operations.length, 2)
+  const grouped = { ...catalog, groups: [{ name: '天猫', children: [{ name: '人群推广', operations }] }] }
+  for (const item of operations) {
+    const { text } = await unpack(await buildApiWord(grouped, 'https://api.example.com', item.id))
+    const rows = text.split('响应字段\n')[1].split('\n响应 JSON')[0]
+    const fields = item.responseFields.find(field => field.name === 'data').children.find(field => field.name === 'items').children
+    const table = item.id === 'tmall-rqtg' ? 'YL_DBS.ODS_TM_RQTG_PRODUCT_DAY' : 'YL_DBS.ODS_TM_RQTG_PLAN_HOUR'
+    assert.ok(rows.includes(table))
+    const cells = rows.split('\n含义\n')[1].split('\n')
+    assert.deepEqual(cells.filter((_, index) => index % 3 === 0), fields.map(field => field.name))
+    assert.ok(text.includes(JSON.stringify(item.responseExample, null, 2)))
+  }
+})
+
 test('rejects unknown operation IDs before producing a Word file', async () => {
   await assert.rejects(buildApiWord(document, '', 'missing'), /接口不存在/)
 })

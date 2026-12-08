@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import ApiDocsExportMenu from './ApiDocsExportMenu'
 import ApiDocsFields from './ApiDocsFields'
 import { apiURL } from './apiURL'
-import { buildCurl, filterApiGroups, formatApiExample, parseApiDocument, type ApiDocument, type ApiGroup, type ApiOperation } from './apiDocs'
+import { buildCurl, filterApiGroups, formatApiExample, getApiSourceFields, parseApiDocument, type ApiDocument, type ApiGroup, type ApiOperation } from './apiDocs'
 import { apiOperationLabel, apiOperationTitle } from './apiDocsPresentation'
 import styles from './ApiDocsPage.module.css'
 
@@ -160,6 +160,7 @@ function Directory({ groups, currentID, query, onNavigate, onClear }: { groups: 
 
 function OperationDetail({ operation: op, requestURL, query }: { operation: ApiOperation; requestURL: string; query: string }) {
   const fields = op.requestFields.filter(field => !(field.location === 'header' && ['token', 'content-type'].includes(field.name.toLowerCase())))
+  const source = getApiSourceFields(op)
   const [activeSection, setActiveSection] = useState('request')
   useEffect(() => {
     const onScroll = () => {
@@ -185,7 +186,7 @@ function OperationDetail({ operation: op, requestURL, query }: { operation: ApiO
     </header>
     <nav className={styles.sectionNav} aria-label="本页内容">{sections.map(([id, label]) => <a key={id} href={operationLink(op.id, id)} aria-current={activeSection === id ? 'location' : undefined} onClick={() => { setActiveSection(id); window.document.getElementById(id)?.scrollIntoView({ block: 'start' }) }}>{label}</a>)}</nav>
     <ApiDocsFields key={'request-' + query} id="request" title="请求参数" fields={fields} request query={query} />
-    <ApiDocsFields key={'response-' + query} id="response" title="响应字段" fields={op.responseFields} query={query} />
+    <ApiDocsFields key={'response-' + query} id="response" title="响应字段" fields={source?.fields ?? op.responseFields} sourceTable={source?.sourceTable} query={query} />
     <section id="examples" className={styles.section}><h2>调用示例</h2><Examples operation={op} requestURL={requestURL} /></section>
     <section id="errors" className={styles.section}>
       <h2>错误说明</h2>
@@ -223,13 +224,24 @@ function CodeText({ text, label }: { text: string; label: string }) {
 }
 
 function Authorization({ document, onNavigate }: { document: ApiDocument; onNavigate: () => void }) {
+  const docsURL = new URL(window.location.href)
+  docsURL.searchParams.delete('permission')
+  const docsPath = docsURL.pathname + docsURL.search
   const headers = 'token: dg_open_REPLACE_WITH_YOUR_TOKEN\nContent-Type: application/json'
   return <article className={styles.authorization}>
     <h1>授权说明</h1>
     <section className={styles.section}><h2>获取凭证</h2><p>联系管理员创建开放接口账号，获取以 <code>dg_open_</code> 开头的完整凭证，并开通所需接口权限与数据范围。</p></section>
     <section className={styles.section}><h2>添加请求头</h2><p>将凭证放入 <code>token</code> 请求头，不加 <code>Bearer</code> 前缀。</p><div className={styles.codeBlock}><div className={styles.codeHeading}><h3>通用请求头</h3><CopyButton text={headers} label="复制请求头" /></div><CodeText text={headers} label="通用请求头" /></div></section>
     <section className={styles.section}><h2>接口权限</h2><p>一级权限覆盖所属二级接口；商场、店铺等数据范围仍按账号配置生效。</p>
-      {document.groups.map(group => <div key={group.code} className={styles.permissionGroup}><h3>{group.name}<code>{group.code}</code></h3>{group.children.filter(child => child.operations.length).map(child => <div key={child.code} className={styles.permissionRow}><span>{child.name}</span><code>{child.code}</code><a href={operationLink(child.operations[0].id)} onClick={onNavigate}>查看接口<ArrowRight size={14} aria-hidden="true" /></a></div>)}</div>)}
+      {document.groups.map(group => <div key={group.code} className={styles.permissionGroup}>
+        <h3>{group.name}<code>{group.code}</code></h3>
+        {group.children.filter(child => child.operations.length).map(child => <div key={child.code} className={styles.permissionRow}>
+          <div className={styles.permissionName}><span>{child.name}</span><code>{child.code}</code></div>
+          <ul aria-label={child.name}>{child.operations.map(operation => <li key={operation.id}>
+            <a href={docsPath + operationLink(operation.id)} title={operation.title} onClick={onNavigate}>{apiOperationLabel(operation)}<ArrowRight size={14} aria-hidden="true" /></a>
+          </li>)}</ul>
+        </div>)}
+      </div>)}
     </section>
     <section className={styles.section}><h2>授权失败</h2><p><code>401</code>：检查凭证是否完整、有效。<br /><code>403</code>：检查接口权限及账号数据范围。</p></section>
   </article>

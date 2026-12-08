@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { parseApiDocument, filterApiGroups, filterApiFields, buildCurl, buildApiDocsLink, formatApiFieldType, formatApiFieldDescription, formatApiExample, buildApiMarkdown, apiMarkdownFilename } from '../.test-dist/apiDocs.js'
+import { parseApiDocument, filterApiGroups, filterApiFields, buildCurl, buildApiDocsLink, getApiSourceFields, formatApiFieldType, formatApiFieldDescription, formatApiExample, buildApiMarkdown, apiMarkdownFilename } from '../.test-dist/apiDocs.js'
 
 test('shows public JSON types without database widths or named object schemas', () => {
   const cases = [
@@ -190,6 +190,41 @@ test('locates the overview hourly contract before references in shared Tmall not
     assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, query)), ['tmall-rqtg-hourly'])
   }
   assert.deepEqual(operationIDs(filterApiGroups(parsed.groups, 'PAYMENT_AMOUNT_CHG')), ['tmall-sycm-overview-hourly'])
+})
+
+test('exports the daily and hourly source columns in catalog order with concise meanings', () => {
+  for (const [id, table, count] of [
+    ['tmall-rqtg', 'YL_DBS.ODS_TM_RQTG_PRODUCT_DAY', 91],
+    ['tmall-rqtg-hourly', 'YL_DBS.ODS_TM_RQTG_PLAN_HOUR', 119],
+  ]) {
+    const operation = tmallOperations.find(item => item.id === id)
+    const original = fieldAt(operation.responseFields, ['data', 'items']).children
+    const source = getApiSourceFields(operation)
+    assert.equal(source.sourceTable, table)
+    assert.equal(source.fields.length, count)
+    assert.deepEqual(source.fields.map(field => field.name), original.map(field => field.name))
+    assert.deepEqual(source.fields.map(field => field.description), original.map(field => formatApiFieldDescription(field.description)))
+    assert.ok(original[0].description.includes('Oracle源类型'))
+    const markdown = buildApiMarkdown(tmallDocument, 'https://api.example.com', id)
+    const response = markdown.split('##### 响应字段\n\n')[1].split('\n\n##### 响应 JSON')[0]
+    assert.ok(response.includes(table))
+    assert.ok(response.includes('data.items[]'))
+    const names = response.split('\n').filter(line => line.startsWith('|')).slice(2).map(line => line.split('|')[1].trim())
+    assert.deepEqual(names, original.map(field => field.name))
+    assert.doesNotMatch(response, /Oracle源类型|单位\/格式与使用说明/)
+    assert.ok(markdown.includes(JSON.stringify(operation.responseExample, null, 2)))
+  }
+  const daily = tmallOperations.find(item => item.id === 'tmall-rqtg')
+  assert.equal(getApiSourceFields({ ...daily, notes: [] }), undefined)
+  assert.equal(getApiSourceFields({ ...daily, responseFields: [] }), undefined)
+  assert.equal(getApiSourceFields(tmallOperations.find(item => item.id === 'tmall-qztg')), undefined)
+})
+
+test('finds a flattened daily source field by its full response path', () => {
+  const daily = tmallOperations.find(item => item.id === 'tmall-rqtg')
+  const { fields } = getApiSourceFields(daily)
+  const matches = filterApiFields(fields, 'data.items[].AUDIENCE_TYPE', 'data.items[]')
+  assert.deepEqual(matches.map(field => field.name), ['AUDIENCE_TYPE'])
 })
 
 test('publishes daily audience filters, timestamps and sourced collection metrics', () => {
@@ -389,7 +424,11 @@ test('exports the entire real catalog without truncating deeply nested fields or
   assert.equal((markdown.match(/^##### 响应字段$/gm) ?? []).length, catalog.operations.length)
   const fieldCount = fields => fields.reduce((total, field) => total + 1 + fieldCount(field.children ?? []), 0)
   const responseTables = [...markdown.matchAll(/##### 响应字段\n\n([\s\S]*?)\n\n##### 响应 JSON/g)]
-  assert.equal(responseTables.reduce((total, match) => total + match[1].split('\n').length - 2, 0), catalog.operations.reduce((total, item) => total + fieldCount(item.responseFields), 0))
+  for (const [index, item] of catalog.operations.entries()) {
+    const rows = responseTables[index][1].split('\n').filter(line => line.startsWith('|')).length - 2
+    const sourceCount = { 'tmall-rqtg': 91, 'tmall-rqtg-hourly': 119 }[item.id]
+    assert.equal(rows, sourceCount ?? fieldCount(item.responseFields), item.id)
+  }
   for (const item of catalog.operations) {
     assert.ok(markdown.includes(item.path), item.id)
     assert.ok(markdown.includes(JSON.stringify(item.responseExample, null, 2)), item.id)
