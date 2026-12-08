@@ -11,7 +11,7 @@ import { CellEditor } from './CellEditor'
 import { SectionEditor } from './SectionEditor'
 import { SectionIndex } from './SectionIndex'
 import { moveSection, orderedSections, removeSection } from './sections'
-import { paintSelection, selectBoardRow, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
+import { paintSelection, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
 import { RowGroupDialog } from './RowGroupDialog'
 import { SectionGrid } from './SectionGrid'
 import { parseClipboardTable } from './clipboard'
@@ -106,7 +106,7 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
         <option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="fit">适合宽度</option>
       </select></label>
       {editing && <Button onClick={() => setManage(true)}>指标管理</Button>}
-      {editing && <small className={styles.gestureHint}>拖动框选单元格 · 点击行号选行，Shift 连选，Ctrl / ⌘ 加选</small>}
+      {editing && <small className={styles.gestureHint}>拖动单元格框选 · 拖动行号选多行，Shift 连选，Ctrl / ⌘ 加减选</small>}
       {editing && undo && layout.sections.includes(undo.applied) && <Button onClick={() => { replace(undo.previous); setUndo(null) }}>撤销批量操作</Button>}
     </div>
     {editing && <div className={styles.palette} role="group" aria-label="单元格编辑与配色">
@@ -154,9 +154,9 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
             <Button onClick={() => setSectionDraft({ id: section.id })}><Settings2 />区块设置</Button>
           </div>}
         </header>
-        <SectionGrid parameters={layout.parameters} onSelectRows={(number, extend, toggle) => {
+        <SectionGrid parameters={layout.parameters} onSelectRows={next => {
           setActiveId(section.id)
-          setSelection(previous => selectBoardRow(section, number, previous, extend, toggle))
+          setSelection(next)
         }} onToggleGroup={(group, hide) => {
           replace(toggleRowGroup(section, group, hide))
           setActiveId(section.id)

@@ -6,15 +6,15 @@ export type BoardSelection = { id: string; anchor: Point; focus: Point; rows?: n
 export type Bounds = { top: number; bottom: number; left: number; right: number }
 export type Zoom = '100' | '85' | '70' | 'fit'
 
-export function selectBoardRow(section: BoardSection, number: number, previous: BoardSelection | null, extend: boolean, toggle: boolean): BoardSelection | null {
+export function selectBoardRow(section: BoardSection, number: number, previous: BoardSelection | null, extend: boolean, toggle: boolean, origin = number): BoardSelection | null {
   const prior = previous?.id === section.id ? previous : null
-  const anchor = extend && prior ? prior.anchor.row + 1 : number
+  const anchor = extend && prior ? prior.anchor.row + 1 : origin
   const rows = new Set(toggle ? prior?.rows : [])
-  if (toggle && !extend && rows.has(number)) rows.delete(number)
-  else {
-    for (let n = Math.min(number, anchor); n <= Math.max(number, anchor); n++) {
-      if (!section.hiddenRows?.includes(n)) rows.add(n)
-    }
+  const remove = toggle && !extend && rows.has(origin)
+  for (let n = Math.min(number, anchor); n <= Math.max(number, anchor); n++) {
+    if (section.hiddenRows?.includes(n)) continue
+    if (remove) rows.delete(n)
+    else rows.add(n)
   }
   if (!rows.size) return null
   const selected = [...rows].sort((a,b) => a-b)
