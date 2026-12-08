@@ -1,6 +1,6 @@
 {
   "title": "allblu开放接口文档",
-  "version": "3.0",
+  "version": "3.1",
   "operations": [
     {
       "description": "查询账号商场范围内已启用天气、状态有效、坐标已确认且有效的商场，按mallId升序。",
