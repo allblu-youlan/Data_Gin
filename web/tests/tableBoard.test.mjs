@@ -4,6 +4,45 @@ import assert from 'node:assert/strict'
 import { newBoard } from '../.test-dist/tableBoard/types.js'
 import { differences, connectedMapping, matrix, newMetric, metricReferences, metricFormat, snapshotValues } from '../.test-dist/tableBoard/formula.js'
 
+test('取消全部隐藏会同时移除已展开与部分隐藏分组，保留单元格和当前结果', async () => {
+  const {clearRowGroups, gridRows}=await import('../.test-dist/tableBoard/grid.js')
+  const layout=newBoard().layout
+  const original=layout.sections[0]
+  original.cells[0][0]={kind:'expression',expression:'=SUM(B1:B5)',style:{background:'#112233'}}
+  const grouped={...original,hiddenRows:[4],rowGroups:[
+    {first:1,last:4,rows:[1,4],name:'线上'}, {first:2,last:3,name:'线下'},
+  ]}
+  const cleared=clearRowGroups(grouped)
+  assert.equal(cleared.hiddenRows,undefined)
+  assert.equal(cleared.rowGroups,undefined)
+  assert.deepEqual(gridRows(cleared,true),[1,2,3,4,5])
+  assert.equal(cleared.cells,original.cells)
+  assert.deepEqual(grouped.hiddenRows,[4])
+  assert.equal(grouped.rowGroups.length,2)
+  const snapshot={cells:[{sectionId:original.id,address:'A1',display:'150'}]}
+  assert.equal(snapshotValues({...layout,sections:[grouped]},{...layout,sections:[cleared]},snapshot).size,1)
+})
+
+test('取消旧布局隐藏后不会再次从 hiddenRows 生成匿名分组', async () => {
+  const {clearRowGroups, gridRows, sectionRowGroups}=await import('../.test-dist/tableBoard/grid.js')
+  const legacy={...newBoard().layout.sections[0],hiddenRows:[2,3]}
+  const reopened=JSON.parse(JSON.stringify(clearRowGroups(legacy)))
+  assert.deepEqual(sectionRowGroups(reopened),[])
+  assert.deepEqual(gridRows(reopened,true),[1,2,3,4,5])
+  assert.deepEqual(legacy.hiddenRows,[2,3])
+})
+
+test('取消已展开的单个分组会移除标记，其他不连续分组继续隐藏', async () => {
+  const {removeRowGroup, sectionRowGroups}=await import('../.test-dist/tableBoard/grid.js')
+  const shown={first:1,last:4,rows:[1,4],name:'已展开'}
+  const other={first:2,last:5,rows:[2,5],name:'保留'}
+  const section={...newBoard().layout.sections[0],hiddenRows:[2,5],rowGroups:[shown,other]}
+  const result=removeRowGroup(section,shown)
+  assert.deepEqual(result.hiddenRows,[2,5])
+  assert.deepEqual(sectionRowGroups(result),[other])
+  assert.equal(result.cells,section.cells)
+})
+
 test('单格仅保存归期差异，恢复继承后差异消失', () => {
   const base = { ...newMetric(), timeField: 'PAID_AT', valueField: 'PAID_AMOUNT' }
   assert.deepEqual(differences(base, { ...base, timeField: 'CREATED_AT' }), { timeField: 'CREATED_AT' })

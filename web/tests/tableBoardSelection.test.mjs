@@ -96,3 +96,16 @@ test('行号支持以最近锚点连续选择、组合键加减不连续行，�
   assert.equal(painted.cells[2][0].style,undefined)
   assert.equal(painted.cells[4][2].style.background,'#123456')
 })
+
+test('按住行号从手势起点双向拖选，回拖时收缩，并跳过隐藏行', async () => {
+  const { selectBoardRow } = await import('../.test-dist/tableBoard/selection.js')
+  const section = { ...newBoard().layout.sections[0], hiddenRows: [3] }
+  const drag = (from, to, baseline = null, extend = false, toggle = false) =>
+    selectBoardRow(section, to, baseline, extend, toggle, from)
+  assert.deepEqual(drag(2, 5).rows, [2, 4, 5])
+  assert.deepEqual(drag(2, 4).rows, [2, 4])
+  assert.deepEqual(drag(5, 2).rows, [2, 4, 5])
+  const baseline = selectBoardRow(section, 1, null, false, false)
+  assert.deepEqual(drag(4, 5, baseline, false, true).rows, [1, 4, 5])
+  assert.deepEqual(drag(4, 5, baseline, true).rows, [1, 2, 4, 5])
+})

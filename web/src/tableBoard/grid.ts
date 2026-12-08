@@ -74,7 +74,7 @@ export function hideRowGroup(section: BoardSection, members: number[], name?: st
   const groups = sectionRowGroups(section)
   const selected = new Set(rows)
   const conflict = groups.find(group => groupMembers(group).some(row => selected.has(row)))
-  if (conflict) throw new Error('所选行已属于「' + (conflict.name || '第' + describeRows(groupMembers(conflict)) + '行') + '」。如需调整成员，可在该组的“重命名”窗口里解除分组，再重新选择。')
+  if (conflict) throw new Error('所选行已属于「' + (conflict.name || '第' + describeRows(groupMembers(conflict)) + '行') + '」。请先点击该组的“取消隐藏”，再重新选择。')
   const group = makeRowGroup(rows, name)
   return toggleRowGroup({ ...section, rowGroups: [...groups, group] }, group, true)
 }
@@ -93,6 +93,10 @@ export function removeRowGroup(section: BoardSection, group: RowGroup): BoardSec
   const shown = toggleRowGroup(section, group, false)
   const remaining = shown.rowGroups?.filter(item => item.first !== group.first)
   return { ...shown, rowGroups: remaining?.length ? remaining : undefined }
+}
+
+export function clearRowGroups(section: BoardSection): BoardSection {
+  return { ...section, hiddenRows: undefined, rowGroups: undefined }
 }
 
 export function renameRowGroup(section: BoardSection, group: RowGroup, name: string): BoardSection {

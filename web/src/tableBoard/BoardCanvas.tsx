@@ -11,11 +11,11 @@ import { CellEditor } from './CellEditor'
 import { SectionEditor } from './SectionEditor'
 import { SectionIndex } from './SectionIndex'
 import { moveSection, orderedSections, removeSection } from './sections'
-import { paintSelection, selectBoardRow, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
+import { paintSelection, selectionBounds, type BoardSelection, type Point, type Zoom } from './selection'
 import { RowGroupDialog } from './RowGroupDialog'
 import { SectionGrid } from './SectionGrid'
 import { parseClipboardTable } from './clipboard'
-import { describeRows, gridWidth, groupMembers, maxSections, pasteRange, setRowsHidden, toggleRowGroup, writeBlock, type CopiedRange } from './grid'
+import { clearRowGroups, describeRows, gridWidth, groupMembers, maxSections, pasteRange, removeRowGroup, setRowsHidden, toggleRowGroup, writeBlock, type CopiedRange } from './grid'
 import type { BoardCell, BoardLayout, BoardSection, BoardValues, CellStyle, DisplayCell, RowGroup } from './types'
 import styles from './BoardCanvas.module.css'
 
@@ -106,7 +106,7 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
         <option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="fit">适合宽度</option>
       </select></label>
       {editing && <Button onClick={() => setManage(true)}>指标管理</Button>}
-      {editing && <small className={styles.gestureHint}>拖动框选单元格 · 点击行号选行，Shift 连选，Ctrl / ⌘ 加选</small>}
+      {editing && <small className={styles.gestureHint}>拖动单元格框选 · 拖动行号选多行，Shift 连选，Ctrl / ⌘ 加减选</small>}
       {editing && undo && layout.sections.includes(undo.applied) && <Button onClick={() => { replace(undo.previous); setUndo(null) }}>撤销批量操作</Button>}
     </div>
     {editing && <div className={styles.palette} role="group" aria-label="单元格编辑与配色">
@@ -123,7 +123,10 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
         const sections = layout.sections.map(section => section.hiddenRows?.length
           ? setRowsHidden(section, 1, section.cells.length, false) : section)
         onChange({ ...layout, sections })
-      }}>显示全部隐藏行</Button>}
+      }} title="展开所有区块的隐藏行，保留分组">展开全部分组</Button>}
+      {layout.sections.some(section => section.hiddenRows?.length || section.rowGroups?.length) && <Button
+        title="显示所有区块的隐藏行并移除分组" onClick={() => onChange({ ...layout, sections: layout.sections.map(clearRowGroups) })}>
+        取消全部隐藏</Button>}
       <label>配色范围<select value={colorScope} onChange={event => setColorScope(event.target.value === 'board' ? 'board' : 'selection')}>
         <option value="selection">当前选区</option><option value="board">全看板</option>
       </select></label>
@@ -154,15 +157,15 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
             <Button onClick={() => setSectionDraft({ id: section.id })}><Settings2 />区块设置</Button>
           </div>}
         </header>
-        <SectionGrid parameters={layout.parameters} onSelectRows={(number, extend, toggle) => {
+        <SectionGrid parameters={layout.parameters} onSelectRows={next => {
           setActiveId(section.id)
-          setSelection(previous => selectBoardRow(section, number, previous, extend, toggle))
+          setSelection(next)
         }} onToggleGroup={(group, hide) => {
           replace(toggleRowGroup(section, group, hide))
           setActiveId(section.id)
           setSelection(hide ? null : { id: section.id, rows: groupMembers(group),
             anchor: { row: group.first - 1, column: 0 }, focus: { row: group.first - 1, column: gridWidth(section) - 1 } })
-        }} onRenameGroup={group => setRowDialog({ id: section.id, selected: [], group })}
+        }} onRemoveGroup={group => replace(removeRowGroup(section, group))} onRenameGroup={group => setRowDialog({ id: section.id, selected: [], group })}
           zoom={zoom} selection={validSelection?.id === section.id ? validSelection : undefined}
           onSelect={(point, extend, origin) => selectCell(section.id, point, extend, origin)} display={display} editing={editing} section={section} values={values}
           onPaste={(r, c, text, token) => paste(section, r, c, text, token)}
