@@ -68,6 +68,7 @@ type OverviewStableState = { mallID: number; state: 'success' | 'waiting'; reaso
 type AlertDataSnapshot = MallWeatherAlertSnapshot
 
 type MallModulePageProps = {
+  refreshVersion?: number
   actorID: string | null
   client: MallWeatherApiClient
   downloadFile: MallWeatherFileClient
@@ -85,6 +86,7 @@ function MallModulePage({
   actorID,
   client,
   downloadFile,
+  refreshVersion = 0,
   view,
 }: MallModulePageProps & { view: 'weather' | 'stores' }) {
   const [malls, setMalls] = useState<MallWeatherMall[]>([])
@@ -367,7 +369,7 @@ function MallModulePage({
 
   useEffect(() => {
     void loadMalls()
-  }, [loadMalls])
+  }, [loadMalls, refreshVersion])
 
   useEffect(() => {
     const mall = malls.find((item) => item.id === selectedMallID)
@@ -547,9 +549,7 @@ function MallModulePage({
     return (
       <PageCanvas className={`${styles.storePage} ${styles.weatherPage}`}>
         <PageHeader
-          eyebrow="STORE DIRECTORY"
-          title="店铺信息"
-          description="筛选并选择店铺，在同一工作画布中维护基础资料、地址解析和天气服务坐标。"
+          title="店铺档案"
         />
         <section className={styles.storeToolbar} aria-label="店铺筛选与选择">
           <div className={styles.storeToolbarFields}>
@@ -650,7 +650,7 @@ function MallModulePage({
     <PageCanvas className={`${styles.page} ${styles.weatherPage}`}>
       <PageHeader
         className={styles.pageHeader}
-        eyebrow="WEATHER OPERATIONS"
+
         title="商场天气"
         description="选择商场后查看实况、预报、预警与生活指数，并执行刷新、导出和推送操作。"
       />
@@ -703,10 +703,10 @@ function MallModulePage({
 
       {mallState === 'error' && <RequestError message={mallError} onRetry={() => void loadMalls()} />}
       {mallState === 'loading' && malls.length === 0 && <LoadingState label="正在加载商场" />}
-      {mallState === 'success' && malls.length === 0 && <EmptyState title="还没有可用商场" detail="请先到“基础信息 → 店铺信息”新增并维护店铺。" />}
+      {mallState === 'success' && malls.length === 0 && <EmptyState title="还没有可用商场" detail="请先到“业绩与门店 → 店铺档案”新增并维护店铺。" />}
       {selectedMall && !selectedMallReady && <section className={styles.unavailable}>
-        <div><strong>{selectedMall.nameCn}尚未完成天气接入</strong><span>请到“基础信息 → 店铺信息”完成地址、坐标和天气启用设置。</span></div>
-        <button type="button" onClick={() => { window.location.hash = 'store_info' }}>前往店铺信息</button>
+        <div><strong>{selectedMall.nameCn}尚未完成天气接入</strong><span>请到“业绩与门店 → 店铺档案”完成地址、坐标和天气启用设置。</span></div>
+        <button type="button" onClick={() => { window.location.hash = 'store_info' }}>前往店铺档案</button>
       </section>}
 
       {selectedMallReady && selectedMall && <>

@@ -116,8 +116,8 @@ function WorkspacePage(props: WorkspaceRouterProps) {
 
   if (activeNav === 'asset_systems' || activeNav === 'asset_catalog' || activeNav === 'asset_tags')
     return <AssetWorkspace refreshVersion={refreshVersion} key={actorID} section={activeNav} client={client} permissions={permissions} />
-  if (activeNav === 'business_overview') return <BusinessOverviewPage client={client} />
-  if (activeNav === 'sales_summary') return <SalesSummaryPage
+  if (activeNav === 'business_overview') return <BusinessOverviewPage refreshVersion={refreshVersion} client={client} />
+  if (activeNav === 'sales_summary') return <SalesSummaryPage refreshVersion={refreshVersion}
     client={client}
     username={props.username}
     onLogout={props.onLogout}
@@ -129,9 +129,9 @@ function WorkspacePage(props: WorkspaceRouterProps) {
   if (activeNav === 'runs') return <PipelineRunsPage client={client} pipelines={pipelines} onLoadSteps={onLoadSteps} onPipelineRunCompleted={() => void onRefresh()} refreshVersion={refreshVersion} />
   if (activeNav === 'delivery_logs') return <DeliveryLogsPage refreshVersion={refreshVersion} client={client} onRetryLog={onRetryDeliveryLog} />
   if (activeNav === 'step_runs') return <StepRunsPage refreshVersion={refreshVersion} client={client} focusRunID={stepRunFocusID} />
-  if (activeNav === 'store_info') return <StoreInfoPage actorID={actorID} client={client} downloadFile={downloadFile} />
-  if (activeNav === 'mall_weather') return <MallWeatherPage actorID={actorID} client={client} downloadFile={downloadFile} />
-  if (activeNav === 'passenger_flow') return <PassengerFlowPage client={client} canManage={permissions.includes('data.manage')} />
+  if (activeNav === 'store_info') return <StoreInfoPage refreshVersion={refreshVersion} actorID={actorID} client={client} downloadFile={downloadFile} />
+  if (activeNav === 'mall_weather') return <MallWeatherPage refreshVersion={refreshVersion} actorID={actorID} client={client} downloadFile={downloadFile} />
+  if (activeNav === 'passenger_flow') return <PassengerFlowPage refreshVersion={refreshVersion} client={client} canManage={permissions.includes('data.manage')} />
   if (activeNav === 'office_messages') return <MessageManagementPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
   if (activeNav === 'office_push') return <PushManagementPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
   if (activeNav === 'table_email_notifications') return <TableEmailNotificationsPage refreshVersion={refreshVersion} client={client} permissions={permissions} />

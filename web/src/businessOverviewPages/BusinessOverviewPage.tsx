@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarDays, Maximize2, Minimize2, Save } from 'lucide-react'
+import { Maximize2, Minimize2, Save } from 'lucide-react'
 import {
   emptyBusinessSummary,
   businessOverviewMallsPath,
@@ -13,9 +13,10 @@ import {
   type CashierID,
   type BusinessOverviewMall,
 } from '../businessOverview'
-import { loadPushedSalesSummary } from '../salesSummary/contracts'
+import { SalesMetrics } from '../salesSummary/SalesMetrics'
+import { loadPushedSalesSummary, salesBasis, type SalesSummaryMetrics } from '../salesSummary/contracts'
 import type { WorkspaceApiClient } from '../appShell/WorkspaceRouter'
-import { PageCanvas } from '../ui'
+import { PageCanvas, PageHeader, Section, DataTable } from '../ui'
 import styles from './BusinessOverviewPage.module.css'
 
 const cashierOptions: Array<{ id: CashierID; label: string }> = [
@@ -25,7 +26,7 @@ const cashierOptions: Array<{ id: CashierID; label: string }> = [
 type MallLoadState = 'loading' | 'success' | 'error'
 type PaymentLoadState = 'idle' | 'loading' | 'success' | 'error'
 
-export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient }) {
+export function BusinessOverviewPage({ client, refreshVersion = 0 }: { client: WorkspaceApiClient; refreshVersion?: number }) {
   const today = shanghaiDate(new Date())
   const yesterday = shiftBusinessDate(today, -1)
   const fullscreenSurfaceRef = useRef<HTMLDivElement>(null)
@@ -46,7 +47,7 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
   const [summary, setSummary] = useState(() => emptyBusinessSummary(today))
   const [paymentLoadState, setPaymentLoadState] = useState<PaymentLoadState>('idle')
   const [paymentError, setPaymentError] = useState('')
-  const [salesAmount, setSalesAmount] = useState(0)
+  const [metrics, setMetrics] = useState<SalesSummaryMetrics>()
   const [salesLoadState, setSalesLoadState] = useState<PaymentLoadState>('idle')
   const [salesError, setSalesError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
@@ -62,12 +63,12 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
   }, [paymentLoadState, selectedDate, selectedMall])
 
   function changeDate(date: string) {
-    if (date === selectedDate) return
+    if (!date || date === selectedDate) return
     setSelectedDate(date)
     setSummary(emptyBusinessSummary(date))
     setPaymentLoadState(mallCode ? 'loading' : 'idle')
     setPaymentError('')
-    setSalesAmount(0)
+    setMetrics(undefined)
     setSalesLoadState(mallCode ? 'loading' : 'idle')
     setSalesError('')
     setSavedMessage('')
@@ -85,7 +86,7 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
     setSummary(emptyBusinessSummary(selectedDate))
     setPaymentLoadState('loading')
     setPaymentError('')
-    setSalesAmount(0)
+    setMetrics(undefined)
     setSalesLoadState('loading')
     setSalesError('')
     setSavedMessage('')
@@ -132,7 +133,6 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
     paymentController.current?.abort()
     const controller = new AbortController()
     paymentController.current = controller
-    setSummary(emptyBusinessSummary(date))
     setPaymentLoadState('loading')
     setPaymentError('')
     try {
@@ -165,13 +165,12 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
     salesController.current?.abort()
     const controller = new AbortController()
     salesController.current = controller
-    setSalesAmount(0)
     setSalesLoadState('loading')
     setSalesError('')
     try {
       const parsed = await loadPushedSalesSummary(client, code, { startDate: date, endDate: date }, controller.signal)
       if (controller.signal.aborted || sequence !== salesRequestSequence.current) return
-      setSalesAmount(parsed.metrics.salesAmount)
+      setMetrics(parsed.metrics)
       setSalesLoadState('success')
     } catch {
       if (controller.signal.aborted || sequence !== salesRequestSequence.current) return
@@ -201,7 +200,7 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
   useEffect(() => {
     void loadMalls()
     return () => mallController.current?.abort()
-  }, [loadMalls])
+  }, [loadMalls, refreshVersion])
 
   useEffect(() => {
     if (!mallCode) {
@@ -213,19 +212,19 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
     }
     void loadPayments(selectedDate, mallCode)
     return () => paymentController.current?.abort()
-  }, [loadPayments, mallCode, selectedDate])
+  }, [loadPayments, mallCode, selectedDate, refreshVersion])
 
   useEffect(() => {
     if (!mallCode) {
       salesController.current?.abort()
-      setSalesAmount(0)
+      setMetrics(undefined)
       setSalesLoadState('idle')
       setSalesError('')
       return
     }
     void loadSalesAmount(selectedDate, mallCode)
     return () => salesController.current?.abort()
-  }, [loadSalesAmount, mallCode, selectedDate])
+  }, [loadSalesAmount, mallCode, selectedDate, refreshVersion])
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -258,8 +257,7 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
   return (
     <div className={styles.fullscreenSurface} ref={fullscreenSurfaceRef}>
       <PageCanvas className={styles.page}>
-        <header className={styles.titleBar}><h1>营业概况</h1></header>
-
+        <PageHeader title="已推送业绩日报" />
         <div className={styles.pageControls}>
           {!isFullscreen && <label className={styles.mallField}>
             <span>选择商场：</span>
@@ -269,6 +267,9 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
             </select>
           </label>}
           {!isFullscreen && nextAfterID > 0 && <button className={styles.loadMoreButton} type="button" onClick={() => void loadMalls(nextAfterID)} disabled={mallLoadState === 'loading'}>加载更多</button>}
+          <label>统计日期<input type="date" required value={selectedDate} onChange={(event) => changeDate(event.currentTarget.value)} /></label>
+          <button aria-pressed={selectedDate === today} type="button" onClick={() => changeDate(today)}>今天</button>
+          <button aria-pressed={selectedDate === yesterday} type="button" onClick={() => changeDate(yesterday)}>昨天</button>
           <button className={styles.fullscreenButton} type="button" onClick={() => void toggleFullscreen()} aria-pressed={isFullscreen}>
             {isFullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
             {isFullscreen ? '退出全屏' : '全屏'}
@@ -279,29 +280,7 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
         {!isFullscreen && mallLoadState === 'success' && malls.length === 0 ? <div className={styles.mallEmpty} role="status">当前账号暂无可查看的商场。</div> : null}
         {fullscreenError ? <div className={styles.fullscreenError} role="alert">{fullscreenError}</div> : null}
 
-        <section className={styles.overviewPanel} aria-label={`${selectedMall?.nameCn ?? '当前商场'}营业概况日结核对`} aria-busy={businessLoading}>
-        <div className={styles.filterBar}>
-          <strong className={styles.filterTitle}>销售日期：</strong>
-          <div className={styles.quickDates} aria-label="快捷选择销售日期">
-            <button aria-pressed={selectedDate === today} className={selectedDate === today ? styles.active : ''} type="button" onClick={() => changeDate(today)}>今天</button>
-            <button aria-pressed={selectedDate === yesterday} className={selectedDate === yesterday ? styles.active : ''} type="button" onClick={() => changeDate(yesterday)}>昨天</button>
-          </div>
-          <label className={styles.dateField}>
-            <span>指定日期</span>
-            <span className={styles.dateInputWrap}>
-              <input type="date" value={selectedDate} onChange={(event) => changeDate(event.currentTarget.value)} />
-              <CalendarDays aria-hidden="true" />
-            </span>
-          </label>
-          <button className={styles.saveButton} type="button" onClick={saveReconciliation} disabled={!selectedMall || paymentLoadState !== 'success'}><Save aria-hidden="true" />保存 F2</button>
-          <label className={styles.cashierField}>
-            <span>收银机号：</span>
-            <select value={cashierID} onChange={(event) => changeCashier(event.currentTarget.value)} disabled>
-              {cashierOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-            </select>
-          </label>
-        </div>
-
+        <div aria-busy={businessLoading}>
         {savedMessage ? <div className={styles.savedMessage} role="status" aria-live="polite">{savedMessage}</div> : null}
         {businessLoading ? <div className={styles.mallEmpty} role="status">正在加载营业数据…</div> : null}
         {businessError ? <div className={styles.mallError} role="alert"><span>{businessError}</span><button type="button" onClick={() => {
@@ -309,39 +288,46 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
           if (salesLoadState === 'error') void loadSalesAmount(selectedDate, mallCode)
         }}>重新加载</button></div> : null}
 
-        <div className={styles.summaryArea}>
-          <div className={styles.amountSummary}>
-            <div className={styles.unsettledAmount}><strong>{formatAmount(salesAmount)}</strong><span>末日结金额（元）</span></div>
-            <div className={styles.channelAmounts}>
-              <div><span>门店： </span><strong>{formatAmount(salesAmount)}（元）</strong></div>
-              <div><span>云仓： </span><strong>{formatAmount(summary.cloudAmount)}（元）</strong></div>
-            </div>
-            <div className={styles.reconciliationTip}>
-              <span className={styles.tipIcon}><img src="/business-overview-reconciliation-tip.png" alt="" /></span>
-              <p><span>亲，日结时请核对收款金额</span><br />是否正确哦～</p>
-            </div>
-          </div>
-
-          <div className={styles.paymentSummary}>
-            <div className={styles.paymentList}>
+        <SalesMetrics metrics={metrics} />
+        <Section title="当日核对" flush>
+          <DataTable minWidth={520} className={styles.dayCheck} scrollLabel="当日业绩核对">
+            <thead><tr><th>统计日期</th><th>净额（元）</th><th>已推送总笔数</th><th>销售件数</th><th>退货件数</th><th>净件数</th></tr></thead>
+            <tbody><tr>
+              <td data-label="统计日期">{selectedDate}</td><td data-label="净额（元）">{metrics ? formatAmount(metrics.salesAmount) : '—'}</td>
+              <td data-label="已推送总笔数">{metrics?.pushedOrderCount ?? '—'}</td><td data-label="销售件数">{metrics?.salesQuantity ?? '—'}</td>
+              <td data-label="退货件数">{metrics ? Math.abs(metrics.returnQuantity) : '—'}</td><td data-label="净件数">{metrics?.totalQuantity ?? '—'}</td>
+            </tr></tbody>
+          </DataTable>
+        </Section>
+        <p className={styles.basis}>{salesBasis}</p>
+        <Section title="收款明细">
+          <div className={styles.payments}>
               {summary.payments.length > 0 ? summary.payments.map((payment) => (
                 <div className={styles.paymentRow} key={payment.name}><span>{payment.name}</span><output>{formatAmount(payment.amount)}</output></div>
               )) : <div className={styles.emptyPayments}>所选日期暂无收款数据</div>}
             </div>
-            <div className={styles.adjustments}>
-              <MetricField label="当日实存" value={summary.actualAmount} />
-              <MetricField label="公关费用" value={summary.publicExpense} />
-              <MetricField label="预订金额" value={summary.depositAmount} />
-              <MetricField label="预售金额" value={summary.presaleAmount} />
-            </div>
+          <div className={styles.adjustments}>
+            <MetricField label="云仓金额（元）" value={summary.cloudAmount} />
+            <MetricField label="当日实存（元）" value={summary.actualAmount} />
+            <MetricField label="公关费用（元）" value={summary.publicExpense} />
+            <MetricField label="预订金额（元）" value={summary.depositAmount} />
+            <MetricField label="预售金额（元）" value={summary.presaleAmount} />
           </div>
-        </div>
+        </Section>
 
         <section className={styles.reconciliationSection} aria-labelledby="reconciliation-title">
           <h2 id="reconciliation-title">门店对账单</h2>
-          <div className={styles.tableWrap} role="region" aria-label="门店对账记录，可横向滚动" tabIndex={0}>
-            <table>
-              <thead><tr><th scope="col">销售日期</th><th scope="col">收银机号</th><th scope="col">总计</th><th scope="col">实收金额</th><th scope="col">末日结金额</th><th scope="col">日结明细</th></tr></thead>
+          <div className={styles.pageControls}>
+          <button className={styles.saveButton} type="button" onClick={saveReconciliation} disabled={!selectedMall || paymentLoadState !== 'success'}><Save aria-hidden="true" />保存 F2</button>
+          <label className={styles.cashierField}>
+            <span>收银机号：</span>
+            <select value={cashierID} onChange={(event) => changeCashier(event.currentTarget.value)} disabled>
+              {cashierOptions.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+          </div>
+          <DataTable minWidth={520}>
+              <thead><tr><th scope="col">销售日期</th><th scope="col">收银机号</th><th scope="col">总计（元）</th><th scope="col">实收金额（元）</th><th scope="col">未日结金额（元）</th><th scope="col">日结明细</th></tr></thead>
               <tbody>
                 {summary.records.length > 0 ? summary.records.map((record) => (
                   <tr key={record.id}>
@@ -349,10 +335,9 @@ export function BusinessOverviewPage({ client }: { client: WorkspaceApiClient })
                   </tr>
                 )) : <tr><td className={styles.emptyTable} colSpan={6}>当前筛选条件下暂无门店对账记录</td></tr>}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
         </section>
-        </section>
+        </div>
       </PageCanvas>
     </div>
   )

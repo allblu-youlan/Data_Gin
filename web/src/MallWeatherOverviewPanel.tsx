@@ -1,5 +1,6 @@
 import { formatShanghaiDateTime } from './dateTime.js'
 import { AlertTriangle, Clock3, CloudRain, CloudSun, Download, MapPin, RefreshCcw, Thermometer } from 'lucide-react'
+import { MetricStrip } from './ui'
 import { useState } from 'react'
 import { MallWeatherChart, type MallWeatherChartSeries } from './MallWeatherChart'
 import {
@@ -53,20 +54,20 @@ export function WeatherRealtime({ mall, overview }: { mall: MallWeatherMall; ove
       {downloadError && <p className={[styles['message'], styles['error']].join(' ')} role="alert">{downloadError}</p>}
       {realtime ? (
         <>
-          <div className={styles['realtimeBody']}>
-            <div className={styles['skySummary']}>
-              <CloudSun aria-hidden="true" />
-              <div className={styles['temperature']}><strong>{mallWeatherMetric(realtime.temperatureC, '°C')}</strong><span>{mallWeatherSkyconLabel(realtime.skycon).replace(/（.*）/, '')}</span></div>
-            </div>
+          <MetricStrip label="当前实况天气指标" items={[
+            { key: 'temperature', label: '当前气温', value: mallWeatherMetric(realtime.temperatureC, ' °C') },
+            { key: 'weather', label: '天气', value: mallWeatherSkyconLabel(realtime.skycon).replace(/（.*）/, '') },
+            { key: 'humidity', label: '相对湿度', value: mallWeatherMetric(realtime.humidityPct, '%', 0) },
+            { key: 'wind', label: '风速', value: mallWeatherMetric(realtime.windSpeedKph, ' km/h') },
+          ]} />
+          <details><summary>其他实况指标</summary>
             <dl className={styles['currentMetrics']}>
-              <div><dt>体感</dt><dd>{mallWeatherMetric(realtime.apparentTemperatureC, '°C')}</dd></div>
-              <div><dt>湿度</dt><dd>{mallWeatherMetric(realtime.humidityPct, '%', 0)}</dd></div>
-              <div><dt>风速</dt><dd>{mallWeatherMetric(realtime.windSpeedKph, ' km/h')}</dd></div>
+              <div><dt>体感</dt><dd>{mallWeatherMetric(realtime.apparentTemperatureC, ' °C')}</dd></div>
               <div><dt>能见度</dt><dd>{mallWeatherMetric(realtime.visibilityKm, ' km')}</dd></div>
               <div><dt>本地降水</dt><dd>{mallWeatherMetric(realtime.localPrecipitationMmH, ' mm/h')}</dd></div>
               <div><dt>质量</dt><dd className={realtime.qualityWarnings.length === 0 ? styles.success : styles.warning}>{realtime.qualityWarnings.length === 0 ? '正常' : `${realtime.qualityWarnings.length} 项告警`}</dd></div>
             </dl>
-          </div>
+          </details>
         </>
       ) : <EmptyState title="暂无实况" detail="最近一次采集尚未产生可用实况。" />}
     </article>
@@ -115,6 +116,30 @@ export function WeatherOverviewDetails({ mall, overview, alerts, refreshing, onR
 
   return (
     <div className={styles['overviewDetails']}>
+      <section className={[styles['contentGrid'], styles['two'], styles['charts']].join(' ')}>
+        <MallWeatherChart
+          title="未来 120 分钟降水"
+          detail="1 km 级"
+          unit="mm/h"
+          icon={<CloudRain aria-hidden="true" />}
+          series={[{ id: 'precipitationMmH', name: '降水强度', color: weatherChartPalette.precipitation, data: overview.minutely.map((item) => ({ time: item.forecastMinuteLocal, value: item.precipitationMmH })) }]}
+          floorZero
+          onDownload={(series) => downloadChartCsv('overview_minutely_precipitation', 'mm/h', series)}
+        />
+        <MallWeatherChart
+          title="未来 24 小时温度"
+          detail="9～13 km 预报网格"
+          unit="°C"
+          icon={<Thermometer aria-hidden="true" />}
+          series={[
+            { id: 'temperatureC', name: '温度', color: weatherChartPalette.temperature, data: overview.hourly.map((item) => ({ time: item.forecastTimeLocal, value: item.temperatureC })) },
+            { id: 'apparentTemperatureC', name: '体感温度', color: weatherChartPalette.apparentTemperature, dash: '6 4', data: overview.hourly.map((item) => ({ time: item.forecastTimeLocal, value: item.apparentTemperatureC })) },
+          ]}
+          onDownload={(series) => downloadChartCsv('overview_hourly_temperature', '°C', series)}
+        />
+      </section>
+      {chartDownloadError && <p className={[styles['message'], styles['error'], styles['chartDownloadError']].join(' ')} role="alert">{chartDownloadError}</p>}
+
       <section className={[styles['panel'], styles['airQuality']].join(' ')} aria-label="空气质量">
         <strong className={styles['cardTitle']}>空气质量</strong>
         <div className={styles['aqi']}><strong>{mallWeatherMetric(realtime?.aqiChn, '', 0)}</strong><span>AQI</span></div>
@@ -144,30 +169,6 @@ export function WeatherOverviewDetails({ mall, overview, alerts, refreshing, onR
           : <EmptyState title="当前无有效预警" detail="当前查询窗口没有返回有效气象预警。" />)}
         {alertDownloadError && <p className={[styles['message'], styles['error']].join(' ')} role="alert">{alertDownloadError}</p>}
       </section>
-
-      <section className={[styles['contentGrid'], styles['two'], styles['charts']].join(' ')}>
-        <MallWeatherChart
-          title="未来 120 分钟降水"
-          detail="1 km 级"
-          unit="mm/h"
-          icon={<CloudRain aria-hidden="true" />}
-          series={[{ id: 'precipitationMmH', name: '降水强度', color: weatherChartPalette.precipitation, data: overview.minutely.map((item) => ({ time: item.forecastMinuteLocal, value: item.precipitationMmH })) }]}
-          floorZero
-          onDownload={(series) => downloadChartCsv('overview_minutely_precipitation', 'mm/h', series)}
-        />
-        <MallWeatherChart
-          title="未来 24 小时温度"
-          detail="9～13 km 预报网格"
-          unit="°C"
-          icon={<Thermometer aria-hidden="true" />}
-          series={[
-            { id: 'temperatureC', name: '温度', color: weatherChartPalette.temperature, data: overview.hourly.map((item) => ({ time: item.forecastTimeLocal, value: item.temperatureC })) },
-            { id: 'apparentTemperatureC', name: '体感温度', color: weatherChartPalette.apparentTemperature, dash: '6 4', data: overview.hourly.map((item) => ({ time: item.forecastTimeLocal, value: item.apparentTemperatureC })) },
-          ]}
-          onDownload={(series) => downloadChartCsv('overview_hourly_temperature', '°C', series)}
-        />
-      </section>
-      {chartDownloadError && <p className={[styles['message'], styles['error'], styles['chartDownloadError']].join(' ')} role="alert">{chartDownloadError}</p>}
 
       <section className={[styles['panel'], styles['summary']].join(' ')}>
         <div className={styles['meta']} aria-label="天气数据口径">

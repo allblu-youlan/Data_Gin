@@ -10,7 +10,7 @@
 .storePage {
   display: grid;
   align-content: start;
-  gap: var(--space-6);
+  gap: var(--space-3);
 }
 
 .storeToolbar {
@@ -18,7 +18,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: var(--space-4);
-  padding-block-end: var(--space-6);
+  padding-block-end: var(--space-3);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -58,7 +58,7 @@
   align-content: start;
   gap: var(--space-6);
   min-width: 0;
-  padding: var(--space-8) var(--space-8) var(--space-8) 0;
+  padding: 14px 16px 14px 0;
   border-right: 1px solid var(--color-border);
 }
 
@@ -98,7 +98,7 @@
   grid-template-columns: minmax(76px, 1fr) minmax(0, auto);
   gap: var(--space-3);
   align-items: center;
-  padding-block: var(--space-3);
+  padding-block: 5px;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -120,7 +120,7 @@
   align-content: start;
   gap: var(--space-6);
   min-width: 0;
-  padding: var(--space-8) 0 var(--space-8) var(--space-8);
+  padding: 14px 0 14px 16px;
 }
 
 .storeMaintenanceHeading {
@@ -306,7 +306,7 @@
 
 .dashboard {
   display: grid;
-  grid-template-columns: minmax(0, 2.25fr) minmax(210px, 0.95fr) minmax(220px, 0.95fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
   background: var(--color-canvas);
 }

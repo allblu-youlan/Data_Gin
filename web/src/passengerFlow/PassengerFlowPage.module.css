@@ -19,3 +19,6 @@
 .gap { display: flex; gap: var(--space-3); flex-wrap: wrap; justify-content: space-between; font-size: 12px; }
 @media (max-width: 1050px) { .charts { grid-template-columns: minmax(0, 1fr); } .ranking { max-height: 400px; } }
 @media (max-width: 600px) { .page select { min-width: 0; } .presets { width: 100%; } }
+
+.comparison :is(th,td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.charts { grid-template-columns: minmax(0,1fr); }

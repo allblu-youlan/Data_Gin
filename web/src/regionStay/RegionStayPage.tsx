@@ -4,7 +4,7 @@ import type { WorkspaceApiClient } from '../appShell/WorkspaceRouter'
 import { formatShanghaiDateTime } from '../dateTime'
 import { MallWeatherChart } from '../MallWeatherChart'
 import { parsePassengerMalls, passengerFilterError, passengerPreset, type PassengerMall } from '../passengerFlow/contracts'
-import { Button, DataTable, FeedbackState, FilterToolbar, MetricStrip, PageCanvas, PageHeader, PaginationControls, Section } from '../ui'
+import { Button, DataTable, FeedbackState, FilterToolbar, MetricStrip, PaginationControls, Section } from '../ui'
 import { parseRegionOverview, regionDailyChart, regionFilterBody, regionGroups, regionKey, regionQueryPath, saveRegionWorkbook, type RegionFilter, type RegionOverview } from './contracts'
 import { RegionSyncPanel } from './RegionSyncPanel'
 import styles from './RegionStayPage.module.css'
@@ -13,8 +13,9 @@ const number = new Intl.NumberFormat('zh-CN')
 const ratio = (value: number) => `${(value * 100).toFixed(2)}%`
 const initialFilter = (): RegionFilter => ({ ...passengerPreset(7), regionName: '' })
 
-export function RegionStayPage({ client, canManage = false }: { client: WorkspaceApiClient; canManage?: boolean }) {
+export function RegionStayPage({ client, canManage = false, refreshVersion = 0 }: { refreshVersion?: number; client: WorkspaceApiClient; canManage?: boolean }) {
   const [filter, setFilter] = useState<RegionFilter>(initialFilter)
+  const appliedFilter = useRef<RegionFilter>(initialFilter())
   const [malls, setMalls] = useState<PassengerMall[]>([])
   const [mallError, setMallError] = useState('')
   const [snapshot, setSnapshot] = useState<{ filter: RegionFilter; data: RegionOverview } | null>(null)
@@ -46,13 +47,14 @@ export function RegionStayPage({ client, canManage = false }: { client: Workspac
   const load = useCallback(async (selected: RegionFilter) => {
     queryController.current?.abort()
     const validation = passengerFilterError(selected)
-    if (validation) { setSnapshot(null); setLoading(false); setError(validation); return }
+    if (validation) { setLoading(false); setError(validation); return }
     const controller = new AbortController(); queryController.current = controller
-    setLoading(true); setSnapshot(null); setError(''); setDownloadMessage(''); setDownloadError('')
+    appliedFilter.current = selected
+    setLoading(true); setError(''); setDownloadMessage(''); setDownloadError('')
     try {
       const response = await client(regionQueryPath(selected), { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true, acceptSafeErrorMessage: true, timeoutMs: 60_000 })
       if (controller.signal.aborted) return
-      if (!response.ok) { setError(response.error?.message || '区域数据查询失败，请重试。'); return }
+      if (!response.ok) { if (response.status === 403 || response.status === 401) setSnapshot(null); setError(response.error?.message || '区域数据查询失败，请重试。'); return }
       const data = parseRegionOverview(response.data)
       if (!data) { setError('区域数据格式异常，请重新查询。'); return }
       setSnapshot({ filter: { ...selected }, data }); setPage(1)
@@ -62,9 +64,9 @@ export function RegionStayPage({ client, canManage = false }: { client: Workspac
   }, [client])
 
   useEffect(() => {
-    void load(initialFilter()); void loadMalls()
+    void load(appliedFilter.current); void loadMalls()
     return () => { queryController.current?.abort(); optionsController.current?.abort(); exportController.current?.abort() }
-  }, [load, loadMalls])
+  }, [load, loadMalls, refreshVersion])
 
   const changed = Boolean(snapshot && Object.keys(filter).some(key => filter[key as keyof RegionFilter] !== snapshot.filter[key as keyof RegionFilter]))
   const data = snapshot?.data
@@ -109,12 +111,9 @@ export function RegionStayPage({ client, canManage = false }: { client: Workspac
     setFilter(next); void load(next)
   }
 
-  return <PageCanvas className={styles.page}>
-    <PageHeader title="店内区域" description="根据已绑定的开域店铺 ID 自动采集区域名称及每日停留指标。" actions={
-      <Button variant="primary" disabled={!canDownload} onClick={() => void download()}><Download aria-hidden="true" />{exporting ? '正在生成 XLSX…' : '下载 XLSX'}</Button>
-    } />
+  return <div className={styles.page}>
     <form onSubmit={submit}>
-      <FilterToolbar summary="上海时间 · 按日统计 · 最多 31 天" actions={<><Button type="submit" variant="primary" disabled={loading}>查询</Button><Button disabled={loading} aria-label="刷新区域数据" onClick={() => void load(filter)}><RefreshCw aria-hidden="true" /></Button></>}>
+      <FilterToolbar summary="上海时间 · 按日统计 · 最多 31 天" actions={<><Button type="submit" variant="primary" disabled={loading}>查询</Button><Button disabled={loading} aria-label="刷新区域数据" onClick={() => void load(filter)}><RefreshCw aria-hidden="true" /></Button><Button disabled={!canDownload} onClick={() => void download()}><Download aria-hidden="true" />{exporting ? '正在生成 XLSX…' : '下载 XLSX'}</Button></>}>
         <label>门店<select value={filter.mallId} onChange={event => selectMall(event.target.value)}><option value="">全部授权门店</option>{malls.map(mall => <option key={mall.mallId} value={mall.mallId}>{mall.mallName}{!mall.shopId ? '（未绑定）' : ''}</option>)}</select></label>
         <label>开始日期<input type="date" required value={filter.startDate} onChange={event => setFilter({ ...filter, startDate: event.target.value })} /></label>
         <label>结束日期<input type="date" required value={filter.endDate} onChange={event => setFilter({ ...filter, endDate: event.target.value })} /></label>
@@ -127,7 +126,7 @@ export function RegionStayPage({ client, canManage = false }: { client: Workspac
     {error && <FeedbackState kind="error" title="无法加载区域数据" description={error} action={<Button onClick={() => void load(filter)}>重试</Button>} />}
     {downloadError && <p className={styles.error} role="alert">{downloadError}</p>}
     {downloadMessage && <p className={styles.notice} role="status">{downloadMessage}</p>}
-    {loading ? <FeedbackState kind="loading" title="正在加载区域数据" description="正在查询所选门店和日期范围内的区域记录。" /> : data && <>
+    {loading && !data ? <FeedbackState kind="loading" title="正在加载区域数据" description="正在查询所选门店和日期范围内的区域记录。" /> : data && <>
       <div className={styles.context}><span>{data.startDate} 至 {data.endDate} · {snapshot?.filter.mallId ? malls.find(mall => String(mall.mallId) === snapshot.filter.mallId)?.mallName || '所选门店' : '全部授权门店'} · {snapshot?.filter.regionName || '全部区域'}</span><span>最近采集：{formatShanghaiDateTime(data.summary.latestFetchedAt)}</span></div>
       <MetricStrip label="区域数据汇总" items={[
         { key: 'exposure', label: '曝光人次', value: data.summary.recordCount ? number.format(data.summary.exposureCount) : '—', detail: '所选区域逐日累计，未去重' },
@@ -166,5 +165,5 @@ export function RegionStayPage({ client, canManage = false }: { client: Workspac
       </>}
     </>}
     <RegionSyncPanel key={`${filter.startDate}:${filter.endDate}:${filter.mallId}:${filter.regionName}`} client={client} filter={filter} canManage={canManage} disabled={changed || loading || Boolean(passengerFilterError(filter))} onUpdated={() => void load(filter)} />
-  </PageCanvas>
+  </div>
 }

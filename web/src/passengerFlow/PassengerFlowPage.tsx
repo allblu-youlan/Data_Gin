@@ -4,7 +4,7 @@ import { Activity, Download, RefreshCw } from 'lucide-react'
 import type { WorkspaceApiClient } from '../appShell/WorkspaceRouter'
 import { MallWeatherChart } from '../MallWeatherChart'
 import { PassengerBackfillPanel } from './PassengerBackfillPanel'
-import { Button, FeedbackState, FilterToolbar, MetricStrip, PageCanvas, PageHeader, Section } from '../ui'
+import { Button, DataTable, FeedbackState, FilterToolbar, MetricStrip, Section } from '../ui'
 import {
   parsePassengerMalls, parsePassengerOverview, passengerChartData, passengerFilterBody, passengerFilterError,
   passengerPreset, passengerQueryPath, savePassengerWorkbook,
@@ -16,7 +16,7 @@ const number = new Intl.NumberFormat('zh-CN')
 const ratio = (value: number) => `${(value * 100).toFixed(1)}%`
 const localHour = formatShanghaiDateTime
 
-export function PassengerFlowPage({ client, canManage = false }: { client: WorkspaceApiClient; canManage?: boolean }) {
+export function PassengerFlowPage({ client, canManage = false, refreshVersion = 0 }: { refreshVersion?: number; client: WorkspaceApiClient; canManage?: boolean }) {
   const [filter, setFilter] = useState<PassengerFilter>(() => passengerPreset(1))
   const [malls, setMalls] = useState<PassengerMall[]>([])
   const [mallError, setMallError] = useState('')
@@ -52,8 +52,8 @@ export function PassengerFlowPage({ client, canManage = false }: { client: Works
     queryController.current?.abort()
     const controller = new AbortController()
     queryController.current = controller
+    appliedFilter.current = selected
     setLoading(true)
-    setSnapshot(null)
     setError('')
     setDownloadMessage('')
     setDownloadError('')
@@ -62,7 +62,7 @@ export function PassengerFlowPage({ client, canManage = false }: { client: Works
         method: 'GET', signal: controller.signal, showResult: false, silentLoading: true, acceptSafeErrorMessage: true, timeoutMs: 60_000,
       })
       if (controller.signal.aborted) return
-      if (!response.ok) { setError(response.error?.message || '客流查询失败，请稍后重试。'); return }
+      if (!response.ok) { if (response.status === 403 || response.status === 401) setSnapshot(null); setError(response.error?.message || '客流查询失败，请稍后重试。'); return }
       const data = parsePassengerOverview(response.data)
       if (!data) { setError('客流数据格式异常，请重新查询。'); return }
       setSnapshot({ filter: { ...selected }, data })
@@ -73,15 +73,16 @@ export function PassengerFlowPage({ client, canManage = false }: { client: Works
     }
   }, [client])
 
+  const appliedFilter = useRef<PassengerFilter>(passengerPreset(1))
   useEffect(() => {
-    void load(passengerPreset(1))
+    void load(appliedFilter.current)
     void loadMalls()
     return () => {
       queryController.current?.abort()
       optionsController.current?.abort()
       exportController.current?.abort()
     }
-  }, [load, loadMalls])
+  }, [load, loadMalls, refreshVersion])
 
   const changed = Boolean(snapshot && (snapshot.filter.startDate !== filter.startDate || snapshot.filter.endDate !== filter.endDate || snapshot.filter.mallId !== filter.mallId))
   const data = snapshot?.data
@@ -94,7 +95,6 @@ export function PassengerFlowPage({ client, canManage = false }: { client: Works
     { id: 'captureRate', name: '入店率', color: 'var(--color-chart-teal)', data: passengerChartData(data.trend, 'captureRate') },
   ] : [], [data])
   const rankedMalls = useMemo(() => [...(data?.malls || [])].sort((a, b) => b.traffic - a.traffic || a.mallId - b.mallId), [data])
-  const maxTraffic = Math.max(1, ...rankedMalls.map(mall => mall.traffic))
 
   async function download() {
     if (!snapshot || !canDownload) return
@@ -133,12 +133,9 @@ export function PassengerFlowPage({ client, canManage = false }: { client: Works
     void load(selected)
   }
 
-  return <PageCanvas className={styles.page}>
-    <PageHeader title="监控客流" description="按小时查看门店客流与入店表现，下载筛选范围内的 XLSX 明细。" actions={
-      <Button variant="primary" disabled={!canDownload} onClick={() => void download()}><Download aria-hidden="true" />{exporting ? '正在生成 XLSX…' : '下载 XLSX'}</Button>
-    } />
+  return <div className={styles.page}>
     <form onSubmit={submit}>
-      <FilterToolbar actions={<><Button type="submit" variant="primary" disabled={loading}>查询</Button><Button disabled={loading} aria-label="刷新客流数据" onClick={() => void load(filter)}><RefreshCw aria-hidden="true" /></Button></>} summary="上海时间 · 最多 31 天">
+      <FilterToolbar actions={<><Button type="submit" variant="primary" disabled={loading}>查询</Button><Button disabled={loading} aria-label="刷新客流数据" onClick={() => void load(filter)}><RefreshCw aria-hidden="true" /></Button><Button disabled={!canDownload} onClick={() => void download()}><Download aria-hidden="true" />{exporting ? '正在生成 XLSX…' : '下载 XLSX'}</Button></>} summary="上海时间 · 最多 31 天">
         <label>门店<select value={filter.mallId} onChange={event => setFilter({ ...filter, mallId: event.target.value })}><option value="">全部授权门店</option>{malls.map(mall => <option key={mall.mallId} value={mall.mallId}>{mall.mallName}{!mall.shopId ? '（未绑定）' : ''}</option>)}</select></label>
         <label>开始日期<input type="date" required value={filter.startDate} onChange={event => setFilter({ ...filter, startDate: event.target.value })} /></label>
         <label>结束日期<input type="date" required value={filter.endDate} onChange={event => setFilter({ ...filter, endDate: event.target.value })} /></label>
@@ -150,8 +147,8 @@ export function PassengerFlowPage({ client, canManage = false }: { client: Works
     {error && <FeedbackState kind="error" title="无法加载客流" description={error} action={<Button onClick={() => void load(filter)}>重试</Button>} />}
     {downloadError && <p className={styles.error} role="alert">{downloadError}</p>}
     {downloadMessage && <p className={styles.notice} role="status">{downloadMessage}</p>}
-    <PassengerBackfillPanel key={`${filter.startDate}:${filter.endDate}:${filter.mallId}`} client={client} filter={filter} canManage={canManage} disabled={changed || loading || Boolean(passengerFilterError(filter))} onUpdated={() => void load(filter)} />
-    {loading ? <FeedbackState kind="loading" title="正在加载客流数据" description="正在汇总所选门店和日期范围内的小时记录。" /> : data && <>
+
+    {loading && !data ? <FeedbackState kind="loading" title="正在加载客流数据" description="正在汇总所选门店和日期范围内的小时记录。" /> : data && <>
       <div className={styles.context}><span>{data.startDate} 至 {data.endDate} · {snapshot?.filter.mallId ? malls.find(mall => String(mall.mallId) === snapshot.filter.mallId)?.mallName || '所选门店' : '全部授权门店'}</span><span>最新数据小时：{data.summary.latestHour ? localHour(data.summary.latestHour) : '暂无'}</span></div>
       <MetricStrip label="监控客流汇总" items={[
         { key: 'traffic', label: '入店人次', value: data.summary.recordCount ? number.format(data.summary.traffic) : '—', detail: '所选时段逐小时累计' },
@@ -159,24 +156,22 @@ export function PassengerFlowPage({ client, canManage = false }: { client: Works
         { key: 'rate', label: '入店率', value: data.summary.passby > 0 ? ratio(data.summary.captureRate) : '—', detail: '入店人次 ÷ 客流量' },
         { key: 'malls', label: '有数据门店', value: number.format(data.summary.mallCount), detail: `${number.format(data.summary.recordCount)} 条小时记录` },
       ]} />
-      {!data.summary.recordCount ? <FeedbackState kind="empty" title="所选范围暂无客流数据" description="请在“店铺信息”填写开域店铺 ID，并等待每小时同步完成；也可切换门店或扩大日期范围。" icon={<Activity aria-hidden="true" />} /> : <>
+      {!data.summary.recordCount ? <FeedbackState kind="empty" title="所选范围暂无客流数据" description="请在“店铺档案”填写开域店铺 ID，并等待每小时同步完成；也可切换门店或扩大日期范围。" icon={<Activity aria-hidden="true" />} /> : <>
+        <Section title="门店客流对比" flush>
+          <DataTable minWidth={320} className={styles.comparison}><thead><tr><th>门店</th><th>入店人次</th><th>客流量</th><th>入店率</th></tr></thead><tbody>
+            {rankedMalls.map(mall => <tr key={`${mall.mallId}:${mall.shopId}`}><td data-label="门店"><button type="button" onClick={() => selectMall(mall.mallId)}>{mall.mallName}</button></td><td data-label="入店人次">{number.format(mall.traffic)}</td><td data-label="客流量">{number.format(mall.passby)}</td><td data-label="入店率">{mall.passby ? ratio(mall.captureRate) : '—'}</td></tr>)}
+          </tbody></DataTable>
+        </Section>
         <div className={styles.charts}>
           <div className={styles.trends}>
             <MallWeatherChart title="小时客流趋势" detail="所有有记录门店按小时合计" unit="人次" series={chartSeries} floorZero onDownload={() => void download()} downloadDisabled={!canDownload} />
             <MallWeatherChart title="小时入店率" detail="各小时入店人次 ÷ 客流量" unit="%" series={rateSeries} floorZero onDownload={() => void download()} downloadDisabled={!canDownload} />
           </div>
-          <Section title="门店客流对比" description="按入店人次排序，点击门店查看趋势。">
-            <div className={styles.ranking} aria-label="门店入店人次对比">
-              {rankedMalls.map(mall => <button className={styles.mallBar} key={`${mall.mallId}:${mall.shopId}`} onClick={() => selectMall(mall.mallId)} aria-label={`查看${mall.mallName}：入店人次 ${mall.traffic}`}>
-                <span className={styles.barTitle}><strong>{mall.mallName}</strong><b>{number.format(mall.traffic)}</b></span>
-                <span className={styles.track} aria-hidden="true"><span style={{ width: `${mall.traffic / maxTraffic * 100}%` }} /></span>
-                <span className={styles.barMeta}>客流量 {number.format(mall.passby)} · 入店率 {mall.passby ? ratio(mall.captureRate) : '—'}</span>
-              </button>)}
-            </div>
-          </Section>
+
         </div>
         <p className={styles.footnote}>曲线空白表示该小时没有采集记录，不作为零客流。不同小时可能覆盖不同门店，数据会随每小时同步补充。入店人数为小时累计，未跨小时去重；XLSX 保留全部原始指标。</p>
       </>}
     </>}
-  </PageCanvas>
+    <PassengerBackfillPanel key={`${filter.startDate}:${filter.endDate}:${filter.mallId}`} client={client} filter={filter} canManage={canManage} disabled={changed || loading || Boolean(passengerFilterError(filter))} onUpdated={() => void load(filter)} />
+  </div>
 }

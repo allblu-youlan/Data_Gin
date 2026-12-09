@@ -9,7 +9,7 @@
 .contentGrid { display: grid; gap: var(--space-3); }
 .two, .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .overviewDetails { display: contents; }
-.realtime, .airQuality, .alert { min-height: 300px; border-right: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); padding: var(--space-6); }
+.realtime, .airQuality, .alert { min-width: 0; border-bottom: 1px solid var(--color-border); padding: 12px; }
 .alert { border-right: 0; }
 .realtimeHeading, .cardHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .realtimeHeading strong, .realtimeHeading span { display: block; }
@@ -39,7 +39,7 @@
 .chartDownloadError { grid-column: 1 / -1; }
 .summary { grid-column: 1 / -1; }
 .meta { display: grid; grid-template-columns: 1fr .8fr 1.5fr; border: 0; }
-.sourceItem { display: flex; align-items: center; gap: var(--space-4); min-height: 102px; border-right: 1px solid var(--color-border); padding: var(--space-4); }
+.sourceItem { display: flex; align-items: center; gap: var(--space-4); min-height: 62px; border-right: 1px solid var(--color-border); padding: var(--space-4); }
 .sourceItem > svg { width: 42px; height: 42px; }
 .sourceItem span, .sourceItem strong { display: block; }
 .sourceItem span { font-size: 12px; }
@@ -49,3 +49,8 @@
 @media (max-width: 839px) {
   .two, .charts, .realtimeBody, .meta { grid-template-columns: 1fr; }
 }
+
+.realtime { grid-column: 1 / -1; padding-inline: 0; }
+.realtimeHeading strong, .cardTitle { font-size: 15px; }
+.realtime summary { cursor: pointer; padding-block: 6px; color: var(--color-text-secondary); }
+@media (max-width: 640px) { .realtime summary { min-height: 44px; } }

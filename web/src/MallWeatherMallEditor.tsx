@@ -77,11 +77,12 @@ export function MallWeatherMallEditor({ mall, client, onMallUpdated, onMallDelet
   const coordinateConfirmationInFlight = useRef({ current: false })
 
   useEffect(() => {
+    if (editing) return
     setWorkingMall(mall)
     setForm(mallEditInput(mall))
     setLongitude(mall.longitude === undefined ? '' : String(mall.longitude))
     setLatitude(mall.latitude === undefined ? '' : String(mall.latitude))
-  }, [mall])
+  }, [mall, editing])
 
   function change(field: keyof MallWeatherCreateInput, value: string) {
     setForm((current) => ({ ...current, [field]: value }))
