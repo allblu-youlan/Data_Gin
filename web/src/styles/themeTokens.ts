@@ -9,5 +9,5 @@ export const consoleColors = {
   textSecondary: '#646B76',
   border: '#E8EAEE',
   canvas: '#FFFFFF',
-  workspace: '#F6F7F9',
+  workspace: '#FFFFFF',
 } as const

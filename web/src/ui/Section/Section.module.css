@@ -1,6 +1,6 @@
 .section {
   min-width: 0;
-  padding-block: var(--space-6);
+  padding-block: var(--space-3);
   border-bottom: 1px solid var(--color-border);
   scroll-margin-block-start: var(--space-6);
 }
@@ -10,7 +10,7 @@
   gap: var(--space-4);
   align-items: flex-start;
   justify-content: space-between;
-  margin-block-end: var(--space-4);
+  margin-block-end: var(--space-2);
 }
 
 .headingGroup {

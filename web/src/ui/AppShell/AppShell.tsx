@@ -3,6 +3,7 @@ import styles from './AppShell.module.css'
 
 export interface AppShellProps extends Omit<HTMLAttributes<HTMLElement>, 'children'> {
   navigation: ReactNode
+  context?: ReactNode
   header?: ReactNode
   notices?: ReactNode
   children: ReactNode
@@ -20,6 +21,7 @@ export function AppShell({
   className,
   flushWorkspace = false,
   header,
+  context,
   navigation,
   navigationClassName,
   navigationOpen = false,
@@ -36,6 +38,7 @@ export function AppShell({
 
   return (
     <main className={classes} {...props}>
+      {header}
       {navigationOpen ? (
         <button
           className={styles.backdrop}
@@ -48,7 +51,7 @@ export function AppShell({
         {navigation}
       </aside>
       <section className={workspaceClasses}>
-        {header}
+        {context}
         {notices}
         <div className={styles.content}>{children}</div>
       </section>

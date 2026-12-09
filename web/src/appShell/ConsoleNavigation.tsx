@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, LogOut, RefreshCcw, Search, X } from 'lucide-react'
-import { Brand } from '../components/Brand'
 import { navGroupFor, navGroups, visibleNavigationGroups, type NavKey } from './navigation'
 import styles from './ConsoleNavigation.module.css'
 
@@ -45,10 +44,6 @@ export function ConsoleNavigation({
 
   return (
     <>
-      <div className={styles.identity}>
-        <Brand className={styles.brand} size="medium" />
-        <span className={styles.workspaceLabel}>数据协同控制台</span>
-      </div>
       <button
         className={styles.mobileToggle}
         type="button"
@@ -59,7 +54,8 @@ export function ConsoleNavigation({
         <X aria-hidden="true" />
         关闭菜单
       </button>
-      <label className={styles.search}>
+      <details className={styles.search}><summary><Search aria-hidden="true" />查找页面</summary>
+      <label>
         <span className={styles.visuallyHidden}>查找页面</span>
         <span className={styles.searchControl}>
           <Search aria-hidden="true" />
@@ -73,6 +69,7 @@ export function ConsoleNavigation({
           />
         </span>
       </label>
+      </details>
       <nav className={styles.navigation} id="primary-navigation" aria-label="功能模块">
         {filteredGroups.map((group) => {
           const expanded = Boolean(normalizedQuery) || expandedGroup === group.label
@@ -107,7 +104,6 @@ export function ConsoleNavigation({
                       onNavigate(item.key)
                     }}
                   >
-                    {item.icon}
                     <span><strong>{item.label}</strong><small>{item.description}</small></span>
                   </a>
                 ))}

@@ -12,11 +12,11 @@
   --color-text-disabled: #9299a3;
   --color-border: #e8eaee;
   --color-border-strong: #d7dbe2;
-  --color-workspace: #f6f7f9;
+  --color-workspace: #ffffff;
   --color-canvas: #ffffff;
   --color-surface-subtle: #f5f6f8;
   --color-surface-hover: #f0f2f5;
-  --color-control: #fafbfc;
+  --color-control: #ffffff;
   --color-success: #07954c;
   --color-success-text: #06733c;
   --color-success-soft: #edf8f2;
@@ -35,7 +35,7 @@
   --color-navigation-icon: #7b8390;
   --color-navigation-hover: #f5f6f8;
   --color-navigation-active: #24272e;
-  --color-navigation-selected: #f0f2f5;
+  --color-navigation-selected: #f6f3ef;
   --color-brand-control-hover: #cc750b;
   --color-chart-precipitation: #0f9f78;
   --color-chart-emerald: #047857;
@@ -70,21 +70,21 @@
   --space-12: 48px;
 
   --radius-none: 0;
-  --radius-control: 6px;
-  --radius-panel: 8px;
-  --radius-dialog: 12px;
+  --radius-control: 2px;
+  --radius-panel: 0;
+  --radius-dialog: 4px;
   --radius-pill: 999px;
-  --control-height: 40px;
-  --button-height: 36px;
-  --table-row-height: 44px;
+  --control-height: 30px;
+  --button-height: 28px;
+  --table-row-height: 28px;
 
   --page-padding-inline: 24px;
-  --page-padding-block: 24px;
+  --page-padding-block: 8px;
   --content-max-width: 1920px;
   --layer-sticky: 20;
   --layer-overlay: 1000;
   --layer-dialog: 1100;
-  --shadow-panel: 0 1px 2px rgb(24 31 44 / 3%);
+  --shadow-panel: none;
   --shadow-overlay: 0 16px 48px rgb(24 31 44 / 14%);
 
   --background: var(--color-workspace);
@@ -117,7 +117,9 @@
 
 @media (max-width: 479px) {
   :root {
-    --page-padding-inline: 12px;
+    --control-height: 44px;
+    --button-height: 44px;
+    --page-padding-inline: 16px;
     --page-padding-block: 12px;
   }
 }

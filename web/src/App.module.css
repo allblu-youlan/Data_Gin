@@ -13,3 +13,5 @@
 .notice button {
   flex: 0 0 auto;
 }
+
+.breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 16px var(--page-padding-inline) 0; color: var(--color-text-secondary); font-size: 11px; }

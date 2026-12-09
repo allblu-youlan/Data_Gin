@@ -19,15 +19,6 @@
   padding-block: var(--page-padding-block);
 }
 
-.compact table th,
-.compact table td {
-  padding-block: var(--space-2);
-}
-
-.compact table td {
-  height: 40px;
-}
-
 @media (max-width: 479px) {
   .canvas {
     min-width: 0;

@@ -3,9 +3,9 @@
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
-  border: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
-  scrollbar-gutter: stable;
+
 }
 
 .scrollArea:focus-visible {
@@ -20,30 +20,30 @@
   border-spacing: 0;
   color: var(--color-text);
   background: var(--color-canvas);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
 .table caption {
   padding: var(--space-3) 0;
   color: var(--color-text-secondary);
-  font-size: 13px;
+  font-size: 12px;
   text-align: start;
 }
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-3);
+  padding: 3px 8px;
   border-bottom: 1px solid var(--color-border);
   text-align: start;
   vertical-align: middle;
 }
 
 .table th {
-  height: 40px;
+  height: 26px;
   color: var(--color-text-secondary);
   background: var(--color-surface-subtle);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -56,14 +56,7 @@
   background: var(--color-surface-subtle);
 }
 
-.compact td {
-  height: 40px;
-  padding-block: var(--space-1);
-}
-
-.compact th {
-  height: 40px;
-}
+.compact td { height: var(--table-row-height); }
 
 .table tbody tr:last-child td {
   border-bottom: 0;
@@ -73,4 +66,37 @@
   .scrollArea {
     scroll-behavior: smooth;
   }
+}
+
+@media (max-width: 600px) {
+  .table { font-size: 13px; }
+  .table th { font-size: 12px; }
+}
+
+@media (max-width: 600px) {
+  .table:has(tbody td[data-label]):not(:has(tbody td:not([data-label], [colspan]))) {
+    display: block;
+    min-width: 0;
+  }
+  .table:has(td[data-label]):not(:has(tbody td:not([data-label], [colspan]))) thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .table:has(td[data-label]) tbody, .table tr:has(td[data-label]) { display: block; }
+  .table tr:has(td[data-label]) { padding-block: 6px; border-bottom: 1px solid var(--color-border); }
+  .table td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(76px, 30%) minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+    height: auto;
+    padding: 3px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .table td[data-label]::before { content: attr(data-label); color: var(--color-text-secondary); font-size: 12px; }
 }

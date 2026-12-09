@@ -22,7 +22,7 @@ export function useConsoleNavigation(sessionState: ConsoleSessionState, permissi
         return
       }
       if (event.key !== 'Tab') return
-      const items = Array.from(navigation?.querySelectorAll<HTMLElement>(focusableSelector) ?? []).filter((item) => !item.hasAttribute('hidden'))
+      const items = Array.from(navigation?.querySelectorAll<HTMLElement>(focusableSelector) ?? []).filter((item) => item.getClientRects().length > 0)
       if (items.length === 0) return
       const first = items[0]
       const last = items[items.length - 1]
@@ -67,14 +67,14 @@ export function useConsoleNavigation(sessionState: ConsoleSessionState, permissi
   const navigate = useCallback((key: NavKey) => {
     const enter = () => {
       activeRequest.current = key
-      window.location.hash = key
+      window.location.hash = `/${key}`
       setRequestedNav(key)
       setMobileNavOpen(false)
     }
     const leaving = key !== activeRequest.current
     const event = new CustomEvent('console-before-navigate', { cancelable: true, detail: { enter } })
     if (leaving && !window.dispatchEvent(event)) {
-      if (navFromHash() !== activeRequest.current) history.replaceState(history.state, '', '#' + activeRequest.current)
+      if (navFromHash() !== activeRequest.current) history.replaceState(history.state, '', '#/' + activeRequest.current)
       return
     }
     enter()

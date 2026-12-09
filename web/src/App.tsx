@@ -4,7 +4,7 @@ import { ConsoleNavigation } from './appShell/ConsoleNavigation'
 import { consoleNavigationClassName } from './appShell/consoleNavigationStyles'
 import { LoginScreen } from './appShell/LoginScreen'
 import { ResultDrawer } from './appShell/ResultDrawer'
-import { usesCompactWorkspace } from './appShell/navigation'
+import { navGroupFor } from './appShell/navigation'
 import { useConsoleNavigation } from './appShell/useConsoleNavigation'
 import { useConsoleSession } from './appShell/useConsoleSession'
 import { useWorkspaceData } from './appShell/useWorkspaceData'
@@ -43,7 +43,8 @@ function App() {
     return <LoginScreen onLogin={session.login} checking={session.sessionState === 'checking'} />
   }
 
-  const compactWorkspace = usesCompactWorkspace(navigation.activeNav)
+  const group = navGroupFor(navigation.activeNav)
+  const item = group?.items.find(({ key }) => key === navigation.activeNav)
   const shellNavigation = <ConsoleNavigation
     activeNav={navigation.activeNav}
     mobileOpen={navigation.mobileNavOpen}
@@ -61,8 +62,9 @@ function App() {
     navigationRef={navigation.mobileNavRef}
     navigationOpen={navigation.mobileNavOpen}
     onDismissNavigation={() => navigation.setMobileNavOpen(false)}
-    flushWorkspace={compactWorkspace}
-    header={navigation.activeNav === 'sales_summary' ? null : <ConsoleHeader compact={compactWorkspace} activeNav={navigation.activeNav} loading={session.loading || workspace.refreshing} sessionUser={session.sessionUser} onOpenNavigation={() => navigation.setMobileNavOpen(true)} onRefresh={() => void workspace.refresh(true)} onLogout={session.logout} refreshing={workspace.refreshing} mobileNavTriggerRef={navigation.mobileNavTriggerRef} />}
+    flushWorkspace
+    context={<nav className={styles.breadcrumb} aria-label="面包屑">{group?.label}<span aria-hidden="true">/</span><span aria-current="page">{item?.label}</span></nav>}
+    header={<ConsoleHeader sessionUser={session.sessionUser} onOpenNavigation={() => navigation.setMobileNavOpen(true)} onRefresh={() => void workspace.refresh(false)} onLogout={session.logout} refreshing={workspace.refreshing} mobileNavTriggerRef={navigation.mobileNavTriggerRef} />}
     notices={<>
       {session.sessionValidationError ? <div className={styles.notice} role="status" aria-live="polite">{session.sessionValidationError} <button type="button" onClick={session.retrySessionValidation}>重试校验</button></div> : null}
       {workspace.workspaceError ? <div className={styles.notice} role="alert">{workspace.workspaceError} <button type="button" onClick={() => void workspace.refresh(false)} disabled={workspace.refreshing}>重试</button></div> : null}

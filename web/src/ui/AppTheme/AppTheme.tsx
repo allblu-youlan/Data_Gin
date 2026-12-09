@@ -20,23 +20,23 @@ const consoleTheme: ThemeConfig = {
     colorBorder: consoleColors.border,
     colorBgBase: consoleColors.canvas,
     colorBgLayout: consoleColors.workspace,
-    borderRadius: 6,
-    borderRadiusLG: 8,
-    controlHeight: 40,
+    borderRadius: 2,
+    borderRadiusLG: 2,
+    controlHeight: 30,
     fontFamily: '"IBM Plex Sans Variable", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", sans-serif',
   },
   components: {
     Button: {
-      borderRadius: 6,
-      controlHeight: 36,
+      borderRadius: 2,
+      controlHeight: 28,
       primaryShadow: 'none',
     },
     Card: {
-      borderRadiusLG: 8,
+      borderRadiusLG: 2,
       boxShadowTertiary: 'none',
     },
     Modal: {
-      borderRadiusLG: 12,
+      borderRadiusLG: 4,
     },
     Drawer: {
       borderRadiusLG: 0,
@@ -44,7 +44,8 @@ const consoleTheme: ThemeConfig = {
     Table: {
       borderRadius: 0,
       borderRadiusLG: 0,
-      cellPaddingBlock: 11,
+      cellFontSize: 12,
+      cellPaddingBlock: 4,
     },
   },
 }
