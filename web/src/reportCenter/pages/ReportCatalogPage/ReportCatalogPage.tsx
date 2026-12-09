@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Plus, RefreshCcw } from 'lucide-react'
 import { Button, Dialog, PageCanvas, PageHeader } from '../../../ui'
 import { deleteReportDraft, type ReportCenterClient } from '../../api'
@@ -12,7 +12,7 @@ import { ReportLibrary } from '../../components/ReportLibrary/ReportLibrary'
 import design from '../../reportDesign.module.css'
 import styles from './ReportCatalogPage.module.css'
 
-export function ReportCatalogPage({ client, canManage, navigation }: { client: ReportCenterClient; canManage: boolean; navigation?: ReactNode }) {
+export function ReportCatalogPage({ refreshVersion, client, canManage }: { refreshVersion: number; client: ReportCenterClient; canManage: boolean }) {
   const [search, setSearch] = useState('')
   const [drawerState, setDrawerState] = useState<{ open: boolean; report: ReportSummary | null }>({ open: false, report: null })
   const [publication, setPublication] = useState<ReportPublication | null>(null)
@@ -22,8 +22,8 @@ export function ReportCatalogPage({ client, canManage, navigation }: { client: R
   const [deleteError, setDeleteError] = useState('')
   const refreshButtonRef = useRef<HTMLButtonElement>(null)
   const query = useMemo(() => ({ search, limit: 50 }), [search])
-  const { items, loading, loadingMore, error, hasMore, reload, loadMore } = useReportCatalog(client, query)
-  const datasources = useReportDatasources(client, canManage)
+  const { items, loading, loadingMore, error, hasMore, reload, loadMore } = useReportCatalog(client, query, undefined, refreshVersion)
+  const datasources = useReportDatasources(client, canManage, refreshVersion)
 
   async function confirmDelete() {
     if (!pendingDelete || deleting) return
@@ -42,8 +42,8 @@ export function ReportCatalogPage({ client, canManage, navigation }: { client: R
 
   return (
     <PageCanvas density="compact" className={`${design.surface} ${design.page}`}>
-      {navigation}
-      <PageHeader eyebrow="REPORT LIBRARY" title="报表目录" description="统一查看业务报表，管理发布版本与共享访问。" actions={<><button ref={refreshButtonRef} type="button" onClick={reload} disabled={loading}><RefreshCcw aria-hidden="true" />刷新</button><Button variant="primary" onClick={() => setDrawerState({ open: true, report: null })} disabled={!canManage}><Plus aria-hidden="true" />创建报表</Button></>} context={<div className={design.caption}><strong>{items.length} 份报表{hasMore ? '已加载' : ''}</strong><span>·</span><span>{items.filter((item) => item.status === 'ACTIVE').length} 份已发布</span><span>·</span><span>{items.filter((item) => !item.isOwner).length} 份共享给我</span></div>} />
+
+      <PageHeader title="报表目录" actions={<><button ref={refreshButtonRef} type="button" onClick={reload} disabled={loading}><RefreshCcw aria-hidden="true" />刷新</button><Button variant="primary" onClick={() => setDrawerState({ open: true, report: null })} disabled={!canManage}><Plus aria-hidden="true" />创建报表</Button></>} context={<div className={design.caption}><strong>{items.length} 份报表{hasMore ? '已加载' : ''}</strong><span>·</span><span>{items.filter((item) => item.status === 'ACTIVE').length} 份已发布</span><span>·</span><span>{items.filter((item) => !item.isOwner).length} 份共享给我</span></div>} />
       <ReportLibrary reports={items} loading={loading} loadingMore={loadingMore} hasMore={hasMore} error={error} search={search} onSearch={setSearch} onReload={reload} onLoadMore={() => void loadMore()} onOpen={canManage ? (report) => setDrawerState({ open: true, report }) : undefined} onVersions={canManage ? setVersionReport : undefined} onDelete={canManage ? (report) => { setDeleteError(''); setPendingDelete(report) } : undefined} emptyAction={canManage ? <Button onClick={() => setDrawerState({ open: true, report: null })}>创建第一份报表</Button> : undefined} />
       {drawerState.open ? <ReportConfigDrawer client={client} report={drawerState.report} datasources={datasources.items} datasourcesLoading={datasources.loading} datasourcesError={datasources.error} onSaved={reload} onClose={() => setDrawerState({ open: false, report: null })} /> : null}
       <ReportVersionDrawer client={client} report={versionReport} onPublished={setPublication} onChanged={reload} onClose={() => setVersionReport(null)} />

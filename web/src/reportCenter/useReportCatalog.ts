@@ -4,7 +4,7 @@ import type { ReportCatalogQuery, ReportSummary } from './types'
 
 type ReportCatalogLoader = typeof getReportCatalog
 
-export function useReportCatalog(client: ReportCenterClient, query: ReportCatalogQuery, loadCatalog: ReportCatalogLoader = getReportCatalog) {
+export function useReportCatalog(client: ReportCenterClient, query: ReportCatalogQuery, loadCatalog: ReportCatalogLoader = getReportCatalog, refreshVersion = 0) {
   const { afterId, category, limit, search } = query
   const [items, setItems] = useState<ReportSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -37,7 +37,7 @@ export function useReportCatalog(client: ReportCenterClient, query: ReportCatalo
       setLoading(false)
     })
     return () => controller.abort()
-  }, [afterId, category, client, limit, loadCatalog, reloadVersion, search])
+  }, [afterId, category, client, limit, loadCatalog, refreshVersion, reloadVersion, search])
 
   const reload = useCallback(() => setReloadVersion((version) => version + 1), [])
   const loadMore = useCallback(async () => {

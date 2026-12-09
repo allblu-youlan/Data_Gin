@@ -7,7 +7,7 @@ import type { MentionSection } from '../officeMention/types'
 import type { DeliveryLog, PipelineRun } from '../monitoringPages/types'
 import type { ApiRequestOptions, ClientResponse, HTTPMethod } from '../api/client'
 import { FeedbackState, PageCanvas } from '../ui'
-import { reportCenterNavKey, reportCenterSection, type NavKey } from './navigation'
+import { reportCenterSection, type NavKey } from './navigation'
 import { canViewNavigationItem } from './navigationPermissions'
 
 const AccessManagementPage = lazy(() => import('../AccessManagementPage').then((module) => ({ default: module.AccessManagementPage })))
@@ -139,7 +139,7 @@ function WorkspacePage(props: WorkspaceRouterProps) {
   const mentionSection = mentionSections[activeNav]
   if (mentionSection) return <OfficeMentionPage refreshVersion={refreshVersion} key={mentionSection} client={client} permissions={permissions} section={mentionSection} />
   if (activeNav === 'table_board') return <TableBoardPage client={client} />
-  if (reportSection) return <ReportCenter client={client} permissions={permissions} section={reportSection} onNavigate={(section) => navigate(reportCenterNavKey(section))} />
+  if (reportSection) return <ReportCenter refreshVersion={refreshVersion} client={client} permissions={permissions} section={reportSection} />
   if (activeNav === 'access_management') return <AccessManagementPage client={client} permissions={permissions} />
   if (activeNav === 'sources') return <SourcesPage client={client} onFetchSource={onFetchSource} onTestSource={onTestSource} refreshVersion={refreshVersion} />
   if (activeNav === 'methods') return <MethodsPage client={client} permissions={permissions} refreshVersion={refreshVersion} />

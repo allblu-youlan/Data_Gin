@@ -1,5 +1,5 @@
 import { formatShanghaiDateTime, SHANGHAI_TIME_ZONE } from '../../../dateTime.js'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import DatePicker from 'antd/es/date-picker'
 import dayjs from 'dayjs'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Play, Plus, Square, Trash2 } from 'lucide-react'
@@ -25,11 +25,14 @@ const reportExportPollIntervalMs = 1800
 const maxReadyCleanupPolls = 8
 const maxReadyCleanupPollIntervalMs = 10000
 
-export function ReportQueryPage({ client, navigation, canExport = true }: { client: ReportCenterClient; navigation?: ReactNode; canExport?: boolean }) {
+export function ReportQueryPage({ refreshVersion, client, canExport = true }: { refreshVersion: number; client: ReportCenterClient; canExport?: boolean }) {
   const query = useMemo(() => ({ limit: 100 }), [])
-  const { items, loading, loadingMore, error, hasMore, reload, loadMore } = useReportCatalog(client, query, getReportDownloads)
+  const { items, loading, loadingMore, error, hasMore, reload, loadMore } = useReportCatalog(client, query, getReportDownloads, refreshVersion)
   const published = items.filter((report) => report.status === 'ACTIVE')
   const reportsByCategory = groupReportsByCategory(published)
+  const [category, setCategory] = useState('')
+  const visibleGroups = reportsByCategory.filter(([name]) => !category || name === category)
+  const [contractRetry, setContractRetry] = useState(0)
   const defaultReportId = published[0]?.id ?? 0
   const [selectedId, setSelectedId] = useState('')
   const [contract, setContract] = useState<ReportRunContract | null>(null)
@@ -112,7 +115,7 @@ export function ReportQueryPage({ client, navigation, canExport = true }: { clie
       setContractState({ loading: false, error: '' })
     })
     return () => controller.abort()
-  }, [client, selectedId])
+  }, [client, selectedId, contractRetry])
 
   async function submitRun(event: FormEvent) {
     event.preventDefault()
@@ -339,16 +342,22 @@ export function ReportQueryPage({ client, navigation, canExport = true }: { clie
   const canStartNewRun = run ? canStartNewReportRun(run.status, reportExport, operation.busy, purgeAfterExport) : false
   return (
     <PageCanvas density="compact" className={`${design.surface} ${design.page}`}>
-      {navigation}
-      <PageHeader eyebrow="QUERY WORKSPACE" title="报表查询与下载" description="选择业务报表，按条件查询，再将本次结果保存为 Excel。" actions={run ? <div className={styles.pageActions}>{run.canCancel ? <button type="button" onClick={() => setCancelState({ open: true, busy: false, error: '' })}><Square aria-hidden="true" />取消生成</button> : null}<button type="button" onClick={startNewRun} disabled={!canStartNewRun}><Plus aria-hidden="true" />重新选择</button></div> : undefined} />
-      <ol className={styles.querySteps} aria-label="报表查询流程"><li data-active={!contract}><span>01</span><strong>选择报表</strong><small>使用已发布版本</small></li><li data-active={Boolean(contract && !run)}><span>02</span><strong>填写条件</strong><small>确定本次查询范围</small></li><li data-active={Boolean(run)}><span>03</span><strong>查看与导出</strong><small>保留本次查询结果</small></li></ol>
+
+      <PageHeader title="报表查询" actions={run ? <div className={styles.pageActions}>{run.canCancel ? <button type="button" onClick={() => setCancelState({ open: true, busy: false, error: '' })}><Square aria-hidden="true" />取消生成</button> : null}<button type="button" onClick={startNewRun} disabled={!canStartNewRun}><Plus aria-hidden="true" />重新选择</button></div> : undefined} />
       <FilterToolbar className={styles.reportSelector} summary={run ? <StatusTag tone={runTone(run)}>{runLabel(run.status)}</StatusTag> : <StatusTag tone="neutral">{contractState.loading ? '正在读取条件…' : contract ? '准备查询' : '选择已发布报表'}</StatusTag>}>
-        <div className={styles.catalogSelector}><label className={styles.selector}>选择报表<select value={selectedId} onChange={(event) => { pollAbortRef.current?.abort(); setSelectedId(event.currentTarget.value) }} disabled={loading || published.length === 0}><option value="">请选择已上线报表</option>{reportsByCategory.map(([category, reports]) => <optgroup label={category} key={category}>{reports.map((report) => <option value={report.id} key={report.id}>{report.name}</option>)}</optgroup>)}</select></label>{hasMore ? <button type="button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? '正在加载…' : '加载更多'}</button> : null}</div>
+        <div className={styles.catalogSelector}>
+          <label className={styles.selector}>分类<select aria-label="分类" value={category} onChange={(event) => {
+            const next = event.currentTarget.value
+            setCategory(next)
+            const reports = reportsByCategory.find(([name]) => name === next)?.[1]
+            if (reports?.length && !reports.some(report => String(report.id) === selectedId)) setSelectedId(String(reports[0].id))
+          }}><option value="">全部分类</option>{reportsByCategory.map(([name]) => <option key={name}>{name}</option>)}</select></label>
+          <label className={styles.selector}>选择报表<select value={selectedId} onChange={(event) => { pollAbortRef.current?.abort(); setSelectedId(event.currentTarget.value) }} disabled={loading || published.length === 0}><option value="">请选择已上线报表</option>{visibleGroups.map(([category, reports]) => <optgroup label={category} key={category}>{reports.map((report) => <option value={report.id} key={report.id}>{report.name}</option>)}</optgroup>)}</select></label>{hasMore ? <button type="button" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? '正在加载…' : '加载更多'}</button> : null}</div>
       </FilterToolbar>
       {selectedId ? <Section className={styles.conditionsPanel} title="查询条件" actions={<button type="button" aria-expanded={parametersOpen} onClick={() => setParametersOpen((open) => !open)}><ChevronDown className={parametersOpen ? styles.chevronOpen : undefined} aria-hidden="true" />{parametersOpen ? '收起' : '展开'}</button>}>
         {parametersOpen ? <>
         {contractState.loading ? <FeedbackState kind="loading" title="正在加载下载条件" /> : null}
-        {contractState.error ? <FeedbackState kind="error" title="下载条件加载失败" description={contractState.error} /> : null}
+        {contractState.error ? <FeedbackState kind="error" title="下载条件加载失败" description={contractState.error} action={<Button onClick={() => setContractRetry(value => value + 1)}>重试</Button>} /> : null}
         {contract ? <form className={styles.parameterForm} onSubmit={(event) => void submitRun(event)}>{contract.jsonInput ? orderedReportInputEntries(contract.inputSchema).map(([code, field]) => <ConditionField client={client} reportId={contract.definitionId} versionId={contract.versionId} code={code} disabled={frozen || operation.busy} field={field} dependencyValues={relationDependencyValues} key={code} value={values[code]} onChange={(value) => setValues((current) => ({ ...current, [code]: value }))} />) : visibleReportParameters(contract.parameters).map((parameter) => <ParameterField disabled={frozen || operation.busy} key={parameter.code} parameter={parameter} value={values[parameter.code]} onChange={(value) => setValues((current) => ({ ...current, [parameter.code]: value }))} />)}{selectSnapshot ? <ReportRuntimeQueryEditor contract={contract} value={queryInputs} disabled={operation.busy} onChange={setQueryInputs} /> : null}<div className={styles.runActions}><Button variant="primary" type="submit" disabled={frozen || operation.busy || (!selectSnapshot && !canExport)}><Play aria-hidden="true" />{selectSnapshot ? run ? '重新查询' : '查询报表' : '生成下载文件'}</Button></div></form> : null}
         </> : <div className={styles.collapsedParameters}>{contract ? `${reportConditionCount(contract)} 个筛选条件${frozen ? ' · 本次运行条件已冻结' : ''}` : '筛选区已收起'}</div>}
       </Section> : null}
@@ -364,7 +373,7 @@ export function ReportQueryPage({ client, navigation, canExport = true }: { clie
           <div className={styles.pagination}><span>第 {cursorIndex + 1} 页 · 每页 {result.pagination.pageSize} 行</span><div><button type="button" onClick={() => void previousPage()} disabled={operation.busy || cursorIndex === 0}><ChevronLeft aria-hidden="true" />上一页</button><button type="button" onClick={() => void nextPage()} disabled={operation.busy || !result.pagination.hasMore}>下一页<ChevronRight aria-hidden="true" /></button></div></div>
         </div></details> : null}
       </Section> : null}
-      {!run && !loading && !error ? <section className={styles.waitingResult} aria-label="结果预览"><FeedbackState kind="empty" title={published.length ? '查询结果将在这里展开' : '暂无可查询的报表'} description={published.length ? '完成上方条件后开始查询，结果、关联详情与导出入口会集中显示在这里。' : '请先在报表工作室完成设计并发布，再回来查询数据。'} /></section> : null}
+      {!run && !loading && !error ? <section className={styles.waitingResult} aria-label="结果预览"><FeedbackState kind="empty" title={published.length ? '查询结果将在这里展开' : '暂无可查询的报表'} description={published.length ? '完成上方条件后开始查询，结果、关联详情与导出入口会集中显示在这里。' : '请先在报表配置中完成设计并发布，再回来查询数据。'} /></section> : null}
       <Dialog open={cancelState.open && Boolean(run?.canCancel)} role="alertdialog" title="确认取消报表运行" description={run ? `运行 #${run.id} 的取消请求提交后不能撤回。` : undefined} closeDisabled={cancelState.busy} closeOnBackdrop={!cancelState.busy} initialFocusRef={keepRunningRef} onClose={() => setCancelState({ open: false, busy: false, error: '' })} footer={<><button ref={keepRunningRef} type="button" disabled={cancelState.busy} onClick={() => setCancelState({ open: false, busy: false, error: '' })}>继续运行</button><Button variant="danger" disabled={cancelState.busy} onClick={() => void cancelRun()}>{cancelState.busy ? '正在提交…' : '确认取消运行'}</Button></>}><p className={styles.cancelWarning}>系统会请求 Oracle 侧停止当前执行；已经写入结果表的数据仍按运行清理策略处理。</p>{cancelState.error ? <p className={styles.cancelError} role="alert">{cancelState.error}</p> : null}</Dialog>
       <ReportRecordDetailDrawer client={client} selection={recordSelection} onClose={() => setRecordSelection(null)} />
       <ReportFieldDetailDrawer column={detailColumn} onClose={() => setDetailColumn(null)} />

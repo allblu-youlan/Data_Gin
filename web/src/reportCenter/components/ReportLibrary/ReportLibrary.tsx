@@ -1,6 +1,6 @@
 import { formatShanghaiDateTime } from '../../../dateTime.js'
 import { useState, type ReactNode } from 'react'
-import { ArrowUpRight, FileBarChart2, GitCompareArrows, Search, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, GitCompareArrows, Search, Trash2, X } from 'lucide-react'
 import { Button, FeedbackState, StatusTag } from '../../../ui'
 import type { ReportSummary } from '../../types'
 import styles from './ReportLibrary.module.css'
@@ -42,11 +42,11 @@ export function ReportLibrary({ reports, loading, loadingMore, hasMore, error, s
       </div>
     </div>
     <div className={styles.listHeading}><span>报表 / 编码</span><span>分类</span><span>发布状态</span><span>最近更新</span><span>操作</span></div>
-    {loading ? <FeedbackState kind="loading" title="正在读取报表…" /> : null}
-    {error ? <FeedbackState kind="error" title="报表读取失败" description={error} action={<Button onClick={onReload}>重新读取</Button>} /> : null}
+    {loading && !reports.length ? <FeedbackState kind="loading" title="正在读取报表…" /> : null}
+    {error ? <FeedbackState kind="error" title="报表读取失败" description={reports.length ? error + '。当前显示上次成功加载的报表。' : error} action={<Button onClick={onReload}>重新读取</Button>} /> : null}
     {!loading && !error && !matches.length ? <FeedbackState kind="empty" title={hasFilters ? '没有符合条件的报表' : '从第一份业务报表开始'} description={hasFilters ? '调整搜索词、状态或分类，也可以继续加载更多报表。' : '关联业务表，挑选字段，保存为可重复查询的报表。'} action={hasFilters ? <Button onClick={() => { setStatus(''); setCategory(''); setDraftSearch(''); onSearch('') }}>清除筛选</Button> : emptyAction} /> : null}
-    {!loading && matches.length > 0 ? <ul className={styles.list}>{matches.map((report) => <li className={styles.row} key={report.id}>
-      <div className={styles.identity}><span className={styles.fileIcon}><FileBarChart2 aria-hidden="true" /></span><div>{onOpen && report.isOwner ? <button className={styles.name} type="button" onClick={() => onOpen(report)}>{report.name}<ArrowUpRight aria-hidden="true" /></button> : <strong className={styles.name}>{report.name}</strong>}<code translate="no">{report.code}</code>{report.description ? <p>{report.description}</p> : null}</div></div>
+    {matches.length > 0 ? <ul className={styles.list}>{matches.map((report) => <li className={styles.row} key={report.id}>
+      <div className={styles.identity}><div>{onOpen && report.isOwner ? <button className={styles.name} type="button" onClick={() => onOpen(report)}>{report.name}<ArrowUpRight aria-hidden="true" /></button> : <strong className={styles.name}>{report.name}</strong>}<code translate="no">{report.code}</code>{report.description ? <p>{report.description}</p> : null}</div></div>
       <span className={styles.category}>{report.category || '未分类'}</span>
       <div className={styles.status}><StatusTag tone={report.status === 'ACTIVE' ? 'success' : report.status === 'DISABLED' ? 'neutral' : 'warning'}>{report.status === 'ACTIVE' ? '已发布' : report.status === 'DISABLED' ? '已停用' : '草稿'}</StatusTag><small>{report.currentPublishedVersionId ? `版本 #${report.currentPublishedVersionId}` : '待核验发布'}</small></div>
       <time className={styles.updated} dateTime={report.updatedAt || undefined}>{formatDate(report.updatedAt)}</time>
