@@ -9,15 +9,17 @@ import s from './assets.module.css'
 
 export default function AssetWorkspace({
   client,
+  refreshVersion = 0,
   permissions,
   section,
 }: {
   client: WorkspaceApiClient
+  refreshVersion?: number
   permissions: string[]
   section: AssetSection
 }) {
   return (
-    <AssetContext.Provider value={{ client, permissions }}>
+    <AssetContext.Provider value={{ client, permissions, refreshVersion }}>
       <PageCanvas density="compact" className={s.page}>
         {section === 'asset_systems' ? <Systems /> : section === 'asset_catalog' ? <Catalog /> : <Tags />}
       </PageCanvas>

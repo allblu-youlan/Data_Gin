@@ -159,14 +159,6 @@ export default function Catalog() {
       />
       <Section>
         <div className={s.stack}>
-          {scope && (
-            <p className={s.muted}>
-              {scope.owner} · {scope.enabled ? '已启用' : '停用'} · 当前代次 {scope.generation ?? 0} · 最近成功同步{' '}
-              {scope.lastSuccessAt ? new Date(scope.lastSuccessAt).toLocaleString() : '暂无'}
-              {scope.tableCount !== undefined && ` · ${scope.tableCount} 张表`}
-              {scope.columnCount !== undefined && ` · ${scope.columnCount} 个字段`}
-            </p>
-          )}
           <div className={s.tools}>
             <input
               type="search"
@@ -234,6 +226,14 @@ export default function Catalog() {
               本次未发现
             </label>
           </div>
+          {scope && (
+            <p className={s.muted}>
+              {scope.owner} · {scope.enabled ? '已启用' : '停用'} · 当前代次 {scope.generation ?? 0} · 最近成功同步{' '}
+              {scope.lastSuccessAt ? new Date(scope.lastSuccessAt).toLocaleString() : '暂无'}
+              {scope.tableCount !== undefined && ` · ${scope.tableCount} 张表`}
+              {scope.columnCount !== undefined && ` · ${scope.columnCount} 个字段`}
+            </p>
+          )}
           <Notice
             error={error || tables.error || scopes.error || tags.error}
             retry={() => {
@@ -276,7 +276,7 @@ export default function Catalog() {
               {tables.data?.items.map((t) => (
                 <tr key={t.id}>
                   {manage && (
-                    <td>
+                    <td data-label="选择">
                       <input
                         type="checkbox"
                         aria-label={'选择 ' + t.tableName}
@@ -290,16 +290,16 @@ export default function Catalog() {
                       />
                     </td>
                   )}
-                  <td>{t.owner}</td>
-                  <td>
+                  <td data-label="OWNER">{t.owner}</td>
+                  <td data-label="表名">
                     <button className={s.link} onClick={() => setDetail(t)}>
                       {t.tableName}
                     </button>
                   </td>
-                  <td>{t.effectiveText || '待补充'}</td>
-                  <td>{t.presence === 'MISSING' ? '未发现' : '已建档'}</td>
+                  <td data-label="中文含义">{t.effectiveText || '待补充'}</td>
+                  <td data-label="状态">{t.presence === 'MISSING' ? '未发现' : '已建档'}</td>
                   {permissions.includes('asset.records.read') && (
-                    <td>
+                    <td data-label="记录">
                       <button className={s.link} disabled={busy} onClick={() => void perform(() => browse(t))}>
                         查看数据
                       </button>

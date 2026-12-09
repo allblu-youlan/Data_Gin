@@ -53,21 +53,21 @@ export default function Tags() {
       />
       <Notice error={tags.error} retry={() => setRevision(revision + 1)} />
       <Section>
-        <DataTable minWidth={400}>
+        <DataTable minWidth={280}>
           <thead>
             <tr>
               <th>标签路径</th>
-              <th>排序</th>
+              <th className={s.numeric}>排序</th>
               {manage && <th>操作</th>}
             </tr>
           </thead>
           <tbody>
             {items.map((t) => (
               <tr key={t.id}>
-                <td>{tagPath(t, items)}</td>
-                <td>{t.sort}</td>
+                <td data-label="标签路径">{tagPath(t, items)}</td>
+                <td data-label="排序" className={s.numeric}>{t.sort}</td>
                 {manage && (
-                  <td>
+                  <td data-label="操作">
                     <button className={s.link} onClick={() => begin(t)}>
                       编辑
                     </button>

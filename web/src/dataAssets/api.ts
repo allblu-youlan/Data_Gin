@@ -3,7 +3,7 @@ import type { HTTPMethod } from '../api/client'
 import type { WorkspaceApiClient } from '../appShell/WorkspaceRouter'
 import type { Page } from './contracts'
 
-export const AssetContext = createContext<{ client: WorkspaceApiClient; permissions: string[] } | null>(null)
+export const AssetContext = createContext<{ client: WorkspaceApiClient; permissions: string[]; refreshVersion: number } | null>(null)
 export function useAssets() {
   const context = useContext(AssetContext)
   if (!context) throw Error('缺少资产工作区')
@@ -36,9 +36,9 @@ export async function request<T>(
   return (response.data as { data: T }).data
 }
 export function useResource<T>(path: string, revision = 0, body?: unknown) {
-  const { client } = useAssets()
+  const { client, refreshVersion } = useAssets()
   const json = JSON.stringify(body)
-  const key = JSON.stringify([path, revision, json])
+  const key = JSON.stringify([path, json])
   const [state, set] = useState<{ key: string; data?: T; error?: string; status?: number }>({ key: '' })
   useEffect(() => {
     if (!path) return
@@ -48,10 +48,10 @@ export function useResource<T>(path: string, revision = 0, body?: unknown) {
         if (!ctl.signal.aborted) set({ key, data })
       })
       .catch((e: AssetError) => {
-        if (!ctl.signal.aborted) set({ key, error: e.message, status: e.status })
+        if (!ctl.signal.aborted) set(previous => ({ key, data: previous.key === key && (e.status >= 500 || !e.status) ? previous.data : undefined, error: e.message, status: e.status }))
       })
     return () => ctl.abort()
-  }, [path, client, key, json])
+  }, [path, client, key, json, revision, refreshVersion])
   return state.key === key ? state : { key }
 }
 export function query(params: Record<string, string | number | boolean | undefined>) {
@@ -84,8 +84,8 @@ export async function listAll<T>(client: WorkspaceApiClient, path: string, signa
 }
 
 export function useCollection<T>(path: string, revision = 0) {
-  const { client } = useAssets()
-  const key = JSON.stringify([path, revision])
+  const { client, refreshVersion } = useAssets()
+  const key = path
   const [state, set] = useState<{ key: string; items: T[]; error?: string }>({ key: '', items: [] })
   useEffect(() => {
     if (!path) return
@@ -95,9 +95,9 @@ export function useCollection<T>(path: string, revision = 0) {
         if (!ctl.signal.aborted) set({ key, items })
       })
       .catch((e) => {
-        if (!ctl.signal.aborted) set({ key, items: [], error: e.message })
+        if (!ctl.signal.aborted) set(previous => ({ key, items: previous.key === key && (e.status >= 500 || !e.status) ? previous.items : [], error: e.message }))
       })
     return () => ctl.abort()
-  }, [key, client, path])
+  }, [key, client, path, revision, refreshVersion])
   return state.key === key ? state : { items: [], error: undefined }
 }

@@ -24,7 +24,8 @@ export default function Systems({ entry }: { entry?: { system: System; member: M
   return (
     <>
       <PageHeader
-        title={selected?.name || '业务系统'}
+        title="业务系统"
+        description={selected?.name}
         actions={
           <div className={s.actions}>
             {selected && <Button onClick={() => setSelected(null)}>返回系统列表</Button>}
@@ -51,12 +52,12 @@ export default function Systems({ entry }: { entry?: { system: System; member: M
               <tbody>
                 {members.data?.items.map((m) => (
                   <tr key={m.id}>
-                    <td>
+                    <td data-label="业务表">
                       {m.displayName}
                       {admin && <small className={s.detailName}>成员 ID {m.id}</small>}
                     </td>
-                    <td>{!m.browseEnabled ? '已关闭' : m.canBrowse ? '可浏览' : '仅元数据'}</td>
-                    <td>
+                    <td data-label="记录浏览">{!m.browseEnabled ? '已关闭' : m.canBrowse ? '可浏览' : '仅元数据'}</td>
+                    <td data-label="操作">
                       {m.canBrowse && permissions.includes('asset.records.read') && (
                         <button className={s.link} onClick={() => setRecord(m)}>
                           查看数据
@@ -88,13 +89,13 @@ export default function Systems({ entry }: { entry?: { system: System; member: M
                 <tbody>
                   {relations.data?.items.map((r) => (
                     <tr key={r.id}>
-                      <td>
+                      <td data-label="关系">
                         {r.name}
                         <small className={s.detailName}>关系 ID {r.id}</small>
                       </td>
-                      <td>{r.reverseName}</td>
-                      <td>{r.status}</td>
-                      <td>
+                      <td data-label="反向名称">{r.reverseName}</td>
+                      <td data-label="状态">{r.status}</td>
+                      <td data-label="操作">
                         <button className={s.link} onClick={() => setMode({ kind: 'relation', relation: r })}>
                           编辑
                         </button>
@@ -120,15 +121,15 @@ export default function Systems({ entry }: { entry?: { system: System; member: M
             <tbody>
               {systems.data?.items.map((sy) => (
                 <tr key={sy.id}>
-                  <td>
+                  <td data-label="系统名称">
                     <button className={s.link} onClick={() => setSelected(sy)}>
                       {sy.name}
                     </button>
                   </td>
-                  <td>{sy.systemCode}</td>
-                  <td>{sy.enabled ? '启用' : '停用'}</td>
+                  <td data-label="编码">{sy.systemCode}</td>
+                  <td data-label="状态">{sy.enabled ? '启用' : '停用'}</td>
                   {admin && (
-                    <td>
+                    <td data-label="操作">
                       <button className={s.link} onClick={() => setMode({ kind: 'system', system: sy })}>
                         配置
                       </button>
