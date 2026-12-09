@@ -143,8 +143,8 @@ function WorkspacePage(props: WorkspaceRouterProps) {
   if (activeNav === 'access_management') return <AccessManagementPage client={client} permissions={permissions} />
   if (activeNav === 'sources') return <SourcesPage client={client} onFetchSource={onFetchSource} onTestSource={onTestSource} refreshVersion={refreshVersion} />
   if (activeNav === 'methods') return <MethodsPage client={client} permissions={permissions} refreshVersion={refreshVersion} />
-  if (activeNav === 'receive') return <RawRecordsPage title="接口接收记录" origin="receive" client={client} onFetchSource={onFetchSource} />
-  if (activeNav === 'pull_records') return <RawRecordsPage title="数据拉取记录" origin="pull" client={client} onFetchSource={onFetchSource} />
+  if (activeNav === 'receive') return <RawRecordsPage refreshVersion={refreshVersion} title="接口接收记录" origin="receive" client={client} onFetchSource={onFetchSource} />
+  if (activeNav === 'pull_records') return <RawRecordsPage refreshVersion={refreshVersion} title="主动拉取记录" origin="pull" client={client} onFetchSource={onFetchSource} />
   if (activeNav === 'backfill') return <BojunBackfillPage client={client} loading={loading || refreshing} onCompletedRefresh={onRefresh} />
   if (activeNav === 'youzan_distribution') return <YouzanDistributionPage client={client} task={legacyTasks.find((item) => item.code === 'youzan_distribution_order_fetch')} loading={loading || refreshing} onCompletedRefresh={onRefresh} />
   if (activeNav === 'rules') return <RulesPage client={client} rules={transformRules} sources={sources} onRulesChange={setTransformRules} refreshVersion={refreshVersion} />

@@ -143,7 +143,7 @@ export function SourcesPage({ client, onFetchSource, onTestSource, refreshVersio
   }
 
   return <PageCanvas>
-    <PageHeader eyebrow="DATA CONFIGURATION" title="数据源" description="维护接入配置、鉴权方式和来源查询键；连接配置中的敏感值只允许保留或轮换，不会回显。" actions={<button className={styles.primary} type="button" disabled={detailLoadingID !== null} onClick={openCreate}><Plus aria-hidden="true" />{detailLoadingID !== null ? '读取详情中…' : '新增数据源'}</button>} />
+    <PageHeader title="数据源" description="维护接入配置、鉴权方式和来源查询键；连接配置中的敏感值只允许保留或轮换，不会回显。" actions={<button className={styles.primary} type="button" disabled={detailLoadingID !== null} onClick={openCreate}><Plus aria-hidden="true" />{detailLoadingID !== null ? '读取详情中…' : '新增数据源'}</button>} />
     {notice ? <p className={styles.notice} role="status" aria-live="polite">{notice}</p> : null}
     <FilterToolbar summary={loading && !recordsPage ? '正在加载…' : `共 ${pagination?.total ?? 0} 条`}>
       <form className={styles.filters} onSubmit={submitQuery} aria-label="数据源筛选">
@@ -153,7 +153,7 @@ export function SourcesPage({ client, onFetchSource, onTestSource, refreshVersio
         <div className={styles.filterActions}><button type="button" onClick={resetQuery} disabled={loading}>重置筛选</button><button className={styles.primary} type="submit" disabled={loading}>{loading ? '查询中…' : '查询'}</button></div>
       </form>
     </FilterToolbar>
-    {error ? <FeedbackState kind="error" title="数据源查询提示" description={`${error}${recordsPage && !error.includes('兼容数据') ? ' 已保留最近一次成功数据。' : ''}`} /> : null}
+    {error ? <FeedbackState kind="error" title="数据源查询提示" action={<button type="button" onClick={() => setReloadVersion((v) => v + 1)}>重试</button>} description={`${error}${recordsPage && !error.includes('兼容数据') ? ' 已保留最近一次成功数据。' : ''}`} /> : null}
     <Section title="数据源配置" description="连接测试会发起真实请求；手动拉取会创建运行记录并写入原始数据。" flush>
       {loading && !recordsPage ? <FeedbackState kind="loading" title="正在加载数据源" /> : sources.length === 0 ? <FeedbackState kind="empty" title="暂无数据源配置" description="可从右上角新增第一个数据源。" /> : <SourceTable sources={sources} detailLoadingID={detailLoadingID} onDetail={openDetail} onFetchSource={onFetchSource} onTestSource={onTestSource} />}
       <PaginationControls page={pagination?.page ?? page} totalPages={pagination?.totalPages ?? 0} loading={loading || detailLoadingID !== null} onPrevious={() => setPage((current) => Math.max(1, current - 1))} onNext={() => setPage((current) => current + 1)} />
@@ -198,12 +198,12 @@ function SourceTable({ sources, detailLoadingID, onDetail, onFetchSource, onTest
   return <DataTable containerClassName={styles.table} minWidth={1080} scrollLabel="数据源列表">
     <thead><tr><th scope="col">数据源</th><th scope="col">类型</th><th scope="col">鉴权方式</th><th scope="col">接收键</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
     <tbody>{sources.map((source) => <tr key={source.id}>
-      <td><span className={styles.identity}><Database aria-hidden="true" /><span><strong>{source.name}</strong><code>#{source.id} · {source.code}</code>{source.has_secret ? <small>连接配置已脱敏</small> : null}</span></span></td>
-      <td><code>{sourceTypeLabel(source.source_type)}</code></td>
-      <td>{source.auth_type || 'none'}</td>
-      <td><code>{source.source_query_key || '-'}</code></td>
-      <td><StatusTag tone={source.enabled ? 'success' : 'neutral'}>{source.enabled ? '启用' : '停用'}</StatusTag></td>
-      <td><div className={styles.operationCell}><div className={styles.actions}><button type="button" disabled={operationRunning} onClick={() => void onDetail(source.id)}>{detailLoadingID === source.id ? '读取中…' : '详情'}</button><button type="button" disabled={operationRunning || !source.enabled} onClick={() => void testSource(source.id)}><Unplug aria-hidden="true" />{testingID === source.id ? '测试中…' : '测试连接'}</button><button type="button" disabled={operationRunning || !source.enabled || source.source_type === 'webhook'} onClick={() => void fetchSource(source.id)}><Download aria-hidden="true" />{fetchingID === source.id ? '拉取中…' : '手动拉取'}</button></div>{messageByID[source.id] ? <small className={styles.operationMessage} role="status" aria-live="polite">{messageByID[source.id]}</small> : null}</div></td>
+      <td data-label="数据源"><span className={styles.identity}><Database aria-hidden="true" /><span><strong>{source.name}</strong><code>#{source.id} · {source.code}</code>{source.has_secret ? <small>连接配置已脱敏</small> : null}</span></span></td>
+      <td data-label="类型"><code>{sourceTypeLabel(source.source_type)}</code></td>
+      <td data-label="鉴权方式">{source.auth_type || 'none'}</td>
+      <td data-label="接收键"><code>{source.source_query_key || '-'}</code></td>
+      <td data-label="状态"><StatusTag tone={source.enabled ? 'success' : 'neutral'}>{source.enabled ? '启用' : '停用'}</StatusTag></td>
+      <td data-label="操作"><div className={styles.operationCell}><div className={styles.actions}><button type="button" disabled={operationRunning} onClick={() => void onDetail(source.id)}>{detailLoadingID === source.id ? '读取中…' : '详情'}</button><button type="button" disabled={operationRunning || !source.enabled} onClick={() => void testSource(source.id)}><Unplug aria-hidden="true" />{testingID === source.id ? '测试中…' : '测试连接'}</button><button type="button" disabled={operationRunning || !source.enabled || source.source_type === 'webhook'} onClick={() => void fetchSource(source.id)}><Download aria-hidden="true" />{fetchingID === source.id ? '拉取中…' : '手动拉取'}</button></div>{messageByID[source.id] ? <small className={styles.operationMessage} role="status" aria-live="polite">{messageByID[source.id]}</small> : null}</div></td>
     </tr>)}</tbody>
   </DataTable>
 }

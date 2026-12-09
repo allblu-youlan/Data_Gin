@@ -102,7 +102,7 @@ export function BojunBackfillPage({ client, loading, onCompletedRefresh }: { cli
   }
 
   return <PageCanvas>
-    <PageHeader eyebrow="DATA BACKFILL" title="伯俊订单补拉" description="先真实查询并预览，再按相同时间范围投递后台补拉任务。" />
+    <PageHeader title="伯俊订单补拉" />
     <Section title="补拉范围" description="Oracle 模式按完成时间查询默认 Oracle：本地不存在的订单完整新增，已存在的订单只更新商品和付款明细；API 模式保持原有补拉流程。预览阶段不会写入数据库。" actions={<StatusTag tone={preview ? 'success' : 'neutral'}>{preview ? '预览已就绪' : '等待预览'}</StatusTag>}>
       <form className={styles.form} onSubmit={submit}>
         <Field label="开始时间" name="start_time" defaultValue={datetimeLocalMinutesAgo(60)} onChange={invalidatePreview} />
@@ -122,7 +122,7 @@ function BackfillResult({ title, result }: { title: string; result: BojunOrderBa
   const samples = [...(result.samples ?? []), ...(result.failed_samples ?? [])].slice(0, 12)
   return <Section title={title} description={`${formatShanghaiDateTime(result.start_time)} ~ ${formatShanghaiDateTime(result.end_time)} / 拉取 ${result.fetch_pages} 页`} flush>
     <MetricStrip label={`${title}统计`} items={[{ key: 'total', label: 'Oracle 返回', value: result.total_count }, { key: 'writable', label: '可处理', value: result.writable_count }, { key: 'existing', label: '已存在', value: result.existing_count }, { key: 'created', label: '已新增', value: result.retail_count }, { key: 'updated', label: '已更新', value: result.updated_count }, { key: 'failed', label: '失败', value: result.failed_count }]} />
-    {samples.length === 0 ? <FeedbackState kind="empty" title="暂无样例数据" /> : <DataTable minWidth={860} scrollLabel={`${title}订单样例`}><thead><tr><th scope="col">状态</th><th scope="col">订单号</th><th scope="col">门店</th><th scope="col">类型</th><th scope="col">数量</th><th scope="col">金额</th><th scope="col">说明</th></tr></thead><tbody>{samples.map((sample, index) => <tr key={`${sample.docno || 'empty'}-${sample.status}-${index}`}><td><StatusTag tone={sampleTone(sample.status)}>{statusLabel(sample.status)}</StatusTag></td><td>{sample.docno || '-'}</td><td>{sample.c_store_name || sample.c_store_code || '-'}</td><td>{sample.order_type_name || sample.order_type_code || '-'}</td><td>{sample.tot_qty ?? '-'}</td><td>{sample.tot_amt_actual ?? '-'}</td><td>{sample.reason || '-'}</td></tr>)}</tbody></DataTable>}
+    {samples.length === 0 ? <FeedbackState kind="empty" title="暂无样例数据" /> : <DataTable minWidth={860} scrollLabel={`${title}订单样例`}><thead><tr><th scope="col">状态</th><th scope="col">订单号</th><th scope="col">门店</th><th scope="col">类型</th><th scope="col">数量</th><th scope="col">金额（元）</th><th scope="col">说明</th></tr></thead><tbody>{samples.map((sample, index) => <tr key={`${sample.docno || 'empty'}-${sample.status}-${index}`}><td data-label="状态"><StatusTag tone={sampleTone(sample.status)}>{statusLabel(sample.status)}</StatusTag></td><td data-label="订单号">{sample.docno || '-'}</td><td data-label="门店">{sample.c_store_name || sample.c_store_code || '-'}</td><td data-label="类型">{sample.order_type_name || sample.order_type_code || '-'}</td><td data-label="数量">{sample.tot_qty ?? '-'}</td><td data-label="金额（元）">{sample.tot_amt_actual ?? '-'}</td><td data-label="说明">{sample.reason || '-'}</td></tr>)}</tbody></DataTable>}
   </Section>
 }
 

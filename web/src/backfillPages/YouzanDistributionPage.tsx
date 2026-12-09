@@ -157,16 +157,11 @@ export function YouzanDistributionPage({ client, task, loading, onCompletedRefre
 
   return <PageCanvas>
     <PageHeader
-      eyebrow="DATA BACKFILL"
       title="有赞分销订单"
       description="核对每日自动任务，并按时间范围预览、判重和确认写入有赞分销订单。"
       actions={task ? <button type="button" onClick={openManualRun} disabled={loading}>运行计划任务</button> : undefined}
       context={<StatusTag tone={task ? 'success' : 'warning'}>{task ? `计划任务 ${task.cron_expr}` : '任务定义未就绪'}</StatusTag>}
     />
-
-    <Section title="每日自动拉取" description="任务定义由后端统一注册，本页仅展示当前执行约束。">
-      {!task ? <FeedbackState kind="empty" title="尚未加载任务定义" description="请确认后端已部署有赞分销任务并刷新页面。" /> : <TaskDefinition task={task} />}
-    </Section>
 
     <Section title="时间范围补拉" description="预览会真实拉取、批量解密并判重，但不会写入数据库。" actions={<StatusTag tone={preview ? 'success' : 'neutral'}>{preview ? '预览已就绪' : '等待预览'}</StatusTag>}>
       <form onSubmit={submit}>
@@ -184,6 +179,10 @@ export function YouzanDistributionPage({ client, task, loading, onCompletedRefre
 
     {error ? <FeedbackState kind="error" title="有赞分销补拉未完成" description={error} /> : null}
     {preview ? <BackfillResult title="预览结果" result={preview} /> : <FeedbackState kind="empty" title="等待补拉预览" description="选择筛选方式和时间范围后，可在这里核对订单样例与可写入数量。" />}
+    <Section title="每日自动拉取" description="任务定义由后端统一注册，本页仅展示当前执行约束。">
+      {!task ? <FeedbackState kind="empty" title="尚未加载任务定义" description="请确认后端已部署有赞分销任务并刷新页面。" /> : <TaskDefinition task={task} />}
+    </Section>
+
     {confirmed ? <BackfillResult title="本次写入结果" result={confirmed} /> : null}
 
     <Dialog open={confirmingBackfill && Boolean(preview)} title="确认写入有赞分销订单" role="alertdialog" closeDisabled={loading || writingBackfill} onClose={() => { if (!loading && !writingBackfill) setConfirmingBackfill(false) }} footer={<><button type="button" disabled={loading || writingBackfill} onClick={() => setConfirmingBackfill(false)}>返回预览</button><button className={styles.primary} type="button" disabled={loading || writingBackfill} onClick={() => void confirmBackfill()}>{writingBackfill ? '写入中…' : '确认写入'}</button></>}><p>确认写入 {preview?.writable_count ?? 0} 条有赞分销订单？系统会按 tid 判重，已有订单不会覆盖。</p></Dialog>
@@ -213,7 +212,7 @@ function BackfillResult({ title, result }: { title: string; result: YouzanDistri
   const samples = result.samples ?? []
   return <Section title={title} description={`${timeFilterLabel(result.time_filter)} / ${formatShanghaiDateTime(result.start_time)} ~ ${formatShanghaiDateTime(result.end_time)} / 拉取 ${result.fetch_pages} 页`} flush>
     <MetricStrip label={`${title}统计`} items={[{ key: 'total', label: '有赞返回', value: result.total_count }, { key: 'writable', label: '可写入', value: result.writable_count }, { key: 'existing', label: '已存在', value: result.existing_count }, { key: 'written', label: '已写入', value: result.saved_count }, { key: 'failed', label: '失败', value: result.failed_count }]} />
-    {samples.length === 0 ? <FeedbackState kind="empty" title="暂无样例数据" /> : <DataTable minWidth={880} scrollLabel={`${title}订单样例`}><thead><tr><th scope="col">状态</th><th scope="col">订单号</th><th scope="col">成功时间</th><th scope="col">实付金额</th><th scope="col">解密昵称</th><th scope="col">说明</th></tr></thead><tbody>{samples.map((sample, index) => <tr key={`${sample.tid}-${sample.status}-${index}`}><td><StatusTag tone={backfillStatusTone(sample.status)}>{backfillStatusLabel(sample.status)}</StatusTag></td><td>{sample.tid || '-'}</td><td>{formatShanghaiDateTime(sample.success_time, '-')}</td><td>{sample.payment || '-'}</td><td>{sample.fans_nickname || '-'}</td><td>{sample.reason || '-'}</td></tr>)}</tbody></DataTable>}
+    {samples.length === 0 ? <FeedbackState kind="empty" title="暂无样例数据" /> : <DataTable minWidth={880} scrollLabel={`${title}订单样例`}><thead><tr><th scope="col">状态</th><th scope="col">订单号</th><th scope="col">成功时间</th><th scope="col">实付金额</th><th scope="col">解密昵称</th><th scope="col">说明</th></tr></thead><tbody>{samples.map((sample, index) => <tr key={`${sample.tid}-${sample.status}-${index}`}><td data-label="状态"><StatusTag tone={backfillStatusTone(sample.status)}>{backfillStatusLabel(sample.status)}</StatusTag></td><td data-label="订单号">{sample.tid || '-'}</td><td data-label="成功时间">{formatShanghaiDateTime(sample.success_time, '-')}</td><td data-label="实付金额">{sample.payment || '-'}</td><td data-label="解密昵称">{sample.fans_nickname || '-'}</td><td data-label="说明">{sample.reason || '-'}</td></tr>)}</tbody></DataTable>}
   </Section>
 }
 
