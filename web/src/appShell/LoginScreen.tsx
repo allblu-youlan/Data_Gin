@@ -1,5 +1,5 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Eye, EyeOff } from 'lucide-react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { classifyAuthResponse } from '../api/auth'
 import { apiURL as buildApiURL } from '../apiURL'
 import { Brand } from '../components/Brand'
@@ -107,73 +107,56 @@ export function LoginScreen({ onLogin, checking }: { onLogin: (token: string) =>
       <div className={styles.layout}>
         <div className={styles.brand}>
           <Brand size="medium" />
-          <span>数据协同控制台</span>
         </div>
-        <section className={styles.panel} aria-labelledby="login-heading">
-          <div className={styles.panelBody}>
-            {mode === 'reset' ? (
-              <Button className={styles.back} disabled={submitting || sending} onClick={() => switchMode('password')}>
-                <ArrowLeft size={15} aria-hidden="true" />返回登录
-              </Button>
-            ) : null}
-            <header className={styles.heading}>
-              <h1 id="login-heading" ref={headingRef} tabIndex={-1}>{mode === 'reset' ? '重置密码' : '登录控制台'}</h1>
-              {mode === 'reset' ? <p>验证绑定的手机号，为账号设置新密码。</p> : null}
-            </header>
-            {mode !== 'reset' ? (
-              <div className={styles.tabs} role="group" aria-label="登录方式">
-                <Button aria-pressed={mode === 'password'} disabled={submitting || sending} onClick={() => switchMode('password')}>密码登录</Button>
-                <Button aria-pressed={mode === 'phone'} disabled={submitting || sending} onClick={() => switchMode('phone')}>验证码登录</Button>
-              </div>
-            ) : null}
-            <form className={styles.form} onSubmit={submit} aria-label={mode === 'reset' ? '重置密码' : '管理员登录'} aria-busy={submitting || checking}>
-              <div className={styles.fields} key={mode}>
-                {mode === 'password' ? (
-                  <>
-                    <Field label="账号或手机号" name="account" placeholder="请输入账号或手机号" required autoComplete="username" />
-                    <Field label="密码" name="password" type="password" placeholder="请输入密码" required autoComplete="current-password"
-                      action={<Button className={styles.link} disabled={submitting || sending} onClick={() => switchMode('reset')}>忘记密码？</Button>} />
-                  </>
-                ) : (
-                  <>
-                    <label className={styles.field}>手机号
-                      <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="请输入绑定的手机号" value={phone} onChange={(event) => setPhone(event.target.value)} required pattern="1[3-9][0-9]{9}" />
-                    </label>
-                    <div className={styles.codeRow}>
-                      <Field label="短信验证码" name="code" placeholder="6 位验证码" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" />
-                      <Button className={styles.sendCode} disabled={sending || submitting || countdown > 0} onClick={() => void sendCode(mode === 'phone' ? 'LOGIN' : 'PASSWORD_RESET')}>{sending ? '发送中…' : countdown > 0 ? `${countdown} 秒后重发` : '获取验证码'}</Button>
-                    </div>
-                  </>
-                )}
-                {mode === 'reset' ? (
-                  <Field label="新密码" name="newPassword" type="password" placeholder="请设置新密码" required minLength={10} maxLength={72} autoComplete="new-password" hint="使用 10–72 位字母、数字或符号。" />
-                ) : null}
-              </div>
-              {notice ? <div className={styles.notice} role="status">{notice}</div> : null}
-              {error ? <div className={styles.error} role="alert">{error}</div> : null}
-              <Button variant="primary" className={styles.primary} type="submit" disabled={submitting || checking || sending}>
-                {submitting || checking ? '正在处理…' : mode === 'reset' ? '重置密码' : '登录控制台'}
-                {!submitting && !checking ? <ArrowRight size={16} aria-hidden="true" /> : null}
-              </Button>
-            </form>
+        <section aria-labelledby="login-heading">
+          <header className={styles.heading}>
+            <h1 id="login-heading" ref={headingRef} tabIndex={-1}>{mode === 'reset' ? '重置密码' : '登录控制台'}</h1>
+          </header>
+          {mode !== 'reset' ? (
+            <div className={styles.tabs} role="group" aria-label="登录方式">
+              <Button aria-pressed={mode === 'password'} disabled={submitting || sending} onClick={() => switchMode('password')}>密码登录</Button>
+              <Button aria-pressed={mode === 'phone'} disabled={submitting || sending} onClick={() => switchMode('phone')}>验证码登录</Button>
+            </div>
+          ) : null}
+          <form className={styles.form} onSubmit={submit} aria-label={mode === 'reset' ? '重置密码' : '管理员登录'} aria-busy={submitting || checking}>
+            <div className={styles.fields} key={mode}>
+              {mode === 'password' ? (
+                <>
+                  <Field label="账号或手机号" name="account" placeholder="请输入账号或手机号" required autoComplete="username" />
+                  <Field label="密码" name="password" type="password" placeholder="请输入密码" required autoComplete="current-password" />
+                </>
+              ) : (
+                <>
+                  <label className={styles.field}>手机号
+                    <input name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="请输入绑定的手机号" value={phone} onChange={(event) => setPhone(event.target.value)} required pattern="1[3-9][0-9]{9}" />
+                  </label>
+                  <div className={styles.codeRow}>
+                    <Field label="短信验证码" name="code" placeholder="6 位验证码" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" />
+                    <Button className={styles.sendCode} disabled={sending || submitting || countdown > 0} onClick={() => void sendCode(mode === 'phone' ? 'LOGIN' : 'PASSWORD_RESET')}>{sending ? '发送中…' : countdown > 0 ? `${countdown} 秒后重发` : '发送验证码'}</Button>
+                  </div>
+                </>
+              )}
+              {mode === 'reset' ? (
+                <Field label="新密码" name="newPassword" type="password" placeholder="请设置新密码" required minLength={10} maxLength={72} autoComplete="new-password" hint="使用 10–72 位字母、数字或符号。" />
+              ) : null}
+            </div>
+            {notice ? <div className={styles.notice} role="status">{notice}</div> : null}
+            {error ? <div className={styles.error} role="alert">{error}</div> : null}
+            <Button variant="primary" className={styles.primary} type="submit" disabled={submitting || checking || sending}>
+              {submitting || checking ? '正在处理…' : mode === 'reset' ? '重置密码' : '登录'}
+            </Button>
+          </form>
+          <div className={styles.footer}>
+            <Button className={styles.link} disabled={submitting || sending} onClick={() => switchMode(mode === 'reset' ? 'password' : 'reset')}>{mode === 'reset' ? '返回登录' : '忘记密码'}</Button>
+            <a href="?view=api-docs#authentication">开放接口文档</a>
           </div>
-          <a className={styles.docsLink} href="?view=api-docs">
-            <span className={styles.docsIcon}><BookOpen size={19} strokeWidth={1.7} aria-hidden="true" /></span>
-            <span className={styles.docsText}>
-              <span>allblu开放接口文档</span>
-              <small>接口说明与接入指南 · 无需登录</small>
-            </span>
-            <ArrowRight className={styles.docsArrow} size={18} aria-hidden="true" />
-          </a>
         </section>
-        <p className={styles.footer}>allblu · 让数据协同更简单</p>
       </div>
     </main>
   )
 }
 
 interface FieldProps {
-  action?: ReactNode
   autoComplete?: string
   hint?: string
   inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'decimal' | 'search' | 'url' | 'none'
@@ -187,7 +170,7 @@ interface FieldProps {
   type?: string
 }
 
-function Field({ action, hint, label, name, type = 'text', required = false, ...props }: FieldProps) {
+function Field({ hint, label, name, type = 'text', required = false, ...props }: FieldProps) {
   const id = useId()
   const [visible, setVisible] = useState(false)
   const isPassword = type === 'password'
@@ -195,7 +178,6 @@ function Field({ action, hint, label, name, type = 'text', required = false, ...
     <div className={styles.field}>
       <div className={styles.labelRow}>
         <label htmlFor={id}>{label}</label>
-        {action}
       </div>
       <div className={styles.inputWrap}>
         <input id={id} name={name} type={isPassword && visible ? 'text' : type} required={required} className={isPassword ? styles.passwordInput : undefined} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
