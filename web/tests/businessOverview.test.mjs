@@ -97,7 +97,7 @@ test('builds overview requests only for readable signals', () => {
   assert.deepEqual(overviewRequestPlan(['pipeline.read', 'data.read'], '2026-09-01T00:00'), {
     runs: '/v1/runs?page=1&page_size=100&start_time=2026-09-01T00%3A00',
     deliveryLogs: null,
-    statistics: '/v1/data/statistics',
+    statistics: '/v1/data/statistics?start_date=2026-09-01&end_date=2026-09-01',
     weather: null,
     health: '/health',
   })

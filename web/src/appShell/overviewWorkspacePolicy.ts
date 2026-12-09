@@ -31,11 +31,12 @@ export function overviewSignalAccess(permissions: readonly string[]): OverviewSi
 
 export function overviewRequestPlan(permissions: readonly string[], startTime: string): OverviewRequestPlan {
   const access = overviewSignalAccess(permissions)
+  const day = startTime.slice(0, 10)
   const encodedStartTime = encodeURIComponent(startTime)
   return {
     runs: access.runs ? `/v1/runs?page=1&page_size=100&start_time=${encodedStartTime}` : null,
     deliveryLogs: access.deliveryLogs ? `/v1/delivery-logs?page=1&page_size=100&start_time=${encodedStartTime}` : null,
-    statistics: access.statistics ? '/v1/data/statistics' : null,
+    statistics: access.statistics ? `/v1/data/statistics?start_date=${day}&end_date=${day}` : null,
     weather: access.weather ? '/v1/mall-weather/metrics' : null,
     health: '/health',
   }
