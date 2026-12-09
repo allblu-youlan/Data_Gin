@@ -90,5 +90,3 @@ export function salesPeriodRange(period: Exclude<SalesPeriod, 'custom'>, today =
   if (period === 'month') date.setUTCDate(1)
   return { startDate: date.toISOString().slice(0, 10), endDate: today }
 }
-
-export const salesBasis = '已配置推送目标的门店按北京时间首次成功推送日期统计，同一流水只计一次，退款扣减金额和件数。未配置推送目标的门店按营业日期汇总 Oracle 订单，已推送笔数为零。'

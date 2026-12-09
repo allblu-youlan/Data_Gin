@@ -43,10 +43,12 @@ function App() {
     return <LoginScreen onLogin={session.login} checking={session.sessionState === 'checking'} />
   }
 
+  const isSalesSummary = navigation.activeNav === 'sales_summary'
+  const isStorePerformance = isSalesSummary || navigation.activeNav === 'business_overview'
   const group = navGroupFor(navigation.activeNav)
   const item = group?.items.find(({ key }) => key === navigation.activeNav)
   // These workspaces refresh through their own calculation, preview, or account controls.
-  const refreshFromShell = ['table_board', 'backfill', 'access_management'].includes(navigation.activeNav)
+  const refreshFromShell = isStorePerformance || ['table_board', 'backfill', 'access_management'].includes(navigation.activeNav)
     ? undefined : () => void workspace.refresh()
   const shellNavigation = <ConsoleNavigation
     activeNav={navigation.activeNav}
@@ -60,14 +62,15 @@ function App() {
   />
 
   return <AppShell
+    data-store-performance={isStorePerformance || undefined}
     navigation={shellNavigation}
     navigationClassName={consoleNavigationClassName}
     navigationRef={navigation.mobileNavRef}
     navigationOpen={navigation.mobileNavOpen}
     onDismissNavigation={() => navigation.setMobileNavOpen(false)}
     flushWorkspace
-    context={<nav className={styles.breadcrumb} aria-label="面包屑">{group?.label}<span aria-hidden="true">/</span><span aria-current="page">{item?.label}</span></nav>}
-    header={<ConsoleHeader sessionUser={session.sessionUser} onOpenNavigation={() => navigation.setMobileNavOpen(true)} onRefresh={refreshFromShell} onLogout={session.logout} refreshing={workspace.refreshing} mobileNavTriggerRef={navigation.mobileNavTriggerRef} />}
+    context={!isStorePerformance && <nav className={styles.breadcrumb} aria-label="面包屑">{group?.label}<span aria-hidden="true">/</span><span aria-current="page">{item?.label}</span></nav>}
+    header={!isSalesSummary && <ConsoleHeader sessionUser={session.sessionUser} onOpenNavigation={() => navigation.setMobileNavOpen(true)} onRefresh={refreshFromShell} onLogout={session.logout} refreshing={workspace.refreshing} mobileNavTriggerRef={navigation.mobileNavTriggerRef} />}
     notices={<>
       {session.sessionValidationError ? <div className={styles.notice} role="status" aria-live="polite">{session.sessionValidationError} <button type="button" onClick={session.retrySessionValidation}>重试校验</button></div> : null}
       {workspace.workspaceError ? <div className={styles.notice} role="alert">{workspace.workspaceError} <button type="button" onClick={() => void workspace.refresh()} disabled={workspace.refreshing}>重试</button></div> : null}

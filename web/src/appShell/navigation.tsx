@@ -79,8 +79,8 @@ export const navGroups: NavGroup[] = [
   {
     label: '业绩与门店',
     items: [
-      { key: 'business_overview', label: '已推送业绩日报', description: '销售日结与门店对账', icon: <ChartColumn aria-hidden="true" /> },
-      { key: 'sales_summary', label: '已推送业绩汇总', description: '已推送销售数据与经营指标', icon: <ChartColumn aria-hidden="true" /> },
+      { key: 'business_overview', label: '营业概况', description: '销售日结与门店对账', icon: <ChartColumn aria-hidden="true" /> },
+      { key: 'sales_summary', label: '销售汇总', description: '已推送销售数据与经营指标', icon: <ChartColumn aria-hidden="true" /> },
       { key: 'store_info', label: '店铺档案', description: '店铺资料与坐标维护', icon: <Building2 aria-hidden="true" /> },
       { key: 'mall_weather', label: '商场天气', description: '实况、趋势与预警', icon: <CloudSun aria-hidden="true" /> },
       { key: 'passenger_flow', label: '监控客流', description: '小时客流图表与 XLSX 下载', icon: <ChartColumn aria-hidden="true" /> },

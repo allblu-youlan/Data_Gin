@@ -20,3 +20,26 @@
 @media (prefers-reduced-motion: reduce) { .navigation { transition: none; } }
 
 .shell > header { grid-column: 1 / -1; }
+
+/* 门店指定版式：营业概况和销售汇总沿用原来的工作区尺寸和控件密度。 */
+.shell[data-store-performance] > .workspace {
+  --control-padding: 8px 12px;
+  --mobile-control-height: 40px;
+  --control-height: 40px;
+  --button-height: 36px;
+  --radius-control: 6px;
+  --color-control: #fafbfc;
+  background: #f6f7f9;
+}
+@media (min-width: 841px) {
+  .shell[data-store-performance] { grid-template-columns: 240px minmax(0, 1fr); }
+  .shell[data-store-performance]:not(:has(> header)) { grid-template-rows: 1fr; }
+  .shell[data-store-performance]:not(:has(> header)) > .navigation { height: 100dvh; }
+  .shell[data-store-performance] > header { min-height: 60px; }
+}
+@media (min-width: 841px) and (max-width: 1100px) {
+  .shell[data-store-performance] { grid-template-columns: 216px minmax(0, 1fr); }
+}
+@media (max-width: 840px) {
+  .shell[data-store-performance] > header { min-height: 64px; }
+}

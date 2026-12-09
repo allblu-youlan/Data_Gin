@@ -116,8 +116,8 @@ function WorkspacePage(props: WorkspaceRouterProps) {
 
   if (activeNav === 'asset_systems' || activeNav === 'asset_catalog' || activeNav === 'asset_tags')
     return <AssetWorkspace refreshVersion={refreshVersion} key={actorID} section={activeNav} client={client} permissions={permissions} />
-  if (activeNav === 'business_overview') return <BusinessOverviewPage refreshVersion={refreshVersion} client={client} />
-  if (activeNav === 'sales_summary') return <SalesSummaryPage refreshVersion={refreshVersion}
+  if (activeNav === 'business_overview') return <BusinessOverviewPage client={client} />
+  if (activeNav === 'sales_summary') return <SalesSummaryPage
     client={client}
     username={props.username}
     onLogout={props.onLogout}

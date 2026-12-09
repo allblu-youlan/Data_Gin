@@ -34,9 +34,9 @@ export function useConsoleNavigation(sessionState: ConsoleSessionState, permissi
         first.focus()
       }
     }
+    const mobileNavTrigger = mobileNavTriggerRef.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     window.addEventListener('keydown', handleKeydown)
     navigation?.querySelector<HTMLElement>(focusableSelector)?.focus()
-    const mobileNavTrigger = mobileNavTriggerRef.current
     return () => {
       document.body.style.overflow = previousOverflow
       window.removeEventListener('keydown', handleKeydown)
