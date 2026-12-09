@@ -184,7 +184,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
   const boardStatus = saved ? (dirty ? '草稿待保存' : '已保存') + ' · 版本 ' + saved.revision : '新建草稿'
   const calculationTime = snapshot ? formatShanghaiDateTime(snapshot.asOf, snapshot.asOf) : ''
   const status = <div className={styles.statusLine} role="status">
-    {boardStatus}　/　{refreshing ? '正在计算' : snapshot ? '' : '尚未计算'}
+    {boardStatus} / {refreshing ? '正在计算' : snapshot ? '' : '尚未计算'}
     {snapshot && ((dirty || refreshing || snapshot.revision !== saved?.revision || error) ? '上轮计算截至 ' : '计算截至 ')}{calculationTime}
   </div>
   const content = <>

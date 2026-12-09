@@ -14,7 +14,7 @@ export function ParameterBar({client, layout, busy, editing, onChange, children}
   const [settings, setSettings] = useState(false)
   const [expanded, setExpanded] = useState(false)
   return <fieldset disabled={busy} className={styles.parameterBar} aria-label="看板条件">
-    {!editing && <span>报告日期　{layout.reportDate || '按计算日期'}</span>}
+    {!editing && <span>报告日期 {layout.reportDate || '按计算日期'}</span>}
     {parameters.slice(0, expanded ? undefined : 6).map(p => editing ? <ParameterValueSelect key={p.id}
       client={client} metrics={metrics} metric={metrics.find(m => m.id === p.metricId)} parameters={parameters}
       parameter={p} label={p.label} onChange={value => onChange({...layout,parameters:parameters.map(item => item.id === p.id ? {...p,value} : item)})}/>
