@@ -13,20 +13,29 @@ import (
 	"gin-biz-web-api/pkg/database"
 	projectredis "gin-biz-web-api/pkg/redis"
 
+	"github.com/go-redis/redis/v8"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 const BoardSnapshotTTL = 30 * time.Minute
+const boardSnapshotIOTimeout = 3 * time.Second
 
 var ErrBoardSnapshotExpired = errors.New("计算快照已过期，请刷新看板")
+var ErrBoardSnapshotUnavailable = errors.New("计算快照缓存暂不可用")
 
 type BoardCalculation struct {
-	Revision      uint64            `json:"revision"`
-	CalculationID string            `json:"calculationId"`
-	AsOf          time.Time         `json:"asOf"`
-	Cells         []BoardCellResult `json:"cells"`
-	Export        BoardExport       `json:"-"`
+	Revision          uint64            `json:"revision"`
+	CalculationID     string            `json:"calculationId"`
+	AsOf              time.Time         `json:"asOf"`
+	Cells             []BoardCellResult `json:"cells"`
+	Export            BoardExport       `json:"-"`
+	ExportUnavailable bool              `json:"exportUnavailable,omitempty"`
+}
+
+type boardSnapshotRedisClient interface {
+	Set(context.Context, string, interface{}, time.Duration) *redis.StatusCmd
+	Get(context.Context, string) *redis.StringCmd
 }
 
 type storedBoardCalculation struct {
@@ -128,29 +137,55 @@ func boardCalculationKey(owner, board uint, id string) string {
 }
 
 func StoreBoardCalculation(ctx context.Context, owner, board uint, stamp string, calculation BoardCalculation) error {
-	instance := projectredis.Instance()
-	if instance == nil || instance.Client == nil {
-		return errors.New("计算快照缓存暂不可用")
+	return storeBoardCalculation(ctx, boardSnapshotClient(), owner, board, stamp, calculation)
+}
+
+func storeBoardCalculation(ctx context.Context, client boardSnapshotRedisClient, owner, board uint, stamp string, calculation BoardCalculation) error {
+	started := time.Now()
+	operationCtx, cancel := context.WithTimeout(ctx, boardSnapshotIOTimeout)
+	defer cancel()
+	if err := operationCtx.Err(); err != nil {
+		return boardSnapshotOperationError(ctx, operationCtx, "set", board, calculation.CalculationID, 0, started, err)
+	}
+	if client == nil {
+		return boardSnapshotOperationError(ctx, operationCtx, "set", board, calculation.CalculationID, 0, started, errors.New("redis client is not initialized"))
 	}
 	raw, err := json.Marshal(storedBoardCalculation{BoardCalculation: calculation, Export: calculation.Export, AccessStamp: stamp, Owner: owner, BoardID: board})
 	if err != nil {
 		return err
 	}
-	return instance.Client.Set(ctx, boardCalculationKey(owner, board, calculation.CalculationID), raw, BoardSnapshotTTL).Err()
+	if err = operationCtx.Err(); err == nil {
+		err = client.Set(operationCtx, boardCalculationKey(owner, board, calculation.CalculationID), raw, BoardSnapshotTTL).Err()
+	}
+	if err != nil {
+		return boardSnapshotOperationError(ctx, operationCtx, "set", board, calculation.CalculationID, len(raw), started, err)
+	}
+	return nil
 }
 
 func LoadBoardCalculation(ctx context.Context, owner, board uint, id string) (BoardCalculation, string, error) {
+	return loadBoardCalculation(ctx, boardSnapshotClient(), owner, board, id)
+}
+
+func loadBoardCalculation(ctx context.Context, client boardSnapshotRedisClient, owner, board uint, id string) (BoardCalculation, string, error) {
+	started := time.Now()
 	if _, err := uuid.Parse(id); err != nil {
 		return BoardCalculation{}, "", ErrBoardSnapshotExpired
 	}
-	instance := projectredis.Instance()
-	if instance == nil || instance.Client == nil {
-		return BoardCalculation{}, "", errors.New("计算快照缓存暂不可用")
+	operationCtx, cancel := context.WithTimeout(ctx, boardSnapshotIOTimeout)
+	defer cancel()
+	if err := operationCtx.Err(); err != nil {
+		return BoardCalculation{}, "", boardSnapshotOperationError(ctx, operationCtx, "get", board, id, 0, started, err)
 	}
-	raw, err := instance.Client.Get(ctx, boardCalculationKey(owner, board, id)).Bytes()
-	if err != nil {
-		// Missing snapshots and unavailable caches both require a new calculation.
+	if client == nil {
+		return BoardCalculation{}, "", boardSnapshotOperationError(ctx, operationCtx, "get", board, id, 0, started, errors.New("redis client is not initialized"))
+	}
+	raw, err := client.Get(operationCtx, boardCalculationKey(owner, board, id)).Bytes()
+	if errors.Is(err, redis.Nil) {
 		return BoardCalculation{}, "", ErrBoardSnapshotExpired
+	}
+	if err != nil {
+		return BoardCalculation{}, "", boardSnapshotOperationError(ctx, operationCtx, "get", board, id, 0, started, err)
 	}
 	var stored storedBoardCalculation
 	if err = json.Unmarshal(raw, &stored); err != nil {
@@ -161,6 +196,23 @@ func LoadBoardCalculation(ctx context.Context, owner, board uint, id string) (Bo
 	}
 	stored.BoardCalculation.Export = stored.Export
 	return stored.BoardCalculation, stored.AccessStamp, nil
+}
+
+func boardSnapshotClient() boardSnapshotRedisClient {
+	instance := projectredis.Instance()
+	if instance == nil || instance.Client == nil {
+		return nil
+	}
+	return instance.Client
+}
+
+func boardSnapshotOperationError(ctx, operationCtx context.Context, operation string, board uint, id string, payloadBytes int, started time.Time, err error) error {
+	remaining := "none"
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining = time.Until(deadline).Round(time.Millisecond).String()
+	}
+	return fmt.Errorf("%w: operation=%s board_id=%d calculation_id=%s payload_bytes=%d elapsed=%s parent_context=%v operation_context=%v parent_remaining=%s: %w",
+		ErrBoardSnapshotUnavailable, operation, board, id, payloadBytes, time.Since(started).Round(time.Millisecond), ctx.Err(), operationCtx.Err(), remaining, err)
 }
 
 func CurrentBoardAccessStamp(ctx context.Context, layout tableboard.Layout) (string, error) {

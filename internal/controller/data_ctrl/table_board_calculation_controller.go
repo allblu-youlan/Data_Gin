@@ -10,10 +10,13 @@ import (
 	"gin-biz-web-api/internal/tableboard"
 	"gin-biz-web-api/pkg/auth"
 	"gin-biz-web-api/pkg/errcode"
+	"gin-biz-web-api/pkg/logger"
+	"gin-biz-web-api/pkg/providerhttp"
 	"gin-biz-web-api/pkg/responses"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 func EvaluateTableBoard(c *gin.Context) {
@@ -76,9 +79,27 @@ func EvaluateTableBoard(c *gin.Context) {
 		return
 	}
 	calculation := data_svc.BoardCalculation{Revision: board.Revision, CalculationID: uuid.NewString(), AsOf: asOf, Cells: results, Export: export}
-	if err = data_svc.StoreBoardCalculation(ctx, auth.CurrentUserID(c), id, stamp, calculation); err != nil {
-		boardResponse(c, http.StatusOK, nil, err)
-		return
+	err = data_svc.StoreBoardCalculation(ctx, auth.CurrentUserID(c), id, stamp, calculation)
+	writeBoardCalculationResponse(c, calculation, err)
+}
+
+func writeBoardCalculationResponse(c *gin.Context, calculation data_svc.BoardCalculation, err error) {
+	if err != nil {
+		// The result has already passed layout and access-policy revalidation.
+		// Cache persistence gates export only; never advertise an unsaved handle.
+		if !errors.Is(err, data_svc.ErrBoardSnapshotUnavailable) || c.Request.Context().Err() != nil {
+			boardResponse(c, http.StatusOK, nil, err)
+			return
+		}
+		if logger.Logger != nil {
+			logger.Warn("看板计算完成，但导出快照保存失败",
+				zap.String("board_id", c.Param("id")),
+				zap.Uint("user_id", auth.CurrentUserID(c)),
+				zap.String("calculation_id", calculation.CalculationID),
+				zap.String("error", providerhttp.RedactText(err.Error())))
+		}
+		calculation.CalculationID = ""
+		calculation.ExportUnavailable = true
 	}
 	c.Header("Cache-Control", "no-store")
 	responses.New(c).ToResponse(calculation)

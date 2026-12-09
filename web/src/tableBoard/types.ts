@@ -39,7 +39,11 @@ export type BoardValues = Record<string, Record<string, string | null>[]>
 export type TableBoard = { id: number; revision: number; name: string; layout: BoardLayout }
 export type CellResult = { display?: string; status: 'ok' | 'error' | 'null'; value: string | null; message?: string; start?: string; end?: string; matched?: number }
 export type DisplayCell = CellResult & { sectionId: string; address: string; display: string }
-export type Snapshot = { revision: number; asOf: string; calculationId: string; cells: DisplayCell[] }
+export type Snapshot = { revision: number; asOf: string; calculationId: string; cells: DisplayCell[]; exportUnavailable?: boolean }
+
+export function canExportSnapshot(snapshot: Snapshot | null): boolean {
+  return !!snapshot?.calculationId && !snapshot.exportUnavailable
+}
 
 export function resolveCell(cell: BoardCell, values: BoardValues): string {
   if (cell.kind === 'text') return cell.text

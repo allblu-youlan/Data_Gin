@@ -7,7 +7,7 @@ import { ImportBoardConfig } from './ImportBoardConfig'
 import { ParameterBar } from './ParameterBar'
 import { BoardCanvas } from './BoardCanvas'
 import { BoardRequestError, boardRequest, saveDownload } from './api'
-import { newBoard, type BoardLayout, type Snapshot, type TableBoard } from './types'
+import { canExportSnapshot, newBoard, type BoardLayout, type Snapshot, type TableBoard } from './types'
 import styles from './BoardCanvas.module.css'
 
 type Summary = Pick<TableBoard, 'id' | 'name' | 'revision'>
@@ -153,7 +153,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
   }
   const currentSnapshot = snapshot && snapshot.boardId === saved?.id && snapshot.revision === saved.revision ? snapshot : null
   async function download(format: 'csv' | 'xlsx') {
-    if (!saved || !currentSnapshot || dirty || refreshing) return
+    if (!saved || !currentSnapshot || !canExportSnapshot(currentSnapshot) || dirty || busy || refreshing) return
     const seq = generation.current
     try {
       const reply = await boardRequest<{ content: string }>(client, '/' + saved.id + '/export', 'POST', { calculationId: currentSnapshot.calculationId, revision: currentSnapshot.revision, format })
@@ -174,7 +174,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
           <Button disabled={busy} onClick={() => void open(0)}><Plus/>新建看板</Button>
           <Button disabled={busy} onClick={()=>setImportOpen(true)}>导入看板配置</Button></>}
         <Button disabled={!saved || busy || dirty || refreshing} onClick={() => saved && void refresh(saved)}><RefreshCw/>{refreshing ? '刷新中' : '刷新'}</Button>
-        {(['xlsx','csv'] as const).map(format => <Button key={format} disabled={!currentSnapshot || dirty || busy || refreshing} onClick={() => void download(format)}><Download/>{format.toUpperCase()}</Button>)}
+        {(['xlsx','csv'] as const).map(format => <Button key={format} disabled={!canExportSnapshot(currentSnapshot) || dirty || busy || refreshing} onClick={() => void download(format)}><Download/>{format.toUpperCase()}</Button>)}
         <Button disabled={busy} onClick={async () => {
           const enter=()=>{setLarge(!large);setTimed(false)}
           if(!large && dirty) {
@@ -196,6 +196,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
     {conflict && <div role="alert">打开时为版本 {draft.revision}，服务器版本{remoteRevision ?? '已变化'}。<Button disabled={busy} onClick={() => void save(true)}>复制为新看板</Button><Button disabled={busy} onClick={() => void open(draft.id)}>重新载入</Button></div>}
     <div className={styles.statusLine}><span>{dirty ? '草稿待保存并计算' + (snapshot ? ' · 上轮计算截至 ' + snapshot.asOf : '') : refreshing && snapshot ? '正在刷新 · 上轮计算截至 ' + snapshot.asOf : snapshot ? '计算截至 ' + snapshot.asOf : refreshing ? '正在计算…' : '尚未计算'}</span>
       {large && <label><input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)}/>每 60 秒刷新</label>}</div>
+    {currentSnapshot?.exportUnavailable && <div role="status" className={styles.statusLine}>计算已完成，导出暂不可用，请稍后刷新后再导出。</div>}
     <fieldset className={styles.boardFieldset} disabled={busy}><BoardCanvas client={client} key={draft.id + '-' + importVersion} layout={draft.layout} onChange={(layout: BoardLayout) => edit({...draft, layout})} editing={!large} values={{}} asOf={snapshot?.asOf} display={display} /></fieldset>
     {importOpen && <ImportBoardConfig client={client} current={draft.layout} onClose={()=>setImportOpen(false)} onApply={config=>{
       edit({...draft,name:config.name ?? draft.name,layout:config.layout})

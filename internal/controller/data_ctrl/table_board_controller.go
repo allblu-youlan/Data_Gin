@@ -91,7 +91,10 @@ func DeleteTableBoard(c *gin.Context) {
 
 func boardResponse(c *gin.Context, status int, data any, err error) {
 	c.Header("Cache-Control", "no-store")
-	database.RecordResult(err)
+	// Redis snapshot transport failures must not open the MySQL availability gate.
+	if !errors.Is(err, data_svc.ErrBoardSnapshotUnavailable) {
+		database.RecordResult(err)
+	}
 	if err == nil {
 		responses.New(c).ToResponseWithStatus(status, data)
 		return
@@ -102,6 +105,8 @@ func boardResponse(c *gin.Context, status int, data any, err error) {
 		responses.New(c).ToSafeErrorResponse(errcode.NotFound, "看板不存在")
 	case errors.Is(err, tableboard.ErrConflict):
 		responses.New(c).ToSafeErrorResponse(errcode.Conflict, tableboard.ErrConflict.Error())
+	case errors.Is(err, data_svc.ErrBoardSnapshotUnavailable):
+		responses.New(c).ToSafeErrorResponse(errcode.ServiceUnavailable, "导出快照服务暂不可用，请稍后重试")
 	default:
 		responses.New(c).ToSafeErrorResponse(errcode.ServiceUnavailable, "暂时无法读写看板，请稍后重试")
 	}

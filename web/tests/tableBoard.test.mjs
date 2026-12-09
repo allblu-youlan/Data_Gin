@@ -4,6 +4,34 @@ import assert from 'node:assert/strict'
 import { newBoard } from '../.test-dist/tableBoard/types.js'
 import { differences, connectedMapping, matrix, newMetric, metricReferences, metricFormat, snapshotValues } from '../.test-dist/tableBoard/formula.js'
 
+test('快照保存不可用时继续显示计算值，同时禁止导出', async () => {
+  const { canExportSnapshot } = await import('../.test-dist/tableBoard/types.js')
+  const { layout } = newBoard()
+  const cell = { sectionId: 'first', address: 'A1', status: 'ok', value: '12400', display: '12,400.00' }
+  const result = { revision: 2, asOf: '2026-12-09T12:00:00+08:00', calculationId: '', exportUnavailable: true, cells: [cell] }
+  assert.deepEqual([...snapshotValues(layout, layout, result).values()], [cell])
+  assert.equal(canExportSnapshot(result), false)
+})
+
+test('只有已保存的快照可导出，兼容未返回新标志的正常响应', async () => {
+  const { canExportSnapshot } = await import('../.test-dist/tableBoard/types.js')
+  const result = { revision: 2, asOf: '2026-12-09T12:00:00+08:00', calculationId: 'saved-calculation', cells: [] }
+  assert.equal(canExportSnapshot(null), false)
+  assert.equal(canExportSnapshot({ ...result, calculationId: '' }), false)
+  assert.equal(canExportSnapshot({ ...result, exportUnavailable: true }), false)
+  assert.equal(canExportSnapshot(result), true)
+  assert.equal(canExportSnapshot({ ...result, exportUnavailable: false }), true)
+})
+
+test('后续刷新保存成功后恢复导出，不修改上一轮计算结果', async () => {
+  const { canExportSnapshot } = await import('../.test-dist/tableBoard/types.js')
+  const degraded = { revision: 2, asOf: '2026-12-09T12:00:00+08:00', calculationId: '', exportUnavailable: true, cells: [] }
+  const refreshed = { ...degraded, calculationId: 'new-calculation', exportUnavailable: false }
+  assert.equal(canExportSnapshot(degraded), false)
+  assert.equal(canExportSnapshot(refreshed), true)
+  assert.equal(canExportSnapshot(degraded), false)
+})
+
 test('取消全部隐藏会同时移除已展开与部分隐藏分组，保留单元格和当前结果', async () => {
   const {clearRowGroups, gridRows}=await import('../.test-dist/tableBoard/grid.js')
   const layout=newBoard().layout
