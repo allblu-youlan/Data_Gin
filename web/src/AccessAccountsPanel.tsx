@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Select from 'antd/es/select'
-import { Building2, FileSpreadsheet, KeyRound, Pencil, Plus, RefreshCcw, Search, ShieldCheck, UserRound, X } from 'lucide-react'
+import { Building2, FileSpreadsheet, KeyRound, Plus, RefreshCcw, Search, ShieldCheck, UserRound, X } from 'lucide-react'
 import { AccessAccountReportCategories } from './AccessAccountReportCategories'
 import { AccessRoleCreateDrawer, type AccessRoleCreateInput } from './AccessRoleCreateDrawer'
 import {
@@ -54,6 +54,7 @@ export function AccessAccountsPanel({ client, canManage, canManageRoles, canRead
   const [draftStatus, setDraftStatus] = useState('')
   const [filters, setFilters] = useState({ keyword: '', status: '' })
   const [reloadVersion, setReloadVersion] = useState(0)
+  const [listError, setListError] = useState('')
   const [loading, setLoading] = useState(true)
   const [mutating, setMutating] = useState(false)
   const [message, setMessage] = useState('')
@@ -98,9 +99,10 @@ export function AccessAccountsPanel({ client, canManage, canManageRoles, canRead
     if (signal?.aborted || requestID !== accountRequestRef.current) return
     if (!response.ok) {
       setLoading(false)
-      setMessage('账号目录加载失败，请刷新后重试。')
+      setListError('账号目录加载失败。')
       return
     }
+    setListError('')
     const nextAccounts = parseAccessAccounts(response.data)
     setAccounts(nextAccounts)
     const current = nextAccounts.find((account) => account.id === selectedIDRef.current)
@@ -256,7 +258,7 @@ export function AccessAccountsPanel({ client, canManage, canManageRoles, canRead
     { key: 'security' as const, label: '登录安全', icon: KeyRound, visible: canManage },
   ].filter((item) => item.visible)
 
-  return <Section title="账号目录" description="通过搜索定位账号；账号资料和权限在独立窗口中编辑。" flush>
+  return <Section title="控制台账号" flush>
     <FilterToolbar summary={`共加载 ${accounts.length} 个账号`}>
       <form className={styles.accountFilters} onSubmit={(event) => { event.preventDefault(); setFilters({ keyword: draftKeyword.trim(), status: draftStatus }) }}>
         <label className={styles.keywordField}><span className={styles.srOnly}>搜索账号</span><Search aria-hidden="true" /><input type="search" value={draftKeyword} onChange={(event) => setDraftKeyword(event.currentTarget.value)} placeholder="搜索账号、昵称或手机号" /></label>
@@ -270,9 +272,21 @@ export function AccessAccountsPanel({ client, canManage, canManageRoles, canRead
       </div>
     </FilterToolbar>
     {message && !selected && <p className={styles.message} role="status">{message}</p>}
+    {listError ? <FeedbackState kind="error" title={listError} description={accounts.length ? '当前显示上次成功加载的账号。' : undefined} action={<button type="button" disabled={loading} onClick={() => setReloadVersion(value => value + 1)}>重试</button>} /> : null}
     {loading && accounts.length === 0 ? <FeedbackState kind="loading" title="正在加载账号目录" /> : null}
-    {!loading && accounts.length === 0 ? <FeedbackState kind="empty" title="暂无匹配账号" description="调整搜索条件后重试。" /> : null}
-    {accounts.length > 0 ? <DataTable containerClassName={styles.accountTable} minWidth={900} scrollLabel="账号目录表格"><thead><tr><th scope="col">账号</th><th scope="col">联系方式</th><th scope="col">角色</th><th scope="col">商场范围</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><span className={styles.accountIdentity}><UserRound aria-hidden="true" /><span><strong>{account.nickname}</strong><code>{account.account}</code></span></span></td><td>{account.phone || '未绑定'}</td><td>{account.roles.map((role) => role.name).join('、') || '未分配'}</td><td>{account.mallScopeMode === 'ALL' ? '全部商场' : `${account.mallIds.length} 个商场`}</td><td><StatusTag tone={account.status === 'ACTIVE' ? 'success' : 'neutral'}>{account.status === 'ACTIVE' ? '启用' : '停用'}</StatusTag></td><td><button type="button" disabled={mutating} onClick={() => openAccount(account)}><Pencil aria-hidden="true" />管理</button></td></tr>)}</tbody></DataTable> : null}
+    {!listError && !loading && accounts.length === 0 ? <FeedbackState kind="empty" title="暂无匹配账号" description="调整搜索条件后重试。" /> : null}
+    {accounts.length > 0 ? <DataTable containerClassName={styles.accountTable} minWidth={740} scrollLabel="控制台账号">
+      <thead><tr>{['账号', '昵称', '联系方式', '状态', '角色', '商场范围', '操作'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+      <tbody>{accounts.map(account => <tr key={account.id}>
+        <td data-label="账号">{account.account}</td>
+        <td data-label="昵称">{account.nickname}</td>
+        <td data-label="联系方式">{account.phone || '未绑定'}</td>
+        <td data-label="状态"><StatusTag tone={account.status === 'ACTIVE' ? 'success' : 'neutral'}>{account.status === 'ACTIVE' ? '启用' : '停用'}</StatusTag></td>
+        <td data-label="角色">{account.roles.map(role => role.name).join('、') || '未分配'}</td>
+        <td data-label="商场范围">{account.mallScopeMode === 'ALL' ? '全部商场' : `${account.mallIds.length} 个商场`}</td>
+        <td data-label="操作"><button type="button" disabled={mutating} onClick={() => openAccount(account)} aria-label={`管理 ${account.account}`}>管理</button></td>
+      </tr>)}</tbody>
+    </DataTable> : null}
 
     <Drawer open={Boolean(selected)} size="wide" title={selected?.nickname ?? '账号管理'} description={selected ? `${selected.account} · ${selected.phone || '未绑定手机号'}` : undefined} closeLabel="关闭账号管理" closeDisabled={mutating} onClose={closeAccount}>
       {selected && <div className={styles.accountEditor} key={selected.id}>

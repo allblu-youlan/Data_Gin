@@ -19,7 +19,7 @@ type Tab = 'accounts' | 'roles' | 'open-api' | 'audits'
 type Audit = { id: number; actorUserId: number; action: string; targetType: string; targetId: number; reason: string; createdAt: string }
 
 const headers = () => ({ 'Idempotency-Key': `access:${globalThis.crypto.randomUUID()}` })
-const tabLabels: Record<Tab, string> = { accounts: '控制台账号', roles: '角色管理', 'open-api': '开放 API', audits: '权限审计' }
+const tabLabels: Record<Tab, string> = { accounts: '控制台账号', roles: '角色权限', 'open-api': '开放 API', audits: '权限审计' }
 
 function envelopeValue(payload: unknown): unknown {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
@@ -48,13 +48,13 @@ export function AccessManagementPage({ client, permissions }: { client: ApiClien
 
   if (availableTabs.length === 0) {
     return <PageCanvas className={styles.page}>
-      <PageHeader eyebrow="ACCESS CONTROL" title="账号与权限" description="在一个工作画布中管理控制台账号、角色权限矩阵、开放 API 与变更审计。" />
+      <PageHeader title="账号与权限" />
       <FeedbackState kind="error" title="当前账号无权查看账号与权限" description="请联系管理员补充系统账号、角色或审计查看权限。" />
     </PageCanvas>
   }
 
   return <PageCanvas className={styles.page}>
-    <PageHeader eyebrow="ACCESS CONTROL" title="账号与权限" description="在一个工作画布中管理控制台账号、角色权限矩阵、开放 API 与变更审计。" />
+    <PageHeader title="账号与权限" />
     <nav className={styles.tabs} aria-label="账号与权限模块">
       {availableTabs.map((item) => <button type="button" key={item} className={tab === item ? styles.activeTab : undefined} aria-current={tab === item ? 'page' : undefined} onClick={() => setTab(item)}>{tabLabels[item]}</button>)}
     </nav>
