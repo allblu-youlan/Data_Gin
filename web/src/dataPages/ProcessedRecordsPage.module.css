@@ -74,8 +74,8 @@
 
 .primary {
   color: var(--color-canvas);
-  border-color: var(--color-brand-active);
-  background: var(--color-brand-active);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
 }
 
 .contractNote {
@@ -122,32 +122,6 @@
   font-size: 11px;
 }
 
-.qualityScore {
-  display: grid;
-  grid-template-columns: 28px minmax(56px, 1fr);
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.qualityScore strong {
-  font-weight: 650;
-}
-
-.qualityScore progress {
-  width: 100%;
-  height: 5px;
-  border: 0;
-  border-radius: var(--radius-pill);
-}
-
-.highQuality {
-  accent-color: var(--color-success);
-}
-
-.reviewQuality {
-  accent-color: var(--color-warning);
-}
-
 .linkButton {
   min-height: 30px;
   padding: var(--space-1);
@@ -161,20 +135,6 @@
   color: var(--color-text);
   background: transparent;
   text-decoration: underline;
-}
-
-.table th:last-child,
-.table td:last-child {
-  position: sticky;
-  right: 0;
-  z-index: 2;
-  border-inline-start: 1px solid var(--color-border);
-  background: var(--color-canvas);
-}
-
-.table th:last-child {
-  z-index: 3;
-  background: var(--color-surface-subtle);
 }
 
 .jsonPreview {
@@ -239,3 +199,15 @@
     gap: var(--space-1);
   }
 }
+
+.summary > summary { cursor: pointer; font-size: 13px; padding-block: 8px; }
+.identity { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: baseline; }
+@media (min-width: 601px) { .numeric { font-variant-numeric: tabular-nums; } th.numeric, td.numeric { text-align: right; } }
+@media (max-width: 600px) {
+  .filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .filters > label, .filters > label:first-child { width: auto; min-width: 0; }
+  .advancedFilters { grid-column: 1 / -1; }
+  .filters :is(button,input,select,summary), .summary > summary, .linkButton { min-height: 44px; }
+}
+
+@media (min-width: 601px) { .filters :is(input,select) { padding: 3px 8px; } }

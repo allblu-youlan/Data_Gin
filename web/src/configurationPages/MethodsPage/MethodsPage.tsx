@@ -35,10 +35,10 @@ type CatalogData = {
   tasks: DeliveryTask[]
   legacyTasks: LegacyTask[]
   legacyRules: LegacyTransformRule[]
-  pipelineMethods: MethodDisplay[]
+  pipelineMethods: Record<number, MethodDisplay[]>
 }
 
-const emptyData: CatalogData = { pipelines: [], sources: [], rules: [], destinations: [], tasks: [], legacyTasks: [], legacyRules: [], pipelineMethods: [] }
+const emptyData: CatalogData = { pipelines: [], sources: [], rules: [], destinations: [], tasks: [], legacyTasks: [], legacyRules: [], pipelineMethods: {} }
 
 export function MethodsPage({ client, permissions, refreshVersion }: { client: ConfigurationClient; permissions: readonly string[]; refreshVersion: number }) {
   const [data, setData] = useState<CatalogData>(emptyData)
@@ -97,7 +97,7 @@ export function MethodsPage({ client, permissions, refreshVersion }: { client: C
           tasks: pick('推送任务', current.tasks),
           legacyTasks: pick('旧任务', current.legacyTasks),
           legacyRules: pick('旧清洗规则', current.legacyRules),
-          pipelineMethods: pipelineResult?.ok ? detailResults.flatMap((item) => item ?? []) : current.pipelineMethods,
+          pipelineMethods: pipelineResult?.ok ? Object.fromEntries(pipelines.map((pipeline, index) => [pipeline.id, detailResults[index] ?? current.pipelineMethods[pipeline.id] ?? []])) : current.pipelineMethods,
         }))
         setError(failures.length ? `${Array.from(new Set(failures)).join('、')}加载失败；其余目录仍可使用。` : '')
       } catch {
@@ -113,7 +113,7 @@ export function MethodsPage({ client, permissions, refreshVersion }: { client: C
   const methods = useMemo(() => [
     ...buildConfiguredMethodDisplays(data.sources, data.rules, data.destinations, data.tasks),
     ...buildLegacyMethodDisplays(data.legacyTasks, data.legacyRules),
-    ...data.pipelineMethods,
+    ...Object.values(data.pipelineMethods).flat(),
     ...builtinMethods,
   ], [data])
   const coreMethods = useMemo(() => buildCoreMethods({ sources: data.sources, transformRules: data.rules, destinations: data.destinations, deliveryTasks: data.tasks, legacyTasks: data.legacyTasks, legacyRules: data.legacyRules }), [data])
@@ -146,8 +146,12 @@ export function MethodsPage({ client, permissions, refreshVersion }: { client: C
   }
 
   return <PageCanvas>
-    <PageHeader eyebrow="METHOD REGISTRY" title="方法目录" description="统一查看配置方法、流水线步骤和系统内置能力；状态变更按资源权限独立控制。" actions={<button className={styles.primary} type="button" onClick={() => setComposerOpen(true)}><Settings2 aria-hidden="true" />流水线编排</button>} />
+    <PageHeader title="处理方法目录" />
     {notice ? <p className={styles.notice} role="status" aria-live="polite">{notice}</p> : null}
+    <FilterToolbar summary={loading && data === emptyData ? '正在加载…' : `${filtered.length} / ${methods.length} 条`}><form className={styles.filters} onSubmit={applyFilters}><label>名称 / 编码 / 负责人<input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="搜索方法" /></label><label>分类<select value={category} onChange={(event) => setCategory(event.currentTarget.value)}><option value="all">全部</option>{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><label>状态<select value={status} onChange={(event) => setStatus(event.currentTarget.value)}><option value="all">全部</option><option value="enabled">启用</option><option value="disabled">停用</option></select></label><div className={styles.filterActions}><button type="button" onClick={resetFilters}>重置</button><button className={styles.primary} type="submit">查询</button></div>{<button className={styles.primary} type="button" onClick={() => setComposerOpen(true)}><Settings2 aria-hidden="true" />流水线编排</button>}</form></FilterToolbar>
+    {error ? <FeedbackState kind="error" title="方法目录查询提示" description={error} action={<button type="button" disabled={loading} onClick={() => setReloadVersion(v => v + 1)}>重试</button>} /> : null}
+    <Section title="查询结果" flush>{loading && methods.length === builtinMethods.length ? <FeedbackState kind="loading" title="正在加载方法目录" /> : filtered.length === 0 ? <FeedbackState kind="empty" title="暂无匹配的方法" /> : <MethodTable methods={filtered} permissions={permissions} busy={toggling} onToggle={(method, enabled) => setPendingToggle({ method, enabled })} />}</Section>
+    <details className={styles.summary}><summary>目录统计与核心能力</summary>
     <MetricStrip items={[
       { key: 'configured', label: '已配置方法', value: methods.filter((item) => item.kind === 'configured').length },
       { key: 'builtin', label: '内置方法', value: methods.filter((item) => item.kind === 'builtin').length },
@@ -155,16 +159,14 @@ export function MethodsPage({ client, permissions, refreshVersion }: { client: C
       { key: 'types', label: '方法类型', value: new Set(methods.map((item) => item.methodType)).size },
     ]} />
     <Section title="核心能力" description="聚合状态用于快速核对链路；具体启停请在下方目录中操作。"><div className={styles.coreList}>{coreMethods.filter((method) => ['youzan_fetch', 'qimai_process', 'mall_push'].includes(method.key)).map((method) => <article className={styles.coreRow} key={method.key}><span className={styles.coreIcon}><Wrench aria-hidden="true" /></span><div><strong>{method.title}</strong><span>{method.category}</span></div><p>{method.status}</p><StatusTag tone={method.enabled ? 'success' : 'neutral'}>{method.enabled ? '已开启' : '已关闭'}</StatusTag></article>)}</div></Section>
-    <FilterToolbar summary={loading && data === emptyData ? '正在加载…' : `${filtered.length} / ${methods.length} 条`}><form className={styles.filters} onSubmit={applyFilters}><label>名称 / 编码 / 负责人<input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="搜索方法" /></label><label>分类<select value={category} onChange={(event) => setCategory(event.currentTarget.value)}><option value="all">全部</option>{categories.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><label>状态<select value={status} onChange={(event) => setStatus(event.currentTarget.value)}><option value="all">全部</option><option value="enabled">启用</option><option value="disabled">停用</option></select></label><div className={styles.filterActions}><button type="button" onClick={resetFilters}>重置</button><button className={styles.primary} type="submit">查询</button></div></form></FilterToolbar>
-    {error ? <FeedbackState kind="error" title="方法目录查询提示" description={error} /> : null}
-    <Section title="全部方法" description="内置方法只读；配置方法仅在具备对应管理权限时可变更状态。" flush>{loading && methods.length === builtinMethods.length ? <FeedbackState kind="loading" title="正在加载方法目录" /> : filtered.length === 0 ? <FeedbackState kind="empty" title="暂无匹配的方法" /> : <MethodTable methods={filtered} permissions={permissions} busy={toggling} onToggle={(method, enabled) => setPendingToggle({ method, enabled })} />}</Section>
+    </details>
     <Drawer open={composerOpen} size="wide" title="流水线方法高级配置" description={canManagePipeline ? '创建、编辑、预览、生成与发布均连接真实接口。' : '当前为只读模式，可查看阶段、步骤和 JSON 预览。'} closeDisabled={composerBusy} closeOnBackdrop={!composerBusy} onClose={() => { if (!composerBusy) setComposerOpen(false) }}><PipelineComposerPanel pipelines={data.pipelines} client={client} canManage={canManagePipeline} onBusyChange={setComposerBusy} onRefresh={() => setReloadVersion((value) => value + 1)} /></Drawer>
     <Dialog open={Boolean(pendingToggle)} role="alertdialog" title={`确认${pendingToggle?.enabled ? '启用' : '停用'}方法`} description="此操作会更新真实配置资源。" closeDisabled={toggling} closeOnBackdrop={!toggling} onClose={() => { if (!toggling) setPendingToggle(null) }} footer={<><button type="button" disabled={toggling} onClick={() => setPendingToggle(null)}>取消</button><button className={pendingToggle?.enabled ? styles.primary : styles.danger} type="button" disabled={toggling} onClick={() => void confirmToggle()}>{toggling ? '更新中…' : '确认更新'}</button></>}><p className={styles.dialogCopy}><Braces aria-hidden="true" />将把“{pendingToggle?.method.name}”设置为{pendingToggle?.enabled ? '启用' : '停用'}，其他关联资源不会自动变更。</p></Dialog>
   </PageCanvas>
 }
 
 function MethodTable({ methods, permissions, busy, onToggle }: { methods: MethodDisplay[]; permissions: readonly string[]; busy: boolean; onToggle: (method: MethodDisplay, enabled: boolean) => void }) {
-  return <DataTable containerClassName={styles.table} minWidth={1020} scrollLabel="方法目录列表"><thead><tr><th scope="col">方法名称</th><th scope="col">编码</th><th scope="col">分类</th><th scope="col">来源</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead><tbody>{methods.map((method) => { const writable = Boolean(method.toggle && canToggleTarget(method.toggle, permissions)); return <tr key={method.key}><td><span className={styles.identity}><Wrench aria-hidden="true" /><span><strong>{method.name}</strong><small>{method.description}</small></span></span></td><td><code>{method.code}</code></td><td>{method.category}</td><td>{method.owner}</td><td>{method.kind === 'builtin' ? '内置' : method.methodType}</td><td><StatusTag tone={method.enabled ? 'success' : 'neutral'}>{method.enabled ? '启用' : '停用'}</StatusTag></td><td>{writable ? <button type="button" disabled={busy} onClick={() => onToggle(method, !method.enabled)}>{method.enabled ? '停用' : '启用'}</button> : <span className={styles.readOnly}>只读</span>}</td></tr> })}</tbody></DataTable>
+  return <DataTable containerClassName={styles.table} minWidth={1020} scrollLabel="方法目录列表"><thead><tr><th scope="col">方法名称</th><th scope="col">编码</th><th scope="col">分类</th><th scope="col">来源</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead><tbody>{methods.map((method) => { const writable = Boolean(method.toggle && canToggleTarget(method.toggle, permissions)); return <tr key={method.key}><td data-label="方法名称"><span className={styles.identity}><Wrench aria-hidden="true" /><span><strong>{method.name}</strong><small>{method.description}</small></span></span></td><td data-label="编码"><code>{method.code}</code></td><td data-label="分类">{method.category}</td><td data-label="来源">{method.owner}</td><td data-label="类型">{method.kind === 'builtin' ? '内置' : method.methodType}</td><td data-label="状态"><StatusTag tone={method.enabled ? 'success' : 'neutral'}>{method.enabled ? '启用' : '停用'}</StatusTag></td><td data-label="操作">{writable ? <button type="button" disabled={busy} onClick={() => onToggle(method, !method.enabled)}>{method.enabled ? '停用' : '启用'}</button> : <span className={styles.readOnly}>只读</span>}</td></tr> })}</tbody></DataTable>
 }
 
 async function request<T>(client: ConfigurationClient, path: string, signal: AbortSignal, parser: (payload: unknown) => T | null, label: string): Promise<{ label: string; ok: boolean; value: T | null }> {

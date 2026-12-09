@@ -3,8 +3,8 @@
   gap: var(--space-2);
   align-items: center;
   color: var(--color-canvas);
-  border-color: var(--color-brand-active);
-  background: var(--color-brand-active);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
 }
 
 .primary svg,
@@ -75,19 +75,7 @@
   gap: var(--space-2);
 }
 
-.table th:last-child,
-.table td:last-child {
-  position: sticky;
-  right: 0;
-  z-index: 2;
-  border-inline-start: 1px solid var(--color-border);
-  background: var(--color-canvas);
-}
 
-.table th:last-child {
-  z-index: 3;
-  background: var(--color-surface-subtle);
-}
 
 .identity {
   display: inline-flex;
@@ -190,3 +178,15 @@
     flex: 1 1 0;
   }
 }
+
+.table .identity, .table .identity > span { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.table .identity > svg { display: none; }
+.table td button { min-height: 22px; padding: 1px 6px; }
+@media (max-width: 600px) {
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .filters label, .filters label:first-child { min-width: 0; width: auto; }
+  .filters label:first-child { grid-column: 1 / -1; }
+  .filters :is(input,select,button), .table td button { min-height: 44px; }
+}
+
+@media (min-width: 601px) { .filters :is(input,select) { padding: 3px 8px; } }

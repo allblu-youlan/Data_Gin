@@ -1,5 +1,5 @@
 .primary,.danger { display:inline-flex; gap:var(--space-2); align-items:center; color:var(--color-canvas); }
-.primary { border-color:var(--color-brand-active); background:var(--color-brand-active); }
+.primary { border-color:var(--color-primary); background:var(--color-primary); }
 .danger { border-color:var(--color-danger); background:var(--color-danger); }
 .primary svg,.dialogCopy svg { width:16px; height:16px; }
 .notice { margin:0; padding-block:var(--space-3); border-bottom:1px solid var(--color-border); color:var(--color-success); font-size:13px; }
@@ -17,8 +17,7 @@
 .filters label:first-child { min-width:260px; }
 .filters input,.filters select { width:100%; min-height:var(--control-height); min-width:0; padding:var(--space-2) var(--space-3); border:1px solid var(--color-border-strong); border-radius:var(--radius-control); color:var(--color-text); background:var(--color-canvas); }
 .filterActions { display:flex; gap:var(--space-2); }
-.table th:last-child,.table td:last-child { position:sticky; right:0; z-index:2; border-inline-start:1px solid var(--color-border); background:var(--color-canvas); }
-.table th:last-child { z-index:3; background:var(--color-surface-subtle); }
+
 .identity { display:inline-flex; gap:var(--space-2); align-items:flex-start; }
 .identity > svg { flex:0 0 auto; width:17px; height:17px; margin-block-start:2px; color:var(--color-brand-active); }
 .identity > span { display:grid; gap:2px; }
@@ -34,3 +33,18 @@
   .filters label:first-child { min-width:0; }
   .filterActions button { flex:1; }
 }
+
+.table .identity, .table .identity > span { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.table .identity > svg { display: none; }
+.table td button { min-height: 22px; padding: 1px 6px; }
+@media (max-width: 600px) {
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .filters label, .filters label:first-child { min-width: 0; width: auto; }
+  .filters label:first-child { grid-column: 1 / -1; }
+  .filters :is(input,select,button), .table td button { min-height: 44px; }
+}
+
+.summary > summary { cursor: pointer; font-size: 13px; padding-block: 8px; }
+.table .identity small { white-space: normal; }
+
+@media (min-width: 601px) { .filters :is(input,select) { padding: 3px 8px; } }

@@ -147,9 +147,9 @@ function WorkspacePage(props: WorkspaceRouterProps) {
   if (activeNav === 'pull_records') return <RawRecordsPage refreshVersion={refreshVersion} title="主动拉取记录" origin="pull" client={client} onFetchSource={onFetchSource} />
   if (activeNav === 'backfill') return <BojunBackfillPage client={client} loading={loading || refreshing} onCompletedRefresh={onRefresh} />
   if (activeNav === 'youzan_distribution') return <YouzanDistributionPage client={client} task={legacyTasks.find((item) => item.code === 'youzan_distribution_order_fetch')} loading={loading || refreshing} onCompletedRefresh={onRefresh} />
-  if (activeNav === 'rules') return <RulesPage client={client} rules={transformRules} sources={sources} onRulesChange={setTransformRules} refreshVersion={refreshVersion} />
-  if (activeNav === 'processed') return <ProcessedRecordsPage client={client} />
-  if (activeNav === 'destinations') return <DestinationsPage client={client} refreshVersion={refreshVersion} />
+  if (activeNav === 'rules') return <RulesPage canManage={permissions.includes('pipeline.manage')} client={client} rules={transformRules} sources={sources} onRulesChange={setTransformRules} refreshVersion={refreshVersion} />
+  if (activeNav === 'processed') return <ProcessedRecordsPage refreshVersion={refreshVersion} client={client} />
+  if (activeNav === 'destinations') return <DestinationsPage canManage={canManageDelivery} client={client} refreshVersion={refreshVersion} />
   if (activeNav === 'tasks') return <DeliveryTasksPage client={client} canManage={canManageDelivery} sources={sources} destinations={destinations} onRefresh={onRefresh} refreshVersion={refreshVersion} />
   if (activeNav === 'push_policy') return <PushPolicyPage client={client} canManage={canManageDelivery} refreshVersion={refreshVersion} />
   if (activeNav === 'excel_workflow') return <ExcelWorkflowPage client={client} token={token} permissions={permissions} refreshVersion={refreshVersion} setLoading={setLoading} setResult={setResult} onNavigateToJobs={() => navigate('excel_jobs')} />

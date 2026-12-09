@@ -1,4 +1,4 @@
-.primary { display:inline-flex; gap:var(--space-2); align-items:center; color:var(--color-canvas); border-color:var(--color-brand-active); background:var(--color-brand-active); }
+.primary { display:inline-flex; gap:var(--space-2); align-items:center; color:var(--color-canvas); border-color:var(--color-primary); background:var(--color-primary); }
 .primary svg,.actions svg { width:15px; height:15px; }
 .notice { margin:0; padding-block:var(--space-3); border-bottom:1px solid var(--color-border); color:var(--color-success); font-size:13px; }
 .filters { display:flex; flex:1 1 auto; flex-wrap:wrap; gap:var(--space-2); align-items:end; }
@@ -8,8 +8,7 @@
 .filters input,.filters select,.form input,.form select { min-height:var(--control-height); padding:var(--space-2) var(--space-3); }
 .form textarea { padding:var(--space-3); line-height:1.6; resize:vertical; }
 .filterActions,.actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
-.table th:last-child,.table td:last-child { position:sticky; right:0; z-index:2; border-inline-start:1px solid var(--color-border); background:var(--color-canvas); }
-.table th:last-child { z-index:3; background:var(--color-surface-subtle); }
+
 .identity { display:inline-flex; gap:var(--space-2); align-items:flex-start; }
 .identity > svg { flex:0 0 auto; width:17px; height:17px; margin-block-start:2px; color:var(--color-brand-active); }
 .identity > span { display:grid; gap:2px; }
@@ -25,3 +24,15 @@
 .formError { color:var(--color-danger); border-inline-start-color:var(--color-danger); background:var(--color-danger-soft); }
 .dialogCopy { margin:0; color:var(--color-text-secondary); line-height:1.7; }
 @media (max-width:599px) { .filters,.filters label,.filterActions,.filterActions button { width:100%; } .filters label:first-child { min-width:0; } .filterActions button { flex:1 1 0; } }
+
+.table .identity, .table .identity > span { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.table .identity > svg { display: none; }
+.table td button { min-height: 22px; padding: 1px 6px; }
+@media (max-width: 600px) {
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .filters label, .filters label:first-child { min-width: 0; width: auto; }
+  .filters label:first-child { grid-column: 1 / -1; }
+  .filters :is(input,select,button), .table td button { min-height: 44px; }
+}
+
+@media (min-width: 601px) { .filters :is(input,select) { padding: 3px 8px; } }
