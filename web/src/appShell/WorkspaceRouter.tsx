@@ -132,12 +132,12 @@ function WorkspacePage(props: WorkspaceRouterProps) {
   if (activeNav === 'store_info') return <StoreInfoPage actorID={actorID} client={client} downloadFile={downloadFile} />
   if (activeNav === 'mall_weather') return <MallWeatherPage actorID={actorID} client={client} downloadFile={downloadFile} />
   if (activeNav === 'passenger_flow') return <PassengerFlowPage client={client} canManage={permissions.includes('data.manage')} />
-  if (activeNav === 'office_messages') return <MessageManagementPage client={client} permissions={permissions} />
-  if (activeNav === 'office_push') return <PushManagementPage client={client} permissions={permissions} />
-  if (activeNav === 'table_email_notifications') return <TableEmailNotificationsPage client={client} permissions={permissions} />
+  if (activeNav === 'office_messages') return <MessageManagementPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
+  if (activeNav === 'office_push') return <PushManagementPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
+  if (activeNav === 'table_email_notifications') return <TableEmailNotificationsPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
   const mentionSections: Partial<Record<NavKey, MentionSection>> = { mention_chats: 'chats', mention_recipients: 'recipients', mention_reports: 'reports', mention_jobs: 'jobs', mention_status: 'status' }
   const mentionSection = mentionSections[activeNav]
-  if (mentionSection) return <OfficeMentionPage key={mentionSection} client={client} permissions={permissions} section={mentionSection} />
+  if (mentionSection) return <OfficeMentionPage refreshVersion={refreshVersion} key={mentionSection} client={client} permissions={permissions} section={mentionSection} />
   if (activeNav === 'table_board') return <TableBoardPage client={client} />
   if (reportSection) return <ReportCenter client={client} permissions={permissions} section={reportSection} onNavigate={(section) => navigate(reportCenterNavKey(section))} />
   if (activeNav === 'access_management') return <AccessManagementPage client={client} permissions={permissions} />

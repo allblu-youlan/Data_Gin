@@ -1,7 +1,7 @@
 import { formatShanghaiDateTime } from '../dateTime.js'
 import type { Job, JobStatus, JobType, MentionSection, Page, Recipient, Report } from './types'
 export const mentionNotice = '个人提醒与确认默认关闭；开启后记录本人确认，无法获取原群消息实际已读状态。'
-export const sectionTitles: Record<MentionSection, string> = { chats: '监控群', recipients: '@ 消息记录', reports: '每日报告', jobs: '发送任务', status: '模块状态' }
+export const sectionTitles: Record<MentionSection, string> = { chats: '飞书群监控', recipients: '群提及记录', reports: '群提醒日报', jobs: '群提醒发送任务', status: '群提醒服务状态' }
 export const viewLabels: Record<Recipient['viewStatus'], string> = { not_required: '无需确认', pending: '待确认查看', confirmed: '已确认查看' }
 export const jobLabels: Record<JobType, string> = { initial_reminder: '首次提醒', followup_reminder: '二次提醒', daily_digest: '日报分段', card_update: '卡片更新' }
 export const statusLabels: Record<JobStatus | 'ready', string> = { pending: '等待发送', sending: '发送中', sent: '发送成功', retry_wait: '等待重试', failed: '发送失败', cancelled: '已取消', ready: '待发送' }

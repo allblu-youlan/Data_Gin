@@ -6,8 +6,8 @@
   color: var(--color-canvas);
 }
 .primary {
-  border-color: var(--color-brand-active);
-  background: var(--color-brand-active);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
 }
 
 .danger {
@@ -84,7 +84,11 @@
   align-items: center;
 }
 
-.actions { min-width: max-content; }
+.actions { min-width: 0; }
+.table .numeric { text-align: end; font-variant-numeric: tabular-nums; }
+@media (min-width: 601px) {
+  .table td button { min-height: 24px; padding: 1px 5px; color: var(--color-brand-active); background: transparent; border-color: transparent; font-size: 12px; }
+}
 
 .form {
   display: grid;

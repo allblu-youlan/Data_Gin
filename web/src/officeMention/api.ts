@@ -9,13 +9,14 @@ export async function mentionRequest<T>(client: WorkspaceApiClient, path: string
   return options.paginated ? parseMentionPage(response.data) as T : parseMentionData<T>(response.data)
 }
 export function useMentionResource<T>(client: WorkspaceApiClient, path: string | null, reload = 0, paginated = false) {
-  const [data, setData] = useState<T | null>(null)
+  const [lastResult, setLastResult] = useState<{ path: string; data: T } | null>(null)
+  const data = lastResult && lastResult.path === path ? lastResult.data : null
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(Boolean(path))
   useEffect(() => {
     const controller = new AbortController()
-    setData(null); setError(''); setLoading(Boolean(path))
-    if (path) void mentionRequest<T>(client, path, { signal: controller.signal, paginated }).then((result) => { if (!controller.signal.aborted) setData(result) }).catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '加载失败。') }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    setError(''); setLoading(Boolean(path))
+    if (path) void mentionRequest<T>(client, path, { signal: controller.signal, paginated }).then((result) => { if (!controller.signal.aborted) setLastResult({ path, data: result }) }).catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '加载失败。') }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [client, path, reload, paginated])
   return { data, error, loading }
