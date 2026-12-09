@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Dialog, Tabs } from 'radix-ui'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Menu, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Copy, Search, X } from 'lucide-react'
 import { Button } from './components/ui/button'
+import { Brand } from './components/Brand'
 import { Input } from './components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table'
 import ApiDocsExportMenu from './ApiDocsExportMenu'
@@ -15,7 +16,7 @@ const baseURL = import.meta.env.VITE_API_BASE_URL ?? ''
 const authID = 'authentication'
 const readHash = () => decodeURIComponent(window.location.hash.slice(1))
 const operationLink = (id: string, section = '') => '#' + encodeURIComponent(id) + (section ? '/' + section : '')
-const sections = [['request', '请求参数'], ['response', '响应字段'], ['examples', '调用示例'], ['errors', '错误说明']]
+const sections = [['request', '请求参数'], ['response', '响应字段'], ['errors', '错误说明'], ['examples', '调用示例']]
 
 export default function ApiDocsPage() {
   const [document, setDocument] = useState<ApiDocument | null>(null)
@@ -29,16 +30,12 @@ export default function ApiDocsPage() {
   const directoryRef = useRef<HTMLDivElement>(null)
   const launcherRef = useRef<HTMLButtonElement | null>(null)
   const navigateFromDirectory = useRef(false)
-  const lastOperation = useRef('')
   const requestURL = new URL(baseURL || '/', window.location.origin).href
 
   useEffect(() => {
     const onHash = () => { setRoute(readHash()); setMenuOpen(false) }
     window.addEventListener('hashchange', onHash)
-    const desktop = window.matchMedia('(min-width: 900px)')
-    const closeOnDesktop = () => { if (desktop.matches) setMenuOpen(false) }
-    desktop.addEventListener('change', closeOnDesktop)
-    return () => { window.removeEventListener('hashchange', onHash); desktop.removeEventListener('change', closeOnDesktop) }
+    return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   useEffect(() => {
@@ -63,7 +60,6 @@ export default function ApiDocsPage() {
   const currentID = isAuth ? authID : current?.id
 
   useEffect(() => {
-    if (!isAuth && current) lastOperation.current = current.id
     window.document.title = (isAuth ? '授权说明' : current ? apiOperationTitle(current) : '接口文档') + ' · allblu Docs'
   }, [isAuth, current])
   useEffect(() => {
@@ -90,22 +86,21 @@ export default function ApiDocsPage() {
     <div className={styles.page}>
       <a className={styles.skip} href="#api-detail" onClick={event => { event.preventDefault(); mainRef.current?.focus() }}>跳到文档内容</a>
       <header className={styles.header}>
-        <a href="?view=api-docs" className={styles.brand} aria-label="allblu 接口文档"><strong>allblu</strong><span>Docs</span></a>
-        <nav aria-label="文档导航" className={styles.topNav}>
-          <a href={operationLink(isAuth ? lastOperation.current || current?.id || '' : current?.id || '')} aria-current={!isAuth ? 'page' : undefined} onClick={() => { setQuery(''); navigate() }}>接口文档</a>
-          <a href={operationLink(authID)} aria-current={isAuth ? 'page' : undefined} onClick={navigate}>授权说明</a>
-        </nav>
-        <div className={styles.headerActions}>
-          <div className={styles.desktopSearch}><DocsSearch query={query} onChange={setQuery} /></div>
-          {document && <span className={styles.version}>v{document.version}</span>}
-          <ApiDocsExportMenu document={document} currentOperationId={isAuth ? undefined : current?.id} baseURL={requestURL} disabled={Boolean(error)} />
-          <Button variant="ghost" size="icon" className={styles.mobileAction} aria-label="搜索接口或字段" aria-haspopup="dialog" aria-controls="api-directory-mobile" onClick={event => openDirectory(event.currentTarget)}><Search aria-hidden="true" /></Button>
-          <Button variant="ghost" className={styles.mobileAction} aria-label="打开接口目录" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="api-directory-mobile" onClick={event => openDirectory(event.currentTarget)}><Menu aria-hidden="true" /><span className={styles.menuLabel}>目录</span></Button>
-        </div>
+        <a href="?view=api-docs#authentication" className={styles.brand} aria-label="开放接口文档首页"><Brand size="medium" /><span>开放接口文档</span></a>
       </header>
       <div className={styles.layout}>
-        <aside className={styles.sidebar} aria-label="接口目录">{directory}</aside>
         <main id="api-detail" ref={mainRef} className={styles.main} tabIndex={-1}>
+          {document && !error && <>
+            <h1>{isAuth ? '接口授权说明' : current ? apiOperationTitle(current) : '接口目录'}</h1>
+            <nav aria-label="文档导航" className={styles.topNav}>
+              <a href={operationLink(authID)} aria-current={isAuth ? 'page' : undefined} onClick={navigate}>授权说明</a>
+              <button type="button" aria-haspopup="dialog" aria-current={!isAuth ? 'page' : undefined} aria-controls="api-directory" onClick={event => openDirectory(event.currentTarget)}>接口目录</button>
+            </nav>
+            <div className={styles.headerActions}>
+              <button type="button" className={styles.searchLauncher} aria-haspopup="dialog" aria-controls="api-directory" onClick={event => openDirectory(event.currentTarget)}><Search size={15} aria-hidden="true" />{query || '搜索接口或字段'}</button>
+              <ApiDocsExportMenu document={document} currentOperationId={isAuth ? undefined : current?.id} baseURL={requestURL} />
+            </div>
+          </>}
           {error ? <div className={styles.feedback} role="alert"><h1>文档暂时不可用</h1><p>{error}</p><Button variant="outline" onClick={() => setAttempt(value => value + 1)}>重新加载</Button></div>
             : !document ? <div className={styles.feedback} role="status">正在加载接口文档…</div>
             : isAuth ? <Authorization document={document} onNavigate={() => { setQuery(''); navigate() }} />
@@ -115,14 +110,14 @@ export default function ApiDocsPage() {
                 {index > 0 ? <a href={operationLink(matches[index - 1].id)} onClick={navigate}><ArrowLeft size={16} aria-hidden="true" /><span><small>上一个接口</small>{apiOperationLabel(matches[index - 1])}</span></a> : <span />}
                 {index < matches.length - 1 && <a href={operationLink(matches[index + 1].id)} onClick={navigate}><span><small>下一个接口</small>{apiOperationLabel(matches[index + 1])}</span><ArrowRight size={16} aria-hidden="true" /></a>}
               </nav>
-            </> : query.trim() ? <div className={styles.feedback}><h1>未找到匹配接口</h1><p>试试接口名称、路径或字段名称。</p><Button variant="outline" onClick={() => setQuery('')}>清除搜索</Button></div>
+            </> : query.trim() ? <div className={styles.feedback}><h2>未找到匹配接口</h2><p>试试接口名称、路径或字段名称。</p><Button variant="outline" onClick={() => setQuery('')}>清除搜索</Button></div>
               : <div className={styles.feedback}>当前没有已发布的接口文档。</div>}
         </main>
       </div>
     </div>
     <Dialog.Portal>
       <Dialog.Overlay className={styles.directoryOverlay} />
-      <Dialog.Content id="api-directory-mobile" ref={directoryRef} className={styles.mobileDirectory}
+      <Dialog.Content id="api-directory" ref={directoryRef} className={styles.mobileDirectory}
         onOpenAutoFocus={event => { event.preventDefault(); directoryRef.current?.querySelector('input')?.focus() }}
         onCloseAutoFocus={event => {
           event.preventDefault()
@@ -168,7 +163,15 @@ function OperationDetail({ operation: op, requestURL, query }: { operation: ApiO
       if (!firstSection) return
       const offset = parseFloat(window.getComputedStyle(firstSection).scrollMarginTop) + 2
       let active = 'request'
-      for (const [id] of sections) if ((window.document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= offset) active = id
+      let activeTop = -Infinity
+      const target = readHash().split('/')[1]
+      for (const [id] of sections) {
+        const top = window.document.getElementById(id)?.getBoundingClientRect().top ?? Infinity
+        if (top <= offset && (top > activeTop || (top === activeTop && target === id))) {
+          active = id
+          activeTop = top
+        }
+      }
       setActiveSection(active)
     }
     onScroll()
@@ -178,7 +181,7 @@ function OperationDetail({ operation: op, requestURL, query }: { operation: ApiO
   }, [op.id])
   return <article>
     <header className={styles.operationHeader}>
-      <h1>{apiOperationTitle(op)}</h1>
+      <h2>请求地址</h2>
       <div className={styles.endpoint}>
         <span className={styles.method} data-method={op.method}>{op.method}</span><code>{op.path}</code>
         <CopyButton text={op.path} label="复制路径" />
@@ -186,12 +189,14 @@ function OperationDetail({ operation: op, requestURL, query }: { operation: ApiO
     </header>
     <nav className={styles.sectionNav} aria-label="本页内容">{sections.map(([id, label]) => <a key={id} href={operationLink(op.id, id)} aria-current={activeSection === id ? 'location' : undefined} onClick={() => { setActiveSection(id); window.document.getElementById(id)?.scrollIntoView({ block: 'start' }) }}>{label}</a>)}</nav>
     <ApiDocsFields key={'request-' + query} id="request" title="请求参数" fields={fields} request query={query} />
-    <ApiDocsFields key={'response-' + query} id="response" title="响应字段" fields={source?.fields ?? op.responseFields} sourceTable={source?.sourceTable} query={query} />
+    <div className={styles.responseDetails}>
+      <ApiDocsFields key={'response-' + query} id="response" title="响应字段" fields={source?.fields ?? op.responseFields} sourceTable={source?.sourceTable} query={query} />
+      <section id="errors" className={styles.section}>
+        <h2>错误说明</h2>
+        {op.errors.length ? <Table className={styles.errorTable}><TableHeader><TableRow><TableHead>HTTP</TableHead><TableHead>业务码</TableHead><TableHead>含义与处理</TableHead></TableRow></TableHeader><TableBody>{op.errors.map((error, i) => <TableRow key={error.status + '-' + error.code + '-' + i}><TableCell>{error.status}</TableCell><TableCell><code>{error.code}</code></TableCell><TableCell>{error.description}</TableCell></TableRow>)}</TableBody></Table> : <p className={styles.muted}>未提供额外错误说明。</p>}
+      </section>
+    </div>
     <section id="examples" className={styles.section}><h2>调用示例</h2><Examples operation={op} requestURL={requestURL} /></section>
-    <section id="errors" className={styles.section}>
-      <h2>错误说明</h2>
-      {op.errors.length ? <Table className={styles.errorTable}><TableHeader><TableRow><TableHead>HTTP</TableHead><TableHead>业务码</TableHead><TableHead>含义与处理</TableHead></TableRow></TableHeader><TableBody>{op.errors.map((error, i) => <TableRow key={error.status + '-' + error.code + '-' + i}><TableCell>{error.status}</TableCell><TableCell><code>{error.code}</code></TableCell><TableCell>{error.description}</TableCell></TableRow>)}</TableBody></Table> : <p className={styles.muted}>未提供额外错误说明。</p>}
-    </section>
     {(!!op.notes?.length || op.description !== op.title) && <section className={styles.section}><h2>补充说明</h2><div className={styles.notes}>
       {op.description && op.description !== op.title && <details><summary>接口说明</summary><p>{op.description}</p></details>}
       {op.notes?.map((note, i) => <details key={i + '-' + note.title}><summary>{note.title}</summary><p>{note.body}</p></details>)}
@@ -229,10 +234,11 @@ function Authorization({ document, onNavigate }: { document: ApiDocument; onNavi
   const docsPath = docsURL.pathname + docsURL.search
   const headers = 'token: dg_open_REPLACE_WITH_YOUR_TOKEN\nContent-Type: application/json'
   return <article className={styles.authorization}>
-    <h1>授权说明</h1>
+
     <section className={styles.section}><h2>获取凭证</h2><p>联系管理员创建开放接口账号，获取以 <code>dg_open_</code> 开头的完整凭证，并开通所需接口权限与数据范围。</p></section>
-    <section className={styles.section}><h2>添加请求头</h2><p>将凭证放入 <code>token</code> 请求头，不加 <code>Bearer</code> 前缀。</p><div className={styles.codeBlock}><div className={styles.codeHeading}><h3>通用请求头</h3><CopyButton text={headers} label="复制请求头" /></div><CodeText text={headers} label="通用请求头" /></div></section>
-    <section className={styles.section}><h2>接口权限</h2><p>一级权限覆盖所属二级接口；商场、店铺等数据范围仍按账号配置生效。</p>
+    <section className={styles.section}><h2>请求头</h2><p>将凭证放入 <code>token</code> 请求头，不加 <code>Bearer</code> 前缀。</p><div className={styles.headerExample}><CodeText text={headers} label="通用请求头" /><CopyButton text={headers} label="复制请求头" /></div></section>
+    <section className={styles.section}><h2>授权失败</h2><p><code>401</code>：检查凭证是否完整、有效。<br /><code>403</code>：检查接口权限及账号数据范围。</p></section>
+    <section className={styles.permissions}><h2>接口权限</h2><p>一级权限覆盖所属二级接口；商场、店铺等数据范围仍按账号配置生效。</p>
       {document.groups.map(group => <div key={group.code} className={styles.permissionGroup}>
         <h3>{group.name}<code>{group.code}</code></h3>
         {group.children.filter(child => child.operations.length).map(child => <div key={child.code} className={styles.permissionRow}>
@@ -243,7 +249,6 @@ function Authorization({ document, onNavigate }: { document: ApiDocument; onNavi
         </div>)}
       </div>)}
     </section>
-    <section className={styles.section}><h2>授权失败</h2><p><code>401</code>：检查凭证是否完整、有效。<br /><code>403</code>：检查接口权限及账号数据范围。</p></section>
   </article>
 }
 

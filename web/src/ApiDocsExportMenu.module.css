@@ -6,4 +6,5 @@
 .indicator { width: 16px; margin-right: 8px; display: inline-flex; align-items: center; }
 .separator { height: 1px; margin: 4px 0; background: var(--color-border); }
 .feedback:not(:empty) { position: absolute; top: calc(100% + 8px); right: 0; width: max-content; max-width: calc(100vw - 32px); padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-canvas); color: var(--color-text); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
-@media (max-width: 899px) { .label { display: none; } .root>button { width: 44px; min-height: 44px; padding: 0; } }
+.root > button { min-height: 28px; border-radius: var(--radius-control); background: var(--color-primary); color: var(--color-on-primary); }
+@media (max-width: 899px) { .root > button { min-height: 44px; } }
