@@ -1,5 +1,5 @@
 import { formatShanghaiDate } from '../dateTime.js'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ClientResponse } from '../api/client'
 import type { LegacyTask } from '../backfillPages/youzanDistributionSupport'
 import type { TransformRule } from '../configurationPages/ruleContracts'
@@ -38,7 +38,6 @@ export function useWorkspaceData(
   token: string,
   sessionState: ConsoleSessionState,
   permissions: readonly string[],
-  setResult: Dispatch<SetStateAction<ClientResponse | null>>,
 ) {
   const [refreshing, setRefreshing] = useState(false)
   const [refreshVersion, setRefreshVersion] = useState(0)
@@ -53,7 +52,7 @@ export function useWorkspaceData(
   const [monitoringStale, setMonitoringStale] = useState(false)
   const [legacyTasks, setLegacyTasks] = useState<LegacyTask[]>([])
 
-  const refresh = useCallback(async (showResult = false) => {
+  const refresh = useCallback(async () => {
     if (!token || !canViewNavigationItem(activeNav, permissions)) return
     requestRef.current?.abort()
     const controller = new AbortController()
@@ -115,11 +114,12 @@ export function useWorkspaceData(
         }
       } else if (activeNav === 'youzan_distribution') {
         const response = await get('/v1/legacy-tasks')
-        if (!controller.signal.aborted && response.ok) setLegacyTasks(readList<LegacyTask>(response, 'tasks'))
+        if (!controller.signal.aborted) {
+          if (response.ok) setLegacyTasks(readList<LegacyTask>(response, 'tasks'))
+          else setWorkspaceError('有赞分销任务刷新失败，请重试。')
+        }
       }
-      if (!controller.signal.aborted && showResult) {
-        setResult({ ok: true, status: 200, data: { refreshed_at: new Date().toISOString() } })
-      }
+
     } finally {
       if (requestRef.current === controller) {
         requestRef.current = null
@@ -127,7 +127,7 @@ export function useWorkspaceData(
         if (!controller.signal.aborted) setRefreshVersion((version) => version + 1)
       }
     }
-  }, [activeNav, client, permissions, setResult, token])
+  }, [activeNav, client, permissions, token])
 
   useLayoutEffect(() => {
     requestRef.current?.abort()
@@ -149,7 +149,7 @@ export function useWorkspaceData(
   }, [activeNav, permissions])
 
   useEffect(() => {
-    if (sessionState === 'authenticated') void refresh(false)
+    if (sessionState === 'authenticated') void refresh()
     return () => requestRef.current?.abort()
   }, [refresh, sessionState])
 

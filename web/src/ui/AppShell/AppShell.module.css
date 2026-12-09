@@ -1,5 +1,5 @@
 .shell { display: grid; grid-template-columns: 192px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; align-items: start; grid-template-rows: auto 1fr; background: var(--color-workspace); }
-.navigation { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-3); height: 100vh; height: 100dvh; padding: 14px 8px 12px 18px; overflow: hidden;  background: var(--color-canvas); }
+.navigation { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-3); height: calc(100dvh - 52px); padding: 14px 8px 12px 18px; overflow: hidden; background: var(--color-canvas); }
 .workspace { min-width: 0; min-height: calc(100dvh - 52px); padding: 0 var(--space-8) var(--space-8); }
 .workspaceFlush { padding-inline: 0; padding-block-end: 0; }
 .content { min-width: 0; }

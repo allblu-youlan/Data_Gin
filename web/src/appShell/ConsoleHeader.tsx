@@ -11,7 +11,7 @@ interface ConsoleHeaderProps {
   sessionUser: SessionUser | null
   onLogout: () => void
   onOpenNavigation: () => void
-  onRefresh: () => void
+  onRefresh?: () => void
 }
 
 export function ConsoleHeader({ mobileNavTriggerRef, refreshing, sessionUser, onLogout, onOpenNavigation, onRefresh }: ConsoleHeaderProps) {
@@ -21,7 +21,7 @@ export function ConsoleHeader({ mobileNavTriggerRef, refreshing, sessionUser, on
     onOpenNavigation={onOpenNavigation}
     actions={<div className={styles.session}>
       <a href="?view=api-docs" target="_blank" rel="noreferrer">接口文档</a>
-      <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="刷新数据"><RefreshCcw aria-hidden="true" /><span>刷新</span></button>
+      {onRefresh && <button type="button" onClick={onRefresh} disabled={refreshing} aria-label="刷新数据"><RefreshCcw aria-hidden="true" /><span>刷新</span></button>}
       <button type="button" onClick={onLogout} title={sessionUser?.nickname || sessionUser?.account} aria-label="退出登录"><LogOut aria-hidden="true" /><span>退出登录</span></button>
     </div>}
   />

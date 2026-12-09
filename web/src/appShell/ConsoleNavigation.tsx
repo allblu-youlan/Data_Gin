@@ -10,7 +10,7 @@ interface ConsoleNavigationProps {
   refreshing: boolean
   onLogout: () => void
   onNavigate: (key: NavKey) => void
-  onRefresh: () => void
+  onRefresh?: () => void
   onToggleMobile: () => void
 }
 
@@ -114,10 +114,10 @@ export function ConsoleNavigation({
         {filteredGroups.length === 0 ? <p className={styles.noResults} role="status">没有找到相关功能</p> : null}
       </nav>
       <div className={styles.actions}>
-        <button type="button" onClick={onRefresh} disabled={refreshing}>
+        {onRefresh && <button type="button" onClick={onRefresh} disabled={refreshing}>
           <RefreshCcw aria-hidden="true" />
           刷新
-        </button>
+        </button>}
         <button type="button" onClick={onLogout}>
           <LogOut aria-hidden="true" />
           退出

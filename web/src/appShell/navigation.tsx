@@ -170,16 +170,6 @@ export const navGroups: NavGroup[] = [
 
 const navItems = navGroups.flatMap((group) => group.items)
 const navKeys = navItems.map((item) => item.key)
-const compactWorkspaceKeys = new Set<NavKey>([
-  'asset_systems', 'asset_catalog', 'asset_tags',
-  'access_management', 'sources', 'receive', 'pull_records', 'backfill', 'youzan_distribution', 'rules', 'processed',
-  'methods', 'destinations', 'tasks', 'push_policy', 'overview', 'etl_monitor', 'runs', 'delivery_logs', 'step_runs', 'business_overview', 'sales_summary', 'store_info',
-  'mall_weather', 'passenger_flow', 'report_catalog', 'report_configuration', 'report_query', 'report_exports', 'table_board', 'excel_jobs',
-  'excel_schemes', 'excel_write', 'excel_export', 'excel_oracle_import', 'excel_procedure', 'excel_workflow',
-  'office_messages', 'office_push', 'table_email_notifications',
-  'mention_chats', 'mention_recipients', 'mention_reports', 'mention_jobs', 'mention_status',
-])
-
 export function navGroupFor(key: NavKey) {
   return navGroups.find((group) => group.items.some((item) => item.key === key))
 }
@@ -200,21 +190,10 @@ export function visibleNavigationGroups(permissions: readonly string[]) {
   })).filter((group) => group.items.length > 0)
 }
 
-export function usesCompactWorkspace(key: NavKey) {
-  return compactWorkspaceKeys.has(key)
-}
-
 export function reportCenterSection(key: NavKey): ReportCenterSection | null {
   if (key === 'report_catalog') return 'catalog'
   if (key === 'report_configuration') return 'configuration'
   if (key === 'report_query') return 'query'
   if (key === 'report_exports') return 'exports'
   return null
-}
-
-export function reportCenterNavKey(section: ReportCenterSection): NavKey {
-  if (section === 'configuration') return 'report_configuration'
-  if (section === 'query') return 'report_query'
-  if (section === 'exports') return 'report_exports'
-  return 'report_catalog'
 }

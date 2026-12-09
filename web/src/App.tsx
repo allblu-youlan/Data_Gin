@@ -17,7 +17,7 @@ function App() {
   const session = useConsoleSession(defaultApiBaseURL)
   const permissions = session.sessionUser?.permissions ?? []
   const navigation = useConsoleNavigation(session.sessionState, permissions)
-  const workspace = useWorkspaceData(navigation.activeNav, session.client, session.token, session.sessionState, permissions, session.setResult)
+  const workspace = useWorkspaceData(navigation.activeNav, session.client, session.token, session.sessionState, permissions)
 
   function openStepRuns(runID: number) {
     workspace.setStepRunFocusID(runID)
@@ -26,12 +26,12 @@ function App() {
 
   async function retryDeliveryLog(logID: number) {
     const response = await session.client(`/v1/delivery-logs/${logID}/retry`, { method: 'POST' })
-    if (response.ok) await workspace.refresh(false)
+    if (response.ok) await workspace.refresh()
   }
 
   async function fetchSource(sourceID: number) {
     const response = await session.client(`/v1/sources/${sourceID}/fetch`, { method: 'POST' })
-    if (response.ok) await workspace.refresh(false)
+    if (response.ok) await workspace.refresh()
     return response
   }
 
@@ -45,6 +45,9 @@ function App() {
 
   const group = navGroupFor(navigation.activeNav)
   const item = group?.items.find(({ key }) => key === navigation.activeNav)
+  // These workspaces refresh through their own calculation, preview, or account controls.
+  const refreshFromShell = ['table_board', 'backfill', 'access_management'].includes(navigation.activeNav)
+    ? undefined : () => void workspace.refresh()
   const shellNavigation = <ConsoleNavigation
     activeNav={navigation.activeNav}
     mobileOpen={navigation.mobileNavOpen}
@@ -52,7 +55,7 @@ function App() {
     refreshing={workspace.refreshing}
     onLogout={session.logout}
     onNavigate={navigation.navigate}
-    onRefresh={() => void workspace.refresh(true)}
+    onRefresh={refreshFromShell}
     onToggleMobile={() => navigation.setMobileNavOpen((open) => !open)}
   />
 
@@ -64,10 +67,10 @@ function App() {
     onDismissNavigation={() => navigation.setMobileNavOpen(false)}
     flushWorkspace
     context={<nav className={styles.breadcrumb} aria-label="面包屑">{group?.label}<span aria-hidden="true">/</span><span aria-current="page">{item?.label}</span></nav>}
-    header={<ConsoleHeader sessionUser={session.sessionUser} onOpenNavigation={() => navigation.setMobileNavOpen(true)} onRefresh={() => void workspace.refresh(false)} onLogout={session.logout} refreshing={workspace.refreshing} mobileNavTriggerRef={navigation.mobileNavTriggerRef} />}
+    header={<ConsoleHeader sessionUser={session.sessionUser} onOpenNavigation={() => navigation.setMobileNavOpen(true)} onRefresh={refreshFromShell} onLogout={session.logout} refreshing={workspace.refreshing} mobileNavTriggerRef={navigation.mobileNavTriggerRef} />}
     notices={<>
       {session.sessionValidationError ? <div className={styles.notice} role="status" aria-live="polite">{session.sessionValidationError} <button type="button" onClick={session.retrySessionValidation}>重试校验</button></div> : null}
-      {workspace.workspaceError ? <div className={styles.notice} role="alert">{workspace.workspaceError} <button type="button" onClick={() => void workspace.refresh(false)} disabled={workspace.refreshing}>重试</button></div> : null}
+      {workspace.workspaceError ? <div className={styles.notice} role="alert">{workspace.workspaceError} <button type="button" onClick={() => void workspace.refresh()} disabled={workspace.refreshing}>重试</button></div> : null}
     </>}
     overlay={<ResultDrawer result={session.result} onClose={() => session.setResult(null)} />}
   >
@@ -88,7 +91,7 @@ function App() {
       navigate={navigation.navigate}
       onFetchSource={fetchSource}
       onLoadSteps={openStepRuns}
-      onRefresh={() => workspace.refresh(false)}
+      onRefresh={() => workspace.refresh()}
       onRetryDeliveryLog={retryDeliveryLog}
       onTestSource={testSource}
       overviewTotals={workspace.overviewTotals}
