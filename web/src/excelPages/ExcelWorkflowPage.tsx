@@ -114,8 +114,8 @@ export function ExcelWorkflowPage({ client, token, permissions, refreshVersion, 
    jobs.registerCreatedJob(response, false)
   } catch (cause) { setError(cause instanceof Error ? cause.message : '任务创建失败') } finally { setBusy(false) }
  }
- return <ExcelWorkspacePage title="复杂操作台" description="为每一步选择方法和 Excel 来源；前一步成功后，才会开始下一步。">
-  <ExcelWorkspace title={name || '新建组合操作'} description={`${steps.length} 个步骤 · 每一步独立绑定文件与匹配结果`} actions={<><Badge variant="secondary">串行执行 · 失败即停</Badge><Button type="button" variant="outline" disabled={busy} onClick={() => setLibraryOpen(true)}><ListChecks aria-hidden="true" />方案库 {workflows.length}</Button></>}>
+ return <ExcelWorkspacePage title="工作流编排" actions={<Button type="button" disabled={busy || reading || Boolean(catalogError) || !canExecute || (hasWriteStep && !canManage) || running || invalidSource} onClick={() => void execute()}><Play aria-hidden="true" />{busy ? '提交任务中…' : running ? '任务执行中…' : '执行组合操作'}</Button>}>
+  <ExcelWorkspace title={name || '新建组合操作'} description={`${steps.length} 个步骤 · 每一步独立绑定文件与匹配结果`} actions={<><Button type="button" variant="outline" disabled={busy} onClick={() => setLibraryOpen(true)}><ListChecks aria-hidden="true" />方案库 {workflows.length}</Button></>}>
    <div className={styles.stack}>
     <div className={styles.methodToolbar}>
      <TextField label="组合操作名称" maxLength={100} value={name} disabled={busy || !canManage} onChange={e => setName(e.target.value)} placeholder="例如：订单导入与结算…" />
@@ -163,7 +163,7 @@ export function ExcelWorkflowPage({ client, token, permissions, refreshVersion, 
     <details className={styles.preparation}><summary>方法准备 · 配置并保存各步骤需要的方法</summary><div className={styles.methodLinks}>{operations.map(op => <div key={op} className={styles.toolbar}><a className={styles.methodLink} href={`#${links[op]}`}>{operationLabels[op]}</a><Badge variant="outline">{catalog[op].length} 个</Badge></div>)}</div></details>
      <div className={styles.note} aria-live="polite">{uploads.uploadProgress}</div>
      {hasWriteStep && !canManage && <p className={styles.sourceError} role="alert">Excel 写入会回写数据库，当前账号需要 Excel 管理权限后才能执行此流程。</p>}
-     <div className={styles.footer}><p className={styles.note}>每个写入步骤独立提交，后续失败不会回滚此前成功的数据。<br />执行在后台继续，最终文件可在任务中下载。</p><Button type="button" disabled={busy || reading || Boolean(catalogError) || !canExecute || (hasWriteStep && !canManage) || running || invalidSource} onClick={() => void execute()}><Play aria-hidden="true" />{busy ? '提交任务中…' : running ? '任务执行中…' : '按顺序执行'}</Button></div>
+     <div className={styles.footer}><p className={styles.note}>每个写入步骤独立提交，后续失败不会回滚此前成功的数据。<br />执行在后台继续，最终文件可在任务中下载。</p></div>
    </div>
   </ExcelWorkspace>
   <Drawer open={libraryOpen} title="已保存的组合操作" description="加载方案继续配置；方案保存方法和来源关联，执行前需选择本次文件。" onClose={() => setLibraryOpen(false)}>

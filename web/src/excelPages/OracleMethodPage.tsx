@@ -14,7 +14,7 @@ import { ExcelEditor, ExcelEditorSection, ExcelWorkspace, ExcelWorkspacePage } f
 import { useExcelJobs } from './useExcelJobs'
 import { useExcelUploads, type ExcelPageClient } from './useExcelUploads'
 import { readList, readObject } from './excelPageSupport'
-import { emptyImportConfig, emptyProcedureConfig, normalizeOracleImportConfig, operationLabels, operationPaths, type OracleMethodConfig, type OracleMethodOperation, type OperationScheme } from './excelOperations'
+import { emptyImportConfig, emptyProcedureConfig, normalizeOracleImportConfig, operationPaths, type OracleMethodConfig, type OracleMethodOperation, type OperationScheme } from './excelOperations'
 import styles from './ExcelOperations.module.css'
 
 type Props = { operation: OracleMethodOperation; client: ExcelPageClient; token: string; permissions: string[]; refreshVersion: number; setLoading: (value: boolean) => void; setResult: (value: ClientResponse | null) => void; onNavigateToJobs: () => void }
@@ -62,7 +62,7 @@ export function OracleMethodPage({ operation, client, token, permissions, refres
    if (!response.ok) throw new Error(response.error?.message || '保存方法失败')
    const item = readObject<OperationScheme<OracleMethodConfig>>(response, 'scheme')
    if (!item) throw new Error('服务未返回保存后的方法')
-   await load(); select(item); setMessage('方法已保存，可单独执行或加入复杂操作台。')
+   await load(); select(item); setMessage('方法已保存，可单独执行或加入工作流编排。')
   } catch (cause) { setError(cause instanceof Error ? cause.message : '保存方法失败') } finally { setBusy(false) }
  }
  async function remove(item: OperationScheme) {
@@ -86,13 +86,13 @@ export function OracleMethodPage({ operation, client, token, permissions, refres
   } catch (cause) { setError(cause instanceof Error ? cause.message : '创建任务失败') } finally { setBusy(false) }
  }
  const visible = schemes.filter(item => item.name.toLowerCase().includes(query.toLowerCase()))
- return <ExcelWorkspacePage title={operationLabels[operation]} description={operation === 'oracle_import' ? '配置 Excel 与 Oracle 字段映射，保存为可重复调用的方法。' : '配置过程参数和成功标志，保存后可单独执行或加入组合操作。'}>
+ return <ExcelWorkspacePage title={operation === 'oracle_import' ? '导入 Oracle' : '执行存储过程'} actions={<Button type="submit" form="oracle-method" disabled={busy || !canManage}><Save aria-hidden="true" />{busy ? '处理中…' : '保存方法'}</Button>}>
   <ExcelWorkspace title={saved?.name || (selected ? '编辑方法' : '新建方法')} description="保存时将核对 Oracle 中的表字段或存储过程签名。" actions={<Button type="button" variant="outline" disabled={busy} onClick={() => setLibraryOpen(true)}><ListChecks aria-hidden="true" />方案库 <span>{schemes.length}</span></Button>}>
-   <form onSubmit={event => void save(event)} className={styles.stack}>
+   <form id="oracle-method" onSubmit={event => void save(event)} className={styles.stack}>
     <FieldGroup>
      <div className={styles.methodToolbar}>
       <TextField label="方法名称" required maxLength={100} value={name} disabled={busy || !canManage} onChange={e => setName(e.target.value)} placeholder="例如：订单暂存表导入…" />
-      <div className={styles.actions}><Button type="button" variant="outline" disabled={busy} onClick={reset}><Plus aria-hidden="true" />新建方法</Button><Button type="submit" disabled={busy || !canManage}><Save aria-hidden="true" />{busy ? '处理中…' : '保存方法'}</Button></div>
+      <div className={styles.actions}><Button type="button" variant="outline" disabled={busy} onClick={reset}><Plus aria-hidden="true" />新建方法</Button></div>
      </div>
      {config.operation === 'oracle_import' ? <OracleImportEditor config={config} onChange={setConfig} disabled={busy || !canManage} client={client} /> : <OracleProcedureEditor config={config} onChange={setConfig} disabled={busy || !canManage} client={client} />}
     </FieldGroup>

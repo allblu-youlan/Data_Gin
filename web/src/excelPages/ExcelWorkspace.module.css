@@ -1,7 +1,5 @@
 .page {
- --excel-control-height: 36px;
- --button-height: 36px;
- --control-height: 36px;
+ --excel-control-height: var(--control-height);
  display: grid;
  gap: var(--space-5);
  background: var(--color-workspace);
@@ -9,10 +7,7 @@
 
 .workspace {
  composes: matchWorkspace from './ExcelMatchPage.module.css';
- box-shadow: var(--shadow-panel);
- --excel-control-height: 36px;
- --button-height: 36px;
- --control-height: 36px;
+ --excel-control-height: var(--control-height);
 }
 
 .heading { composes: workspaceHeading from './ExcelMatchPage.module.css'; }
@@ -23,7 +18,7 @@
 .editor { composes: stepEditor from './ExcelMatchPage.module.css'; }
 .editorSection {
  composes: rule from './ExcelMatchPage.module.css';
- padding: var(--space-4);
+ padding-block: var(--space-3);
 }
 .sectionHeading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .sectionHeading > div:first-child { flex: 1 1 180px; min-width: 0; }
@@ -55,13 +50,15 @@
 .workspace :global([data-slot='button'][data-variant='default']:hover:not(:disabled)) { background: var(--color-primary-hover); }
 .workspace :global([data-slot='button'][data-variant='outline']) { border-color: var(--color-border-strong); background: var(--color-canvas); }
 .workspace :global([data-slot='button'][data-variant='outline']:hover:not(:disabled)) { background: var(--color-surface-subtle); }
-.workspace :global([data-slot='table-head']) { height: 36px; padding: var(--space-2) var(--space-3); background: var(--color-surface-subtle); color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
-.workspace :global([data-slot='table-cell']) { padding: var(--space-2) var(--space-3); font-size: 13px; }
+.workspace :global([data-slot='table-head']) { height: 28px; padding: 2px var(--space-2); background: var(--color-surface-subtle); color: var(--color-text-secondary); font-size: 11px; font-weight: 500; }
+.workspace :global([data-slot='table-cell']) { padding: 2px var(--space-2); height: 28px; font-size: 12px; }
 .workspace :global([data-slot='field'][data-invalid='true'] [data-slot='field-description']) { color: var(--color-danger); }
 
 @media (max-width: 768px) {
- .workspace, .editor, .editorSection { padding: var(--space-3); }
+ .workspace, .editor, .editorSection { padding: var(--space-3) 0; }
  .heading { flex-wrap: wrap; }
  .actions { justify-content: flex-start; }
- .workspace { --excel-control-height: 40px; --control-height: 40px; }
+ .workspace { --excel-control-height: 44px; --control-height: 44px; }
+ .page button, .workspace :global([data-slot='button']) { min-height: 44px; }
+ .workspace :global([data-slot='table-cell']) { font-size: 13px; }
 }

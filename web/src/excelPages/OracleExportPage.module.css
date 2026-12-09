@@ -1,6 +1,6 @@
-.page { --button-height: 36px; --control-height: 36px; }
+.page { min-width: 0; }
 .page:not([role]) { display: grid; gap: var(--space-5); background: var(--color-workspace); }
-.page.page > section, .page > form > section, .sheetEditor > section { padding: var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-canvas); box-shadow: var(--shadow-panel); }
+.page.page > section, .page > form > section, .sheetEditor > section { padding: var(--space-3) 0; border-block-start: 1px solid var(--color-border); background: var(--color-canvas); }
 .sheetEditor { display: grid; gap: var(--space-5); min-width: 0; }
 .sheetEditor[hidden] { display: none; }
 .sheetBar { display: grid; grid-template-columns: minmax(180px, 1fr) auto; align-items: end; gap: var(--space-4); }
@@ -36,7 +36,7 @@
 .filterPresets > span { color: var(--color-text-secondary); font-size: 12px; margin-right: var(--space-1); }
 .filterPresets button { min-height: 32px; font-size: 12px; }
 .configuration .stack, .configuration .sheetEditor { gap: var(--space-3); }
-.configuration .sheetEditor > section { padding: var(--space-4); border-radius: var(--radius-control); box-shadow: none; }
+.configuration .sheetEditor > section { padding: var(--space-3) 0; }
 .configuration .schemeBar, .configuration .sheetBar { gap: var(--space-3); }
 .configuration .schemeBar { grid-template-columns: minmax(240px, 1fr) auto; }
 .configuration .tablePicker { padding-top: 0; }
@@ -62,3 +62,5 @@
   .configuration .filterRow > button { margin-top: 0; }
   .configuration .titleInput { min-width: 0; }
 }
+
+.primary { background: var(--color-primary); color: var(--color-on-primary); }

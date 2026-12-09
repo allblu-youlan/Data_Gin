@@ -80,7 +80,7 @@ export function OracleExportPage({ client, token, loading, refreshVersion, canEx
   const busy = submitting || loading
   const reading = sheets.some((sheet) => snapshots[sheet.id]?.loading)
   return <PageCanvas className={styles.page} density="compact">
-    <PageHeader eyebrow="EXCEL WORKSPACE" title="Excel 导出" description="从默认 Oracle 环境选择数据表，一个配置可导出多个 Sheet，各 Sheet 独立设置字段和筛选。" actions={<button type="button" onClick={onNavigateToJobs}>查看 Excel 任务</button>} />
+    <PageHeader title="导出 Excel" actions={<><button type="button" onClick={onNavigateToJobs}>工具任务记录</button><button className={styles.primary} type="button" disabled={!canExecute || busy || Boolean(configIssue)} onClick={() => void createExport()}><Download aria-hidden="true" />{submitting ? '正在创建…' : '创建导出任务'}</button></>} />
     <OracleExportSchemeBar client={client} canManage={canManage} disabled={busy || reading} canSave={!configIssue} refreshVersion={refreshVersion} getConfig={currentConfig} onLoad={async (scheme) => {
       const restored = scheme.config.sheets.map((initial) => ({ id: ++nextID.current, sheetName: initial.sheetName, defaultName: false, initial }))
       setSnapshots({})
@@ -104,7 +104,7 @@ export function OracleExportPage({ client, token, loading, refreshVersion, canEx
       <div className={styles.stack}><p className={styles.hint}>每张表独立处理：超过 100 万行时，按“行数 ÷ 100 万，向上取整”确定 Sheet 数，再均分数据；有余数时，前几个 Sheet 各多 1 行。不超过 100 万行的表只保留一个 Sheet。</p><p className={styles.hint}>例如：120 万行均分为 2 个各 60 万行的 Sheet；A 表 150 万行、B 表 20 万行，会在同一个文件中生成 A_1、A_2（各 75 万行）和 B（20 万行）。拆分后的名称使用原 Sheet 名加序号，并自动截断和避开重名。</p></div>
     </Section>
     {submitError && <FeedbackState kind="error" title="导出任务未创建" description={submitError} />}
-    <div className={styles.submit}><p>共 {sheets.length} 个 Sheet。{configIssue || '全部 Sheet 已就绪，可保存配置或创建导出任务。'}</p><button type="button" disabled={!canExecute || busy || Boolean(configIssue)} onClick={() => void createExport()}><Download aria-hidden="true" />{submitting ? '正在创建…' : '创建导出任务'}</button></div>
+    <div className={styles.submit}><p>共 {sheets.length} 个 Sheet。{configIssue || '全部 Sheet 已就绪，可保存配置或创建导出任务。'}</p></div>
     {!canExecute && <p className={styles.hint}>当前账号没有执行 Excel 任务的权限。</p>}
     {jobs.job && <Section title={`最近导出任务 #${jobs.job.id}`} description="可留在此页跟踪进度，或到 Excel 任务查看历史。"><ExcelJobDetailContent job={jobs.job} logs={jobs.jobLogs} progress={excelJobProgressPercent(jobs.job)} autoRefreshText={jobs.autoRefreshText} loading={loading} downloading={jobs.downloadingJobID === jobs.job.id} onRefresh={() => void jobs.refreshJobByID(jobs.job!.id)} onDownload={() => void jobs.downloadJob(jobs.job!.id)} /></Section>}
   </PageCanvas>

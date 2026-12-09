@@ -12,7 +12,7 @@ type WorkspaceProps = Omit<HTMLAttributes<HTMLElement>, 'title'> & {
 
 export function ExcelWorkspacePage({ title, description, actions, children }: Pick<WorkspaceProps, 'title' | 'description' | 'actions' | 'children'>) {
  return <PageCanvas className={styles.page} density="compact">
-  <PageHeader eyebrow="EXCEL WORKSPACE" title={title} description={description} actions={actions} />
+  <PageHeader title={title} description={description} actions={actions} />
   {children}
  </PageCanvas>
 }

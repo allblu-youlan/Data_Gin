@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Database, Download, FileJson, ListChecks, RefreshCcw, Search, Upload } from 'lucide-react'
 import type { ClientResponse } from '../api/client'
-import { Dialog, Drawer, FeedbackState, FilterToolbar, MetricStrip, PageCanvas, PageHeader, PaginationControls, Section } from '../ui'
+import { Dialog, Drawer, FeedbackState, FilterToolbar, PageCanvas, PageHeader, PaginationControls, Section } from '../ui'
 import { bojunImportWriteConfirmation, bojunImportWriteFieldOptions, buildExcelExportConfig, cloneExcelEmptyCellFills, cloneExcelImportWriteMappings, cloneExcelMatchSteps, excelMatchSchemePath, selectExcelMatchStepModel, type ExcelMatchFilterConfig, type ExcelEmptyCellFillConfig, type ExcelImportWriteMappingConfig, type ExcelMatchModel, type ExcelMatchStepConfig } from '../excelMatchConfig'
 import { bojunMatchFieldOptions, canDownloadExcelJob, defaultExcelExportScheme, defaultExcelImportScheme, excelJobStatusLabel, exportSchemeDefaults, filterSensitiveExcelModels, formValue, importSchemeDefaults, parseExportColumnFormats, readDataField, readObject, type ExcelDialogMode, type ExcelExportSchemeConfig, type ExcelImportSchemeConfig, type ExcelMatchJob, type ExcelMatchPreviewResult, type ExcelMatchScheme, type PendingSchemeSave } from './excelPageSupport'
 import { ExcelJobDetailContent, ExcelJobHistoryTable, ExcelMatchPreviewPanel, ExcelSchemeList, Field, Metric, SelectFilter } from './ExcelMatchPageParts'
@@ -58,6 +58,7 @@ export function ExcelMatchPage({
   const [selectedImportSchemeID, setSelectedImportSchemeID] = useState('')
   const [pendingSchemeDelete, setPendingSchemeDelete] = useState<ExcelMatchScheme | null>(null)
   const [pendingSchemeSave, setPendingSchemeSave] = useState<PendingSchemeSave | null>(null)
+  const [schemeListError, setSchemeListError] = useState('')
   const [schemeSaveError, setSchemeSaveError] = useState('')
   const schemeSaveInFlightRef = useRef(false)
   const [deletingSchemeID, setDeletingSchemeID] = useState<number | null>(null)
@@ -250,12 +251,13 @@ export function ExcelMatchPage({
         fetchSchemes('export_match'),
         fetchSchemes('import_update'),
       ])
+      setSchemeListError('')
       setExportSchemes(nextExportSchemes)
       setImportSchemes(nextImportSchemes)
     } catch (error) {
-      setResult({ ok: false, status: 0, data: error instanceof Error ? error.message : String(error) })
+      setSchemeListError(error instanceof Error ? error.message : String(error))
     }
-  }, [fetchSchemes, setResult])
+  }, [fetchSchemes])
 
   useEffect(() => {
     if (!token) return
@@ -640,10 +642,10 @@ export function ExcelMatchPage({
     return false
   }
 
-  function renderExportMatchForm() {
+  function renderExportMatchForm(inDialog = false) {
     return (
-      <form className={`${styles.uploadForm} ${styles.schemeForm}`} onSubmit={createExportJob} noValidate onChange={() => setPreviewResult(null)} key={exportFormKey}>
-        <div className={styles.schemeToolbar}><ExcelFileSelection label="Excel 文件" files={selectedExportFiles} disabled={loading} onChange={files => { setSelectedExportFiles(files); clearUploadRef('export'); setPreviewResult(null) }} /><Field label="Sheet" name="sheetName" defaultValue={exportDefaults.sheetName} /><div className={styles.schemeToolbarActions}><button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) beginSchemeSave(form, 'export_match', selectedExportSchemeID ? 'current' : 'new') }} disabled={loading}>保存方案</button><button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) void previewExportJob(form) }} disabled={loading}><FileJson aria-hidden="true" />预览匹配</button><button className={styles.primary} type="submit" disabled={loading}><Upload aria-hidden="true" />创建导出任务</button></div></div>
+      <form className={`${styles.uploadForm} ${styles.schemeForm}`} id={inDialog ? undefined : "excel-match"} onSubmit={createExportJob} noValidate onChange={() => setPreviewResult(null)} key={exportFormKey}>
+        <div className={styles.schemeToolbar}><ExcelFileSelection label="Excel 文件" files={selectedExportFiles} disabled={loading} onChange={files => { setSelectedExportFiles(files); clearUploadRef('export'); setPreviewResult(null) }} /><Field label="Sheet" name="sheetName" defaultValue={exportDefaults.sheetName} /><div className={styles.schemeToolbarActions}><button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) beginSchemeSave(form, 'export_match', selectedExportSchemeID ? 'current' : 'new') }} disabled={loading}>保存方案</button>{inDialog && <button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) void previewExportJob(form) }} disabled={loading}><FileJson aria-hidden="true" />预览匹配</button>}<button className={styles.primary} type="submit" disabled={loading}><Upload aria-hidden="true" />创建导出任务</button></div></div>
         <p className={styles.modeNote}>全部文件共用当前方案和 Sheet 名称，按选择顺序处理。预览仅检查第 1 个文件；创建任务会提交全部已选文件{selectedExportFiles.length > 0 ? `（${selectedExportFiles.length} 个）` : ''}。</p>
         <div className={styles.stepEditor}>
           <div className={styles.stepEditorTitle}><div><strong>匹配规则 <span className={styles.ruleCount}>{enabledStepCount} / {exportSteps.length} 已启用</span></strong><span>按顺序执行，点击规则展开详情；停用后保留配置。</span></div><button type="button" onClick={addExportStep} disabled={exportSteps.length >= 20}>添加规则</button></div>
@@ -727,12 +729,11 @@ export function ExcelMatchPage({
   return (
     <PageCanvas className={styles.page} density="compact">
       <PageHeader
-        eyebrow="EXCEL WORKSPACE"
-        title={section === 'jobs' ? 'Excel 任务' : section === 'schemes' ? 'Excel 多步骤匹配' : 'Excel 写入'}
-        description={section === 'jobs' ? '查询任务状态、进度、日志和下载结果。' : section === 'schemes' ? '配置数据库模型、字段和顺序匹配步骤。' : '执行导入更新与退回未匹配操作。'}
+        title={section === 'jobs' ? '工具任务记录' : section === 'schemes' ? 'Excel 匹配方案' : '匹配结果写入'}
+        actions={section === 'schemes' ? <button type="button" form="excel-match" className={styles.primary} onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) void previewExportJob(form) }} disabled={loading}><FileJson aria-hidden="true" />预览匹配</button> : undefined}
       />
+      {section !== 'jobs' && schemeListError && <FeedbackState kind="error" title="方案列表未更新" description={schemeListError} action={<button type="button" onClick={() => void loadSchemes()}>重试</button>} />}
       {section === 'jobs' && <>
-        <MetricStrip items={[{ key: 'history', label: '历史任务', value: jobs.jobHistoryPagination?.total ?? jobs.jobHistory.length }, { key: 'current', label: '当前任务', value: jobs.job ? `#${jobs.job.id}` : '-' }, { key: 'status', label: '任务状态', value: jobs.job ? excelJobStatusLabel(jobs.job.status) : '-' }, { key: 'processed', label: '已处理行', value: jobs.job ? `${jobs.job.processed_rows.toLocaleString('en-US')} / ${jobs.job.total_rows.toLocaleString('en-US')}` : '-' }, { key: 'tracking', label: '自动跟踪', value: jobs.trackingJobID ? `#${jobs.trackingJobID}` : '-' }]} />
         <form onSubmit={(event) => {
           event.preventDefault()
           jobs.setJobHistoryPage(1)
@@ -747,7 +748,7 @@ export function ExcelMatchPage({
           </FilterToolbar>
         </form>
         {jobs.jobHistoryError && <FeedbackState kind="error" title="任务列表加载提示" description={`${jobs.jobHistoryError}${jobs.jobHistoryPagination && !jobs.jobHistoryError.includes('兼容数据') ? ' 已保留最近一次成功数据。' : ''}`} action={<button type="button" onClick={() => jobs.setJobHistoryReloadVersion((version) => version + 1)} disabled={jobs.jobHistoryLoading}>重试</button>} />}
-        <Section title="Excel 任务" description={jobs.jobHistoryLoading && !jobs.jobHistoryPagination ? '正在加载…' : `共 ${jobs.jobHistoryPagination?.total ?? 0} 条`} flush>
+        <Section title="查询结果" description={jobs.jobHistoryLoading && !jobs.jobHistoryPagination ? '正在加载…' : `共 ${jobs.jobHistoryPagination?.total ?? 0} 条`} flush>
               <ExcelJobHistoryTable
                 jobs={jobs.jobHistory}
                 loading={jobs.jobHistoryLoading}
@@ -794,7 +795,7 @@ export function ExcelMatchPage({
       {excelDialog === 'export' && (
         <Dialog className={`${styles.dialog} ${styles.wideDialog}`} open title={pendingSchemeSave ? '保存 Excel 匹配方案' : '匹配导出配置'} closeDisabled={loading || schemeSaveInFlightRef.current} onClose={() => { if (!loading && !schemeSaveInFlightRef.current) closeExcelDialog() }}>
           {renderPendingSchemeSave()}
-          <div hidden={pendingSchemeSave !== null}>{renderExportMatchForm()}</div>
+          <div hidden={pendingSchemeSave !== null}>{renderExportMatchForm(true)}</div>
         </Dialog>
       )}
 

@@ -44,15 +44,15 @@ export function ExcelJobHistoryTable({ jobs, loading, downloadingJobID, selected
   if (jobs.length === 0) return <EmptyState text="暂无 Excel 任务历史。" />
   return (
     <DataTable className={styles.historyTable} density="compact" minWidth={900} scrollLabel="Excel 任务列表">
-      <thead><tr><th scope="col">ID</th><th scope="col">文件 / 数据表</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">处理行</th><th scope="col">匹配/未匹配</th><th scope="col">创建时间</th><th scope="col">操作</th></tr></thead>
+      <thead><tr><th scope="col">ID</th><th scope="col">文件 / 数据表</th><th scope="col">类型</th><th scope="col">状态</th><th scope="col">处理行</th><th scope="col">匹配 / 未匹配（行）</th><th scope="col">创建时间</th><th scope="col">操作</th></tr></thead>
       <tbody>{jobs.map((item) => (
         <tr className={item.id === selectedJobID ? styles.historyRowSelected : undefined} key={item.id}>
-          <td>#{item.id}</td><td>{item.source_file_name || '-'}</td><td>{excelJobOperationLabel(excelJobOperation(item))}</td>
-          <td><StatusTag tone={excelJobStatusTone(item.status)}>{excelJobStatusLabel(item.status)}</StatusTag></td>
-          <td><div className={styles.jobRowProgress}><span>{isOracleExportStreaming(item) ? `已导出 ${item.processed_rows.toLocaleString('en-US')} 行，正在读取…` : `${item.processed_rows.toLocaleString('en-US')} / ${item.total_rows.toLocaleString('en-US')}`}</span>{!isOracleExportStreaming(item) && <span>{excelJobProgressPercent(item)}%</span>}<progress value={isOracleExportStreaming(item) ? undefined : excelJobProgressPercent(item)} max="100" aria-label={`任务 #${item.id} 处理进度`} /></div></td>
-          <td>{excelJobOperation(item) === 'oracle_export' ? '—' : <><span className={styles.jobMatchCount}>{item.matched_rows.toLocaleString('en-US')}</span> / <span className={styles.jobUnmatchedCount}>{item.unmatched_rows.toLocaleString('en-US')}</span></>}</td>
-          <td>{formatUnixTime(item.created_at)}</td>
-          <td><div className={styles.tableActions}><button type="button" onClick={(event) => onView(item.id, event.currentTarget)} disabled={loading}>查看</button><button type="button" onClick={() => onDownload(item.id)} disabled={loading || downloadingJobID === item.id || !canDownloadExcelJob(item)} title={item.download_message || undefined}>{downloadingJobID === item.id ? '下载中' : '下载'}</button></div></td>
+          <td data-label="ID">#{item.id}</td><td data-label="文件 / 数据表">{item.source_file_name || '-'}</td><td data-label="类型">{excelJobOperationLabel(excelJobOperation(item))}</td>
+          <td data-label="状态"><StatusTag tone={excelJobStatusTone(item.status)}>{excelJobStatusLabel(item.status)}</StatusTag></td>
+          <td data-label="处理行"><div className={styles.jobRowProgress}><span>{isOracleExportStreaming(item) ? `已导出 ${item.processed_rows.toLocaleString('en-US')} 行，正在读取…` : `${item.processed_rows.toLocaleString('en-US')} / ${item.total_rows.toLocaleString('en-US')}`}</span>{!isOracleExportStreaming(item) && <span>{excelJobProgressPercent(item)}%</span>}<progress value={isOracleExportStreaming(item) ? undefined : excelJobProgressPercent(item)} max="100" aria-label={`任务 #${item.id} 处理进度`} /></div></td>
+          <td data-label="匹配 / 未匹配（行）">{excelJobOperation(item) === 'oracle_export' ? '—' : <><span className={styles.jobMatchCount}>{item.matched_rows.toLocaleString('en-US')}</span> / <span className={styles.jobUnmatchedCount}>{item.unmatched_rows.toLocaleString('en-US')}</span></>}</td>
+          <td data-label="创建时间">{formatUnixTime(item.created_at)}</td>
+          <td data-label="操作"><div className={styles.tableActions}><button type="button" onClick={(event) => onView(item.id, event.currentTarget)} disabled={loading}>查看</button><button type="button" onClick={() => onDownload(item.id)} disabled={loading || downloadingJobID === item.id || !canDownloadExcelJob(item)} title={item.download_message || undefined}>{downloadingJobID === item.id ? '下载中' : '下载'}</button></div></td>
         </tr>
       ))}</tbody>
     </DataTable>

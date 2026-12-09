@@ -1,6 +1,6 @@
 .page {
-  --excel-control-height: 36px;
-  --button-height: 36px;
+  --excel-control-height: var(--control-height);
+
 }
 
 .page:not([role]) {
@@ -10,11 +10,8 @@
 }
 
 .page.page > section:not(.masterDetail) {
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-panel);
-  background: var(--color-canvas);
-  box-shadow: var(--shadow-panel);
+  padding: var(--space-3) 0;
+  border-block-start: 1px solid var(--color-border);
 }
 
 .panel {
@@ -70,7 +67,7 @@
 .schemeToolbar { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(100px, .3fr) auto; align-items: end; gap: var(--space-3); margin-block-end: var(--space-4); }
 .schemeForm { display: block; }
 .stepEditor,
-.dialog .stepEditor { display: grid; grid-column: 1 / -1; gap: var(--space-3); border: 0; border-radius: var(--radius-panel); background: var(--color-surface-subtle); padding: var(--space-4); }
+.dialog .stepEditor { display: grid; grid-column: 1 / -1; gap: var(--space-3); border-top: 1px solid var(--color-border); background: var(--color-canvas); padding-block: var(--space-3); }
 .stepEditorTitle,
 .stepHeading,
 .stepFilterHeading,
@@ -323,7 +320,7 @@
 .schemeTable th:nth-child(3) { width: 32%; }
 .schemeTable th:nth-child(4) { width: 20%; }
 
-.matchWorkspace { min-width: 0; border: 1px solid var(--color-border); border-radius: var(--radius-panel); background: var(--color-canvas); padding: var(--space-5); }
+.matchWorkspace { min-width: 0; border-block-start: 1px solid var(--color-border); background: var(--color-canvas); padding-block: var(--space-3); }
 .workspaceHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-4); }
 .workspaceHeading > div { display: grid; gap: var(--space-1); min-width: 0; }
 .workspaceHeading strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
@@ -332,7 +329,7 @@
 .stepEditorTitle > div, .stepFilterHeading > div { display: grid; gap: var(--space-1); }
 .stepEditorTitle > div > span, .stepFilterHeading span { color: var(--color-text-secondary); font-size: 12px; font-weight: 400; }
 .ruleCount { margin-left: var(--space-2); color: var(--color-success-text); font-size: 12px; font-weight: 500; }
-.rule { min-width: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-canvas); }
+.rule { min-width: 0; border-block-start: 1px solid var(--color-border); background: var(--color-canvas); }
 .ruleExpanded { border-color: var(--color-border-strong); }
 .ruleHeader { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-3); }
 .ruleSummary { display: flex; flex: 1; justify-content: flex-start; min-width: 0; gap: var(--space-3); padding: var(--space-3); border: 0; background: transparent; text-align: left; }
@@ -402,8 +399,8 @@
   .ruleDetailHeading, .stepFilterHeading, .stepEditorTitle { flex-wrap: wrap; }
   .stepFilterHeading > div { flex-basis: 100%; }
   .workspaceHeading { align-items: flex-start; }
-  .page.page > section, .matchWorkspace { padding: var(--space-3); }
-  .page .stepEditor { padding: var(--space-3); }
+  .page.page > section, .matchWorkspace { padding: var(--space-3) 0; }
+  .page .stepEditor { padding-block: var(--space-3); }
   .previewMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .previewMetrics .metric { border: 0; }
   .jobDetailMeta { grid-template-columns: minmax(0, 1fr); }
@@ -422,3 +419,5 @@
   .page .schemeAdvanced > div,
   .page .jobDetail { grid-template-columns: 1fr; }
 }
+
+.historyTable :is(th, td):is(:nth-child(5), :nth-child(6)) { text-align: end; font-variant-numeric: tabular-nums; }
