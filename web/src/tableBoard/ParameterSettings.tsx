@@ -42,7 +42,7 @@ export function ParameterSettings({layout, client, onChange, onClose}: Props) {
       onChange(updated); onClose()
     } catch (e) { setError(e instanceof Error ? e.message : '请检查参数配置。') }
   }
-  return <Drawer open title="参数设置" onClose={onClose} footer={<>
+  return <Drawer className={styles.boardDrawer} open title="参数设置" onClose={onClose} footer={<>
     <Button onClick={onClose}>取消</Button><Button variant="primary" disabled={!column || !entry.label.trim() || !entry.value} onClick={() => apply(false)}>应用参数到草稿</Button>
   </>}>
     <div className={styles.editor}>

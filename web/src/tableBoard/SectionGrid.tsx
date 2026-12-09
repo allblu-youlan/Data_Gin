@@ -196,8 +196,8 @@ export function SectionGrid({ section, parameters, values, display, editing, zoo
           drag.current = null
         }} onPointerCancel={() => { drag.current = null }}
         style={{ zoom: zoom === 'fit' ? fit : Number(zoom) / 100 }}>
-        {editing && <thead><tr><th aria-label="行号" />{Array.from({ length: width }, (_, c) =>
-          <th scope="col" key={c}>{columnName(c)}</th>)}</tr></thead>}
+        <thead><tr><th aria-label="行号" />{Array.from({ length: width }, (_, c) =>
+          <th scope="col" key={c}>{columnName(c)}</th>)}</tr></thead>
         <tbody>{rows.map(item => {
           if (typeof item !== 'number') {
             if (!editing) return null
@@ -224,14 +224,14 @@ export function SectionGrid({ section, parameters, values, display, editing, zoo
           }
           const r = item - 1
           return <tr key={item} data-row-number={item} data-first-visible={item === visibleRows[0] || undefined}>
-            {editing && <th scope="row"><button type="button" className={styles.rowNumber} aria-label={`选择第${item}行`}
+            <th scope="row">{editing ? <button type="button" className={styles.rowNumber} aria-label={`选择第${item}行`}
               tabIndex={r === row ? 0 : -1} aria-pressed={selection?.rows?.includes(item) ?? false}
               onClick={event => {
                 if (!suppressClick.current || !event.detail) onSelectRows(selectBoardRow(section, item, selection ?? null, event.shiftKey, event.ctrlKey || event.metaKey))
                 suppressClick.current = false
               }}
               onContextMenu={event => { if (event.ctrlKey && event.button === 0) event.preventDefault() }}
-              onCopy={selection?.rows ? copy : undefined}>{item}</button></th>}
+              onCopy={selection?.rows ? copy : undefined}>{item}</button> : item}</th>
             {section.cells[r].map((cell, c) => {
               const address = addressOf(r, c)
               const result = display?.get(section.id + '/' + address)

@@ -1,8 +1,9 @@
-import { useRef, useState, type CSSProperties } from 'react'
-import { ArrowDown, ArrowUp, GalleryVerticalEnd, PanelTop, Pencil, Plus, Settings2 } from 'lucide-react'
+import { useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { ArrowDown, ArrowUp, Settings2 } from 'lucide-react'
 import { Button } from '../ui'
 import controls from '../ui/Controls/Controls.module.css'
 import type { ReportCenterClient } from '../reportCenter/api'
+import { ParameterBar } from './ParameterBar'
 import { MetricManager } from './MetricManager'
 import { MatrixEditor } from './MatrixEditor'
 import { addressOf, withPeriod } from './formula'
@@ -19,15 +20,15 @@ import { clearRowGroups, describeRows, gridWidth, groupMembers, maxSections, pas
 import type { BoardCell, BoardLayout, BoardSection, BoardValues, CellStyle, DisplayCell, RowGroup } from './types'
 import styles from './BoardCanvas.module.css'
 
-type Props = { asOf?: string; client: ReportCenterClient; display?: Map<string, DisplayCell>; layout: BoardLayout; onChange: (layout: BoardLayout) => void; values: BoardValues; editing: boolean }
+export type BoardView = { single: boolean; zoom: Zoom; activeId: string }
+type Props = { view: BoardView; onView: (view: BoardView) => void; status: ReactNode; screenOptions: ReactNode; busy: boolean; asOf?: string; client: ReportCenterClient; display?: Map<string, DisplayCell>; layout: BoardLayout; onChange: (layout: BoardLayout) => void; values: BoardValues; editing: boolean }
 type Cursor = { formula?:boolean; id: string; row: number; column: number }
 
-export function BoardCanvas({ client, asOf, layout, onChange, values, display, editing }: Props) {
-  const [single, setSingle] = useState(false)
-  const [zoom, setZoom] = useState<Zoom>('100')
+export function BoardCanvas({ client, asOf, layout, onChange, values, display, editing, status, screenOptions, busy, view, onView }: Props) {
+  const { single, zoom, activeId } = view
+  const setActiveId = (id: string) => onView({...view, activeId: id})
   const [selection, setSelection] = useState<BoardSelection | null>(null)
   const [colorScope, setColorScope] = useState<'selection' | 'board'>('selection')
-  const [activeId, setActiveId] = useState('')
   const [cursor, setCursor] = useState<Cursor | null>(null)
   const [sectionDraft, setSectionDraft] = useState<{ id?: string } | null>(null)
   const [rowDialog, setRowDialog] = useState<{ id: string; selected: number[]; group?: RowGroup } | null>(null)
@@ -96,29 +97,34 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
   }
   const palette = { '--board-ink': layout.foreground, '--board-paper': layout.background } as CSSProperties
 
-  return <div className={`${styles.canvas} ${controls.surface}`} style={palette}>
-    <div className={styles.tools}>
+  const viewControls = <>
       <div className={styles.segment} role="group" aria-label="展示方式">
-        <button type="button" aria-pressed={!single} onClick={() => setSingle(false)}><GalleryVerticalEnd />纵向排列</button>
-        <button type="button" aria-pressed={single} onClick={() => setSingle(true)}><PanelTop />单块展示</button>
+        <button type="button" aria-pressed={!single} onClick={() => onView({...view,single:false})}>纵向排列</button>
+        <button type="button" aria-pressed={single} onClick={() => onView({...view,single:true})}>单块展示</button>
       </div>
-      <label>缩放<select value={zoom} onChange={event => setZoom(event.target.value as Zoom)}>
+      <label>缩放<select value={zoom} onChange={event => onView({...view, zoom:event.target.value as Zoom})}>
         <option value="100">100%</option><option value="85">85%</option><option value="70">70%</option><option value="fit">适合宽度</option>
       </select></label>
-      {editing && <Button onClick={() => setManage(true)}>指标管理</Button>}
-      {editing && <small className={styles.gestureHint}>拖动单元格框选 · 拖动行号选多行，Shift 连选，Ctrl / ⌘ 加减选</small>}
-      {editing && undo && layout.sections.includes(undo.applied) && <Button onClick={() => { replace(undo.previous); setUndo(null) }}>撤销批量操作</Button>}
-    </div>
-    {editing && <div className={styles.palette} role="group" aria-label="单元格编辑与配色">
-      <output className={styles.rangeLabel}>{rowSelection ? `第${rowLabel}行` : range ? addressOf(range.top, range.left) +
-        (range.top !== range.bottom || range.left !== range.right ? '–' + addressOf(range.bottom,range.right) : '') : '请选择单元格'}</output>
-      <Button disabled={!validSelection || !!rowSelection} onClick={() => {
-        if (validSelection) setCursor({ id: validSelection.id, ...validSelection.focus })
-      }}><Pencil/>编辑所选格</Button>
+  </>
+  return <div className={`${styles.canvas} ${controls.surface}`} style={palette}>
+    <ParameterBar client={client} layout={layout} editing={editing} busy={busy} onChange={onChange}>
+      {editing && <>
+        <Button onClick={() => setManage(true)}>指标管理</Button>
+        <Button disabled={!validSelection || !!rowSelection} onClick={() => {
+          if (validSelection) setCursor({ id: validSelection.id, ...validSelection.focus })
+        }}>编辑单元格</Button>
+      </>}
+      {screenOptions}
+    </ParameterBar>
+    {status}
+    {!editing && <details className={styles.extraTools}><summary>展示设置</summary><div className={styles.tools}>{viewControls}</div></details>}
+    {editing && <div className={styles.tools}>
+      {viewControls}
+      <Button disabled={layout.sections.length >= maxSections} onClick={() => setSectionDraft({})}>添加区块</Button>
       <Button disabled={!active} onClick={() => {
         const section = target ?? active
         if (section) setRowDialog({ id: section.id, selected: selectedRows })
-      }}>隐藏行</Button>
+      }}>行分组</Button>
       {layout.sections.some(section => section.hiddenRows?.length) && <Button onClick={() => {
         const sections = layout.sections.map(section => section.hiddenRows?.length
           ? setRowsHidden(section, 1, section.cells.length, false) : section)
@@ -127,6 +133,11 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
       {layout.sections.some(section => section.hiddenRows?.length || section.rowGroups?.length) && <Button
         title="显示所有区块的隐藏行并移除分组" onClick={() => onChange({ ...layout, sections: layout.sections.map(clearRowGroups) })}>
         取消全部隐藏</Button>}
+      {undo && layout.sections.includes(undo.applied) && <Button onClick={() => { replace(undo.previous); setUndo(null) }}>撤销批量操作</Button>}
+      <details className={styles.extraTools}><summary>配色与区块导航</summary>
+        <div className={styles.palette} role="group" aria-label="选区配色">
+          <output className={styles.rangeLabel}>{rowSelection ? `第${rowLabel}行` : range ? addressOf(range.top, range.left) +
+            (range.top !== range.bottom || range.left !== range.right ? '–' + addressOf(range.bottom,range.right) : '') : '请选择单元格'}</output>
       <label>配色范围<select value={colorScope} onChange={event => setColorScope(event.target.value === 'board' ? 'board' : 'selection')}>
         <option value="selection">当前选区</option><option value="board">全看板</option>
       </select></label>
@@ -135,17 +146,17 @@ export function BoardCanvas({ client, asOf, layout, onChange, values, display, e
       <ColorControl label="底色" disabled={paletteDisabled} value={(colorScope === 'selection' && focusStyle?.background) || layout.background}
         onColor={background => color({ background })} />
       <Button disabled={paletteDisabled} onClick={() => color()}>{colorScope === 'board' ? '恢复黑白' : '恢复继承'}</Button>
+        </div>
+        {!single && <SectionIndex sections={ordered} activeId={active?.id} onSelect={select}/>}
+      </details>
     </div>}
-    <div className={styles.indexBar}>
-      <SectionIndex sections={ordered} activeId={active?.id} onSelect={select}/>
-      {editing && <Button disabled={layout.sections.length >= maxSections} onClick={() => setSectionDraft({})}><Plus />添加区块</Button>}
-    </div>
+    {single && <SectionIndex sections={ordered} activeId={active?.id} onSelect={select}/>}
     {error && <p className={styles.error} role="alert">{error}</p>}
     <div className={styles.stack}>{visible.map(section => {
       const siblings=ordered.filter(s=>(s.parentId || '')===(section.parentId || ''))
       const index = siblings.indexOf(section)
       const parent = section.parentId ? ordered.find(s=>s.id===section.parentId) : undefined
-      const Title = parent ? 'h4' : 'h3'
+      const Title = parent ? 'h3' : 'h2'
       return <section key={section.id} className={styles.section} aria-label={section.title}
         ref={node => { if (node) nodes.current.set(section.id, node); else nodes.current.delete(section.id) }}>
         <header className={styles.sectionTitle}>

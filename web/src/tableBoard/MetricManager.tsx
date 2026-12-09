@@ -10,7 +10,7 @@ export function MetricManager({client,layout,onSave,onClose}: {client: ReportCen
   const items = layout.metrics ?? []
   const [value, setValue] = useState<Metric>(() => items[0] ?? newMetric())
   const references = metricReferences(layout,value.id)
-  return <Drawer open title="指标管理" size="wide" onClose={onClose} footer={<><Button onClick={onClose}>取消</Button>
+  return <Drawer className={styles.boardDrawer} open title="指标管理" onClose={onClose} footer={<><Button onClick={onClose}>取消</Button>
     <Button variant="primary" disabled={!validMapping(value)} onClick={() => {
       if (references.length && !window.confirm('更新共享指标将影响 ' + references.length + ' 个引用格，确认应用到草稿？')) return
       onSave(value); onClose()

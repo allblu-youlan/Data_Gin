@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Maximize2, Minimize2, Plus, RefreshCw, Save } from 'lucide-react'
+import { formatShanghaiDateTime } from '../dateTime'
 import { Button, Dialog } from '../ui'
 import type { ReportCenterClient } from '../reportCenter/api'
 import { snapshotValues } from './formula'
 import { ImportBoardConfig } from './ImportBoardConfig'
-import { ParameterBar } from './ParameterBar'
-import { BoardCanvas } from './BoardCanvas'
+import { BoardCanvas, type BoardView } from './BoardCanvas'
 import { BoardRequestError, boardRequest, saveDownload } from './api'
 import { canExportSnapshot, newBoard, type BoardLayout, type Snapshot, type TableBoard } from './types'
 import styles from './BoardCanvas.module.css'
@@ -23,7 +22,20 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [large, setLarge] = useState(false)
+  const [view, setView] = useState<BoardView>({ single: false, zoom: '100', activeId: '' })
   const [timed, setTimed] = useState(false)
+  const screen = useRef<HTMLDialogElement>(null)
+  const screenButton = useRef<HTMLButtonElement>(null)
+  const wasLarge = useRef(false)
+  useEffect(() => {
+    if (large) {
+      screen.current?.showModal()
+      wasLarge.current = true
+    } else if (wasLarge.current) {
+      screenButton.current?.focus()
+      wasLarge.current = false
+    }
+  }, [large])
   const [conflict, setConflict] = useState(false)
   const [error, setError] = useState('')
   const [edited, setEdited] = useState(false)
@@ -81,7 +93,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(errorText(e))
-        setSnapshot(null)
+        if (e instanceof BoardRequestError && [401, 403, 404].includes(e.status)) setSnapshot(null)
         if (e instanceof BoardRequestError && e.status === 409) setConflict(true)
       }
     } finally {
@@ -153,7 +165,7 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
   }
   const currentSnapshot = snapshot && snapshot.boardId === saved?.id && snapshot.revision === saved.revision ? snapshot : null
   async function download(format: 'csv' | 'xlsx') {
-    if (!saved || !currentSnapshot || !canExportSnapshot(currentSnapshot) || dirty || busy || refreshing) return
+    if (!saved || !currentSnapshot || !canExportSnapshot(currentSnapshot) || dirty || busy || refreshing || conflict) return
     const seq = generation.current
     try {
       const reply = await boardRequest<{ content: string }>(client, '/' + saved.id + '/export', 'POST', { calculationId: currentSnapshot.calculationId, revision: currentSnapshot.revision, format })
@@ -161,43 +173,54 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
     } catch (e) {
       if (generation.current !== seq) return
       setError(errorText(e))
-      if (e instanceof BoardRequestError && [401,403,409,410].includes(e.status)) { cancelCalculation(); setSnapshot(null) }
+      if (e instanceof BoardRequestError && [401,403].includes(e.status)) setSnapshot(null)
+      if (e instanceof BoardRequestError && [409,410].includes(e.status)) {
+        setSnapshot(previous => previous && { ...previous, exportUnavailable: true })
+      }
     }
   }
   const display = useMemo(() => snapshotValues(snapshot?.layout,draft.layout,snapshot), [draft.layout,snapshot])
-  return <main className={large ? styles.largeScreen : styles.workspace} aria-label="表格看板">
-    <header className={styles.pageHeader}><div><h2>{large ? draft.name : '表格看板'}</h2>
-      <span className={styles.hint}>{dirty ? '有未保存更改' : saved ? '已保存 · 版本 ' + saved.revision : '新建草稿'}</span></div>
+  const canDownload = canExportSnapshot(currentSnapshot) && !dirty && !busy && !refreshing && !conflict
+  const boardStatus = saved ? (dirty ? '草稿待保存' : '已保存') + ' · 版本 ' + saved.revision : '新建草稿'
+  const calculationTime = snapshot ? formatShanghaiDateTime(snapshot.asOf, snapshot.asOf) : ''
+  const status = <div className={styles.statusLine} role="status">
+    {boardStatus}　/　{refreshing ? '正在计算' : snapshot ? '' : '尚未计算'}
+    {snapshot && ((dirty || refreshing || snapshot.revision !== saved?.revision || error) ? '上轮计算截至 ' : '计算截至 ')}{calculationTime}
+  </div>
+  const content = <>
+    <header className={styles.pageHeader}>
+      <h1>{large ? draft.name : '表格看板'}</h1>
       <div className={styles.actions}>
-        {!large && <><select aria-label="打开看板" value={draft.id} disabled={busy} onChange={e => void open(Number(e.target.value))}>
-          <option value={0}>新建草稿</option>{boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-          <Button disabled={busy} onClick={() => void open(0)}><Plus/>新建看板</Button>
-          <Button disabled={busy} onClick={()=>setImportOpen(true)}>导入看板配置</Button></>}
-        <Button disabled={!saved || busy || dirty || refreshing} onClick={() => saved && void refresh(saved)}><RefreshCw/>{refreshing ? '刷新中' : '刷新'}</Button>
-        {(['xlsx','csv'] as const).map(format => <Button key={format} disabled={!canExportSnapshot(currentSnapshot) || dirty || busy || refreshing} onClick={() => void download(format)}><Download/>{format.toUpperCase()}</Button>)}
-        <Button disabled={busy} onClick={async () => {
-          const enter=()=>{setLarge(!large);setTimed(false)}
-          if(!large && dirty) {
-            setLeave({enter,discard:()=>{
-              if(saved) {accept(saved);enter()} else {setDraft(newBoard());setEdited(false);enter()}
+        {!large && <><label>打开<select aria-label="打开看板" value={draft.id} disabled={busy} onChange={e => open(Number(e.target.value))}>
+          <option value={0}>新建草稿</option>{boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+          <Button disabled={busy} onClick={() => open(0)}>新建看板</Button>
+          <Button disabled={busy} onClick={() => setImportOpen(true)}>导入配置</Button></>}
+        <Button disabled={!saved || busy || dirty || refreshing} onClick={() => saved && void refresh(saved)}>{refreshing ? '刷新中' : '刷新'}</Button>
+        {(['xlsx','csv'] as const).map(format => <Button key={format} disabled={!canDownload} onClick={() => void download(format)}>{format.toUpperCase()}</Button>)}
+        <button ref={screenButton} type="button" disabled={busy} onClick={async () => {
+          const enter = () => { setLarge(!large); setTimed(false) }
+          if (!large && dirty) {
+            setLeave({enter, discard: () => {
+              if (saved) { accept(saved); enter() } else { setDraft(newBoard()); setEdited(false); enter() }
             }})
-          } else if(large || saved || await save()) enter()
-        }}>{large ? <Minimize2/> : <Maximize2/>}{large ? '退出大屏' : '进入大屏'}</Button>
+          } else if (large || saved || await save()) enter()
+        }}>{large ? '退出大屏' : '进入大屏'}</button>
       </div>
     </header>
-    {!large && <div className={styles.actions}><label>看板名称 <input maxLength={100} value={draft.name} disabled={busy} onChange={e => edit({...draft, name:e.target.value})}/></label>
-      <label>报告日期 <input type="date" value={draft.layout.reportDate ?? ''} disabled={busy} onChange={e => edit({...draft,layout:{...draft.layout,reportDate:e.target.value || undefined}})} /></label>
-      <Button variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}><Save/>保存看板</Button>
-      {draft.id > 0 && <Button disabled={busy} onClick={() => void remove()}>删除看板</Button>}
+    {!large && <div className={styles.actions}>
+      <label>名称<input aria-label="看板名称" maxLength={100} value={draft.name} disabled={busy} onChange={e => edit({...draft, name:e.target.value})}/></label>
+      <label>报告日期<input type="date" value={draft.layout.reportDate ?? ''} disabled={busy} onChange={e => edit({...draft,layout:{...draft.layout,reportDate:e.target.value || undefined}})}/></label>
+      <Button className={styles.save} variant="primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}>保存看板</Button>
+      <Button disabled={!draft.id || busy} onClick={() => void remove()}>删除看板</Button>
     </div>}
-    <ParameterBar key={draft.id + '-' + importVersion} layout={draft.layout} client={client} busy={busy} editing={!large}
-      onChange={layout => edit({...draft,layout})}/>
     {error && <div role="alert" className={styles.error}>{error} <Button onClick={() => { setError(''); setListRevision(v => v + 1); if (saved && !dirty) void refresh(saved) }}>重试</Button></div>}
-    {conflict && <div role="alert">打开时为版本 {draft.revision}，服务器版本{remoteRevision ?? '已变化'}。<Button disabled={busy} onClick={() => void save(true)}>复制为新看板</Button><Button disabled={busy} onClick={() => void open(draft.id)}>重新载入</Button></div>}
-    <div className={styles.statusLine}><span>{dirty ? '草稿待保存并计算' + (snapshot ? ' · 上轮计算截至 ' + snapshot.asOf : '') : refreshing && snapshot ? '正在刷新 · 上轮计算截至 ' + snapshot.asOf : snapshot ? '计算截至 ' + snapshot.asOf : refreshing ? '正在计算…' : '尚未计算'}</span>
-      {large && <label><input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)}/>每 60 秒刷新</label>}</div>
-    {currentSnapshot?.exportUnavailable && <div role="status" className={styles.statusLine}>计算已完成，导出暂不可用，请稍后刷新后再导出。</div>}
-    <fieldset className={styles.boardFieldset} disabled={busy}><BoardCanvas client={client} key={draft.id + '-' + importVersion} layout={draft.layout} onChange={(layout: BoardLayout) => edit({...draft, layout})} editing={!large} values={{}} asOf={snapshot?.asOf} display={display} /></fieldset>
+    {conflict && <div role="alert">打开时为版本 {draft.revision}，服务器版本{remoteRevision ?? '已变化'}。<Button disabled={busy} onClick={() => void save(true)}>复制为新看板</Button><Button disabled={busy} onClick={() => open(draft.id)}>重新载入</Button></div>}
+    {currentSnapshot?.exportUnavailable && <div role="status" className={styles.statusLine}>导出暂不可用，请稍后刷新后再导出。</div>}
+    <fieldset className={styles.boardFieldset} disabled={busy}>
+      <BoardCanvas view={view} onView={setView} client={client} key={draft.id + '-' + importVersion} layout={draft.layout} onChange={(layout: BoardLayout) => edit({...draft, layout})}
+        editing={!large} values={{}} asOf={calculationTime} display={display} status={status} busy={busy}
+        screenOptions={large && <label className={styles.autoRefresh}><input type="checkbox" checked={timed} onChange={e => setTimed(e.target.checked)}/>每 60 秒刷新</label>} />
+    </fieldset>
     {importOpen && <ImportBoardConfig client={client} current={draft.layout} onClose={()=>setImportOpen(false)} onApply={config=>{
       edit({...draft,name:config.name ?? draft.name,layout:config.layout})
       setSnapshot(null);setError('');setImportVersion(v=>v+1);setImportOpen(false)
@@ -206,5 +229,12 @@ export function TableBoardPage({ client }: { client: ReportCenterClient }) {
       footer={<><Button disabled={busy} onClick={()=>setLeave(null)}>留在编辑页</Button><Button disabled={busy} onClick={()=>{setLeave(null);leave.discard()}}>放弃这次修改</Button><Button variant="primary" disabled={busy || !draft.name.trim()} onClick={async()=>{if(await save()){setLeave(null);leave.enter()}else setLeave(null)}}>保存并继续</Button></>}>
       <p>看板「{draft.name}」的草稿尚未保存。</p>
     </Dialog>}
-  </main>
+  </>
+  return large
+    ? <dialog ref={screen} className={styles.largeScreen} aria-label={draft.name} onCancel={event => {
+        event.preventDefault()
+        setLarge(false)
+        setTimed(false)
+      }}>{content}</dialog>
+    : <section className={styles.workspace} aria-label="表格看板">{content}</section>
 }

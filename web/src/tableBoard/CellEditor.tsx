@@ -83,7 +83,7 @@ export function CellEditor({ client, parameters, reportDate, startFormula, resul
     }
   }
 
-  return <Drawer open title={`编辑单元格 ${address}`} description={section.title} onClose={onClose} initialFocusRef={cell.kind === 'text' ? textInput : sourceSelect}
+  return <Drawer className={styles.boardDrawer} open title={`编辑单元格 ${address}`} description={section.title} onClose={onClose} initialFocusRef={cell.kind === 'text' ? textInput : sourceSelect}
     footer={<><Button onClick={onClose}>取消</Button>{mode !== 'formula' && <Button variant="primary" onClick={apply}>应用</Button>}</>}>
     <div className={styles.editor}>
       {result && <div className={styles.preview}><strong>当前画面 · {result.display}</strong>
