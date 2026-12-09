@@ -124,11 +124,11 @@ function WorkspacePage(props: WorkspaceRouterProps) {
     onOpenNavigation={props.onOpenNavigation}
     onNavigate={(target) => navigate(target === 'business-overview' ? 'business_overview' : target === 'store-info' ? 'store_info' : 'report_query')}
   />
-  if (activeNav === 'overview') return <RunOverviewPage runs={runs} deliveryLogs={deliveryLogs} monitoring={monitoring} stale={monitoringStale} overviewTotals={overviewTotals} onLoadSteps={onLoadSteps} />
+  if (activeNav === 'overview') return <RunOverviewPage onRefresh={onRefresh} runs={runs} deliveryLogs={deliveryLogs} monitoring={monitoring} stale={monitoringStale} overviewTotals={overviewTotals} onLoadSteps={onLoadSteps} />
   if (activeNav === 'etl_monitor') return <ETLMonitorPage client={client} refreshVersion={refreshVersion} />
   if (activeNav === 'runs') return <PipelineRunsPage client={client} pipelines={pipelines} onLoadSteps={onLoadSteps} onPipelineRunCompleted={() => void onRefresh()} refreshVersion={refreshVersion} />
-  if (activeNav === 'delivery_logs') return <DeliveryLogsPage client={client} onRetryLog={onRetryDeliveryLog} />
-  if (activeNav === 'step_runs') return <StepRunsPage client={client} focusRunID={stepRunFocusID} />
+  if (activeNav === 'delivery_logs') return <DeliveryLogsPage refreshVersion={refreshVersion} client={client} onRetryLog={onRetryDeliveryLog} />
+  if (activeNav === 'step_runs') return <StepRunsPage refreshVersion={refreshVersion} client={client} focusRunID={stepRunFocusID} />
   if (activeNav === 'store_info') return <StoreInfoPage actorID={actorID} client={client} downloadFile={downloadFile} />
   if (activeNav === 'mall_weather') return <MallWeatherPage actorID={actorID} client={client} downloadFile={downloadFile} />
   if (activeNav === 'passenger_flow') return <PassengerFlowPage client={client} canManage={permissions.includes('data.manage')} />

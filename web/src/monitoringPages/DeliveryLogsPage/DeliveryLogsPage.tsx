@@ -7,11 +7,12 @@ import type { DeliveryLog, MonitoringClient } from '../types'
 import styles from './DeliveryLogsPage.module.css'
 
 export interface DeliveryLogsPageProps {
+  refreshVersion?: number
   client: MonitoringClient
   onRetryLog: (logId: number) => Promise<void>
 }
 
-export function DeliveryLogsPage({ client, onRetryLog }: DeliveryLogsPageProps) {
+export function DeliveryLogsPage({ client, onRetryLog, refreshVersion = 0 }: DeliveryLogsPageProps) {
   const [destination, setDestination] = useState('')
   const [source, setSource] = useState('')
   const [status, setStatus] = useState('all')
@@ -47,14 +48,14 @@ export function DeliveryLogsPage({ client, onRetryLog }: DeliveryLogsPageProps) 
       setError(response.error?.message || '推送日志查询暂时不可用，请稍后重试。')
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [applied, client, page, reloadVersion])
+  }, [applied, client, page, reloadVersion, refreshVersion])
 
   const logs = recordsPage?.list
   const pagination = recordsPage?.pagination
   const selectedLog = logs?.find((log) => log.id === selectedLogID) ?? null
 
   useEffect(() => {
-    setSelectedLogID((current) => logs?.some((log) => log.id === current) ? current : logs?.[0]?.id ?? null)
+    setSelectedLogID((current) => logs?.some((log) => log.id === current) ? current : null)
   }, [logs])
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -78,7 +79,7 @@ export function DeliveryLogsPage({ client, onRetryLog }: DeliveryLogsPageProps) 
   }
 
   return <PageCanvas>
-    <PageHeader eyebrow="OPERATIONS" title="推送日志" description="按目标、来源和业务键查询交付结果；异常详情受保护，不展示请求与响应正文。" />
+    <PageHeader title="数据推送日志" />
     <FilterToolbar summary={loading && !recordsPage ? '正在加载…' : `共 ${pagination?.total ?? 0} 条`}>
       <form className={styles.filters} onSubmit={submit} aria-label="推送日志筛选">
         <label>推送目标编码<input name="delivery_destination" value={destination} onChange={(event) => setDestination(event.currentTarget.value)} /></label>
@@ -90,7 +91,7 @@ export function DeliveryLogsPage({ client, onRetryLog }: DeliveryLogsPageProps) 
         <button type="submit" disabled={loading || retryingLogID !== null}>{loading ? '查询中…' : '查询'}</button>
       </form>
     </FilterToolbar>
-    {error ? <FeedbackState kind="error" title="推送日志查询失败" description={`${error}${recordsPage ? ' 已保留最近一次成功数据。' : ''}`} /> : null}
+    {error ? <FeedbackState kind="error" title="推送日志查询失败" action={<button type="button" onClick={() => setApplied((current) => ({ ...current }))}>重试</button>} description={`${error}${recordsPage ? ' 已保留最近一次成功数据。' : ''}`} /> : null}
     <Section title="交付记录" description="每页 20 条；仅失败记录可发起重试。" flush>
       {loading && !recordsPage ? <FeedbackState kind="loading" title="正在加载推送日志" /> : !logs?.length ? <FeedbackState kind="empty" title="暂无推送日志" /> : <DeliveryLogTable logs={logs} selectedLogID={selectedLogID} retryingLogID={retryingLogID} onSelect={setSelectedLogID} onRetry={requestRetry} />}
       <PaginationControls page={pagination?.page ?? page} totalPages={pagination?.totalPages ?? 0} loading={loading || retryingLogID !== null} onPrevious={() => setPage((current) => Math.max(1, current - 1))} onNext={() => setPage((current) => current + 1)} />
@@ -101,7 +102,7 @@ export function DeliveryLogsPage({ client, onRetryLog }: DeliveryLogsPageProps) 
 }
 
 function DeliveryLogTable({ logs, selectedLogID, retryingLogID, onSelect, onRetry }: { logs: DeliveryLog[]; selectedLogID: number | null; retryingLogID: number | null; onSelect: (id: number) => void; onRetry: (log: DeliveryLog) => void }) {
-  return <DataTable containerClassName={styles.table} minWidth={940} scrollLabel="推送日志列表"><thead><tr><th scope="col">状态</th><th scope="col">业务键</th><th scope="col">推送目标</th><th scope="col">来源</th><th scope="col">HTTP</th><th scope="col">推送时间</th><th scope="col">重试</th><th scope="col">操作</th></tr></thead><tbody>{logs.map((log) => <tr className={log.id === selectedLogID ? styles.selectedRow : undefined} key={log.id}><td><StatusTag tone={log.success ? 'success' : 'danger'}>{log.success ? '成功' : '失败'}</StatusTag></td><td>{log.business_key || '-'}</td><td>{log.destination_name || log.destination_code || `目标 #${log.destination_id}`}</td><td>{log.source_code || '-'}</td><td>{log.http_status || '-'}</td><td>{formatMonitoringDate(log.sent_at)}</td><td>{log.retry_count}</td><td><div className={styles.actions}><button type="button" aria-pressed={log.id === selectedLogID} onClick={() => onSelect(log.id)}>查看</button>{!log.success ? <button type="button" disabled={retryingLogID !== null} onClick={() => onRetry(log)}>{retryingLogID === log.id ? '重试中…' : '重试'}</button> : null}</div></td></tr>)}</tbody></DataTable>
+  return <DataTable containerClassName={styles.table} minWidth={940} scrollLabel="推送日志列表"><thead><tr><th scope="col">状态</th><th scope="col">业务键</th><th scope="col">推送目标</th><th scope="col">来源</th><th scope="col">HTTP</th><th scope="col">推送时间</th><th scope="col">重试</th><th scope="col">操作</th></tr></thead><tbody>{logs.map((log) => <tr className={log.id === selectedLogID ? styles.selectedRow : undefined} key={log.id}><td data-label="状态"><StatusTag tone={log.success ? 'success' : 'danger'}>{log.success ? '成功' : '失败'}</StatusTag></td><td data-label="业务键">{log.business_key || '-'}</td><td data-label="推送目标">{log.destination_name || log.destination_code || `目标 #${log.destination_id}`}</td><td data-label="来源">{log.source_code || '-'}</td><td data-label="HTTP">{log.http_status || '-'}</td><td data-label="推送时间">{formatMonitoringDate(log.sent_at)}</td><td data-label="重试">{log.retry_count}</td><td data-label="操作"><div className={styles.actions}><button type="button" aria-pressed={log.id === selectedLogID} onClick={() => onSelect(log.id)}>查看</button>{!log.success ? <button type="button" disabled={retryingLogID !== null} onClick={() => onRetry(log)}>{retryingLogID === log.id ? '重试中…' : '重试'}</button> : null}</div></td></tr>)}</tbody></DataTable>
 }
 
 function DeliveryLogDetail({ log }: { log: DeliveryLog }) {

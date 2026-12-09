@@ -34,7 +34,7 @@ export function ETLProbes({ snapshot }: { snapshot: ETLMonitorSnapshot }) {
   </Section>
 }
 
-const headlineKeys = ['input_rate', 'output_rate', 'error_rate', 'cpu_percent', 'rss_bytes', 'uptime_seconds']
+const headlineKeys = ['input_rate', 'output_rate', 'error_rate', 'rss_bytes']
 const runtimeKeys = new Set(['rss_bytes', 'heap_bytes', 'goroutines', 'gc_pause_ms', 'cpu_percent', 'uptime_seconds', 'open_fds'])
 export function ETLMeasurements({ summary, stale }: { summary: ETLIndicator[]; stale: boolean }) {
   const headline = headlineKeys.map((key) => summary.find((item) => item.key === key)).filter((item): item is ETLIndicator => !!item)

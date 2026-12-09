@@ -56,8 +56,7 @@ export function PipelineRunsPage({ client, pipelines, onLoadSteps, onPipelineRun
   const runs = recordsPage?.list ?? []
   const pagination = recordsPage?.pagination
   return <PageCanvas>
-    <PageHeader eyebrow="OPERATIONS" title="流水线运行" description="按 Trace、状态和时间范围查询运行记录，并按需手动执行已启用流水线。" />
-    <PipelineRunPanel pipelines={pipelines} client={client} onRunCompleted={onPipelineRunCompleted} />
+    <PageHeader title="流水线运行记录" />
     <FilterToolbar summary={loading && !recordsPage ? '正在加载…' : `共 ${pagination?.total ?? 0} 条`}>
       <form className={styles.filters} onSubmit={submit} aria-label="流水线运行筛选">
         <label>Trace ID<input name="run_trace_id" value={traceID} onChange={(event) => setTraceID(event.currentTarget.value)} /></label>
@@ -68,11 +67,12 @@ export function PipelineRunsPage({ client, pipelines, onLoadSteps, onPipelineRun
         <button type="submit" disabled={loading}>{loading ? '查询中…' : '查询'}</button>
       </form>
     </FilterToolbar>
-    {error ? <FeedbackState kind="error" title="运行记录查询失败" description={`${error}${recordsPage ? ' 已保留最近一次成功数据。' : ''}`} /> : null}
+    {error ? <FeedbackState kind="error" title="运行记录查询失败" action={<button type="button" onClick={() => setApplied((current) => ({ ...current }))}>重试</button>} description={`${error}${recordsPage ? ' 已保留最近一次成功数据。' : ''}`} /> : null}
     <Section title="运行记录" description="每页 20 条；筛选条件在提交后冻结到当前查询。" flush>
       {loading && !recordsPage ? <FeedbackState kind="loading" title="正在加载运行记录" /> : runs.length === 0 ? <FeedbackState kind="empty" title="暂无运行记录" /> : <RunTable runs={runs} onLoadSteps={onLoadSteps} />}
       <PaginationControls page={pagination?.page ?? page} totalPages={pagination?.totalPages ?? 0} loading={loading} onPrevious={() => setPage((current) => Math.max(1, current - 1))} onNext={() => setPage((current) => current + 1)} />
     </Section>
+    <details><summary>手动执行流水线</summary><PipelineRunPanel pipelines={pipelines} client={client} onRunCompleted={onPipelineRunCompleted} /></details>
   </PageCanvas>
 }
 
@@ -81,5 +81,5 @@ function SelectField({ label, value, onChange, options }: { label: string; value
 }
 
 function RunTable({ runs, onLoadSteps }: { runs: PipelineRun[]; onLoadSteps: (runId: number) => void }) {
-  return <DataTable minWidth={940} scrollLabel="流水线运行记录"><thead><tr><th scope="col">ID / Trace ID</th><th scope="col">运行类型</th><th scope="col">触发方式</th><th scope="col">状态</th><th scope="col">成功 / 失败 / 总数</th><th scope="col">耗时</th><th scope="col">开始时间</th><th scope="col">明细</th></tr></thead><tbody>{runs.slice(0, 20).map((run) => <tr key={run.id}><td><strong>#{run.id}</strong><small>{run.trace_id || '-'}</small></td><td>{run.run_type}</td><td>{run.trigger_type || '-'}</td><td><StatusTag tone={monitoringStatusTone(run.status)}>{pipelineRunStatusLabel(run.status)}</StatusTag></td><td>{run.success_count} / {run.failed_count} / {run.total_count}</td><td>{monitoringDurationLabel(run.started_at, run.finished_at)}</td><td>{formatMonitoringDate(run.started_at)}</td><td><button type="button" onClick={() => onLoadSteps(run.id)}>查看步骤</button></td></tr>)}</tbody></DataTable>
+  return <DataTable minWidth={940} scrollLabel="流水线运行记录"><thead><tr><th scope="col">ID / Trace ID</th><th scope="col">运行类型</th><th scope="col">触发方式</th><th scope="col">状态</th><th scope="col">成功 / 失败 / 总数</th><th scope="col">耗时</th><th scope="col">开始时间</th><th scope="col">明细</th></tr></thead><tbody>{runs.slice(0, 20).map((run) => <tr key={run.id}><td data-label="ID / Trace ID"><strong>#{run.id}</strong><small>{run.trace_id || '-'}</small></td><td data-label="运行类型">{run.run_type}</td><td data-label="触发方式">{run.trigger_type || '-'}</td><td data-label="状态"><StatusTag tone={monitoringStatusTone(run.status)}>{pipelineRunStatusLabel(run.status)}</StatusTag></td><td data-label="成功 / 失败 / 总数">{run.success_count} / {run.failed_count} / {run.total_count}</td><td data-label="耗时">{monitoringDurationLabel(run.started_at, run.finished_at)}</td><td data-label="开始时间">{formatMonitoringDate(run.started_at)}</td><td data-label="明细"><button type="button" onClick={() => onLoadSteps(run.id)}>查看步骤</button></td></tr>)}</tbody></DataTable>
 }

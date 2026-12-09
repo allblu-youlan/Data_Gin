@@ -45,8 +45,7 @@ export function ETLMonitorPage({ client, refreshVersion }: { client: MonitoringC
   }, [client, refreshVersion, refresh])
 
   return <PageCanvas className={styles.page}>
-    <PageHeader eyebrow="OPERATIONS / BENTO" title="ETL 监控"
-      description="查看采集服务的存活、组件就绪、消息处理与运行时指标。"
+    <PageHeader title="采集服务监控"
       actions={<Button disabled={loading} onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={14} aria-hidden="true" />{loading ? '读取中…' : '刷新快照'}</Button>}
       context={<StatusTag tone={snapshot?.configured ? 'info' : 'neutral'}>{snapshot?.configured ? '每 15 秒刷新' : '等待接入'}</StatusTag>} />
     {error ? <FeedbackState kind="error" title="监控快照读取失败" description={`${error}${snapshot ? ' 以下保留最近一次快照，不能代表当前状态。' : ''}`} /> : null}
@@ -57,8 +56,8 @@ export function ETLMonitorPage({ client, refreshVersion }: { client: MonitoringC
       <div className={styles.metadata}><span>监控目标 <strong>{snapshot.target}</strong></span><span>最近指标采集 {formatMonitoringDate(snapshot.last_metrics_at)}</span></div>
       <div className={styles.notice}>就绪表示 Bento 输入和输出已连接，不代表每个任务最近同步成功。消息数可能包含整页数据，不能直接作为订单数。</div>
       {snapshot.stale ? <div className={styles.warning} role="status">{snapshot.last_metrics_at ? '指标采集失败或数据已过期，以下指标为最近一次成功采集结果。' : '尚未取得有效指标，正在等待首次采集。'}</div> : null}
-      <ETLProbes snapshot={snapshot} />
       <ETLMeasurements summary={snapshot.summary} stale={snapshot.stale || !!error} />
+      <ETLProbes snapshot={snapshot} />
       <ETLHistory points={snapshot.history} />
       <ETLSeriesTable series={snapshot.series} />
     </> : null}

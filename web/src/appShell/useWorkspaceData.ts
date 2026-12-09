@@ -46,7 +46,6 @@ export function useWorkspaceData(
   const [overviewData, setOverviewData] = useState<WorkspaceOverviewData>(emptyOverviewData)
   const [stepRunFocusID, setStepRunFocusID] = useState<number | null>(null)
   const requestRef = useRef<AbortController | null>(null)
-  const monitoringRequestRef = useRef<AbortController | null>(null)
   const [pipelines, setPipelines] = useState<PipelineDefinition[]>([])
   const [sources, setSources] = useState<SourceDefinition[]>([])
   const [transformRules, setTransformRules] = useState<TransformRule[]>([])
@@ -65,42 +64,36 @@ export function useWorkspaceData(
       const get = (path: string) => client(path, { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true })
       if (activeNav === 'overview') {
         const plan = overviewRequestPlan(permissions, monitoringDayStartTime())
-        const [runResult, logResult] = await Promise.all([
+        const [runResult, logResult, statisticsResult, weatherResult, healthResult] = await Promise.all([
           plan.runs ? get(plan.runs) : null,
           plan.deliveryLogs ? get(plan.deliveryLogs) : null,
+          plan.statistics ? get(plan.statistics) : null,
+          plan.weather ? get(plan.weather) : null,
+          client(plan.health, { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true, acceptBareJSONSuccess: true }),
         ])
-        if (canCommitOverviewResponse(controller.signal)) {
-          const runPage = runResult?.ok ? parseMonitoringPage<unknown>(runResult.data, 'runs') : null
-          const parsedRuns = runPage?.list.map(parsePipelineRun) ?? []
-          if (runPage && parsedRuns.every((run): run is PipelineRun => run !== null)) {
-            setOverviewData((current) => ({
-              ...current,
-              runs: parsedRuns,
-              overviewTotals: { ...current.overviewTotals, runs: runPage.pagination.total },
-            }))
-          } else if (runResult?.ok) {
-            setOverviewData((current) => ({
-              ...current,
-              runs: readList<PipelineRun>(runResult, 'runs'),
-              overviewTotals: { ...current.overviewTotals, runs: null },
-            }))
-          }
-          const logPage = logResult?.ok ? parseMonitoringPage<unknown>(logResult.data, 'logs') : null
-          const parsedLogs = logPage?.list.map(parseDeliveryLog) ?? []
-          if (logPage && parsedLogs.every((log): log is DeliveryLog => log !== null)) {
-            setOverviewData((current) => ({
-              ...current,
-              deliveryLogs: parsedLogs,
-              overviewTotals: { ...current.overviewTotals, deliveryLogs: logPage.pagination.total },
-            }))
-          } else if (logResult?.ok) {
-            setOverviewData((current) => ({
-              ...current,
-              deliveryLogs: readList<DeliveryLog>(logResult, 'logs'),
-              overviewTotals: { ...current.overviewTotals, deliveryLogs: null },
-            }))
-          }
-        }
+        if (!canCommitOverviewResponse(controller.signal)) return
+        const runsPage = overviewPage(runResult, 'runs', parsePipelineRun)
+        const logsPage = overviewPage(logResult, 'logs', parseDeliveryLog)
+        const statistics = statisticsResult?.ok ? parseDataStatisticsSummary(statisticsResult.data) : null
+        const weather = weatherResult?.ok ? parseMallWeatherMetricsSummary(weatherResult.data) : null
+        const health = healthResult.ok ? parseHealthSummary(healthResult.data) : null
+        const stale = Boolean(runResult && !runsPage || logResult && !logsPage ||
+          statisticsResult && !statistics || weatherResult && !weather || !health)
+        setMonitoringStale(stale)
+        setOverviewData((current) => ({
+          runs: runsPage?.list ?? current.runs,
+          deliveryLogs: logsPage?.list ?? current.deliveryLogs,
+          overviewTotals: {
+            runs: runsPage ? runsPage.total : current.overviewTotals.runs,
+            deliveryLogs: logsPage ? logsPage.total : current.overviewTotals.deliveryLogs,
+          },
+          monitoring: {
+            statistics: statistics ?? current.monitoring.statistics,
+            weather: weather ?? current.monitoring.weather,
+            health: health ?? current.monitoring.health,
+          },
+        }))
+        if (stale) return
       } else if (activeNav === 'runs') {
         const response = await get(pipelineListPath())
         if (!controller.signal.aborted) {
@@ -138,7 +131,6 @@ export function useWorkspaceData(
 
   useLayoutEffect(() => {
     requestRef.current?.abort()
-    monitoringRequestRef.current?.abort()
     setOverviewData(emptyOverviewData())
     setStepRunFocusID(null)
     setPipelines([])
@@ -152,7 +144,6 @@ export function useWorkspaceData(
 
   useLayoutEffect(() => {
     requestRef.current?.abort()
-    monitoringRequestRef.current?.abort()
     setOverviewData((current) => restrictOverviewData(current, permissions, activeNav === 'overview'))
     setMonitoringStale(false)
   }, [activeNav, permissions])
@@ -162,38 +153,6 @@ export function useWorkspaceData(
     return () => requestRef.current?.abort()
   }, [refresh, sessionState])
 
-  useEffect(() => {
-    if (sessionState !== 'authenticated' || activeNav !== 'overview') return
-    const controller = new AbortController()
-    monitoringRequestRef.current = controller
-    const plan = overviewRequestPlan(permissions, monitoringDayStartTime())
-    void Promise.all([
-      plan.statistics ? client(plan.statistics, { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true }) : null,
-      plan.weather ? client(plan.weather, { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true }) : null,
-      client(plan.health, { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true, acceptBareJSONSuccess: true }),
-    ]).then(([statisticsResponse, weatherResponse, healthResponse]) => {
-      if (!canCommitOverviewResponse(controller.signal)) return
-      const nextStatistics = statisticsResponse?.ok ? parseDataStatisticsSummary(statisticsResponse.data) : null
-      const nextWeather = weatherResponse?.ok ? parseMallWeatherMetricsSummary(weatherResponse.data) : null
-      const nextHealth = healthResponse.ok ? parseHealthSummary(healthResponse.data) : null
-      setOverviewData((current) => ({
-        ...current,
-        monitoring: {
-          statistics: statisticsResponse ? nextStatistics ?? current.monitoring.statistics : null,
-          weather: weatherResponse ? nextWeather ?? current.monitoring.weather : null,
-          health: nextHealth ?? current.monitoring.health,
-        },
-      }))
-      setMonitoringStale(Boolean(statisticsResponse && !nextStatistics || weatherResponse && !nextWeather || !nextHealth))
-    }).finally(() => {
-      if (monitoringRequestRef.current === controller) monitoringRequestRef.current = null
-    })
-    return () => {
-      controller.abort()
-      if (monitoringRequestRef.current === controller) monitoringRequestRef.current = null
-    }
-  }, [activeNav, client, permissions, sessionState, token])
-
   const { deliveryLogs, monitoring, overviewTotals, runs } = overviewData
 
   return {
@@ -201,6 +160,16 @@ export function useWorkspaceData(
     refresh, refreshing, refreshVersion, runs, setStepRunFocusID, setTransformRules, sources,
     stepRunFocusID, transformRules, workspaceError,
   }
+}
+
+function overviewPage<T>(response: ClientResponse | null, key: string, parse: (row: unknown) => T | null) {
+  if (!response?.ok) return null
+  const page = parseMonitoringPage<unknown>(response.data, key)
+  // Older endpoints return the list without pagination.
+  const rows = page?.list ?? readDataField(response.data, key)
+  if (!Array.isArray(rows)) return null
+  const list = rows.map(parse)
+  return list.every((row): row is T => row !== null) ? { list, total: page?.pagination.total ?? null } : null
 }
 
 function readList<T>(result: { data: unknown }, key: string): T[] {

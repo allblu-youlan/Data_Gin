@@ -20,7 +20,7 @@
 .measurements { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); }
 .measurements > section { min-width: 0; }
 .metricDescription { display: block; margin-top: var(--space-1); color: var(--color-text-secondary); font-size: 11px; white-space: normal; max-width: 480px; }
-.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.numeric { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .search { display: grid; gap: var(--space-1); color: var(--color-text-secondary); font-size: 12px; }
 .search input { width: min(280px, 100%); }
 .labels { max-width: 360px; }
