@@ -19,7 +19,7 @@ import (
 )
 
 const BoardSnapshotTTL = 30 * time.Minute
-const boardSnapshotIOTimeout = 3 * time.Second
+const boardSnapshotIOTimeout = 10 * time.Second
 
 var ErrBoardSnapshotExpired = errors.New("计算快照已过期，请刷新看板")
 var ErrBoardSnapshotUnavailable = errors.New("计算快照缓存暂不可用")
@@ -137,7 +137,7 @@ func boardCalculationKey(owner, board uint, id string) string {
 }
 
 func StoreBoardCalculation(ctx context.Context, owner, board uint, stamp string, calculation BoardCalculation) error {
-	return storeBoardCalculation(ctx, boardSnapshotClient(), owner, board, stamp, calculation)
+	return storeBoardCalculation(ctx, boardSnapshotClient(projectredis.Instance()), owner, board, stamp, calculation)
 }
 
 func storeBoardCalculation(ctx context.Context, client boardSnapshotRedisClient, owner, board uint, stamp string, calculation BoardCalculation) error {
@@ -164,7 +164,7 @@ func storeBoardCalculation(ctx context.Context, client boardSnapshotRedisClient,
 }
 
 func LoadBoardCalculation(ctx context.Context, owner, board uint, id string) (BoardCalculation, string, error) {
-	return loadBoardCalculation(ctx, boardSnapshotClient(), owner, board, id)
+	return loadBoardCalculation(ctx, boardSnapshotClient(projectredis.Instance()), owner, board, id)
 }
 
 func loadBoardCalculation(ctx context.Context, client boardSnapshotRedisClient, owner, board uint, id string) (BoardCalculation, string, error) {
@@ -198,12 +198,12 @@ func loadBoardCalculation(ctx context.Context, client boardSnapshotRedisClient, 
 	return stored.BoardCalculation, stored.AccessStamp, nil
 }
 
-func boardSnapshotClient() boardSnapshotRedisClient {
-	instance := projectredis.Instance()
+func boardSnapshotClient(instance *projectredis.RdsClient) boardSnapshotRedisClient {
 	if instance == nil || instance.Client == nil {
 		return nil
 	}
-	return instance.Client
+	// WithTimeout shares the original pool and changes only this client’s socket deadlines.
+	return instance.Client.WithTimeout(boardSnapshotIOTimeout)
 }
 
 func boardSnapshotOperationError(ctx, operationCtx context.Context, operation string, board uint, id string, payloadBytes int, started time.Time, err error) error {

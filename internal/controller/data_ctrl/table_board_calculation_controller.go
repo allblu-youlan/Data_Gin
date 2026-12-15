@@ -79,8 +79,15 @@ func EvaluateTableBoard(c *gin.Context) {
 		return
 	}
 	calculation := data_svc.BoardCalculation{Revision: board.Revision, CalculationID: uuid.NewString(), AsOf: asOf, Cells: results, Export: export}
-	err = data_svc.StoreBoardCalculation(ctx, auth.CurrentUserID(c), id, stamp, calculation)
+	err = data_svc.StoreBoardCalculation(ctx, auth.CurrentUserID(c), id, stamp, exportSnapshot(calculation))
 	writeBoardCalculationResponse(c, calculation, err)
+}
+
+// The export grid already contains the display values and numeric formats.
+// Keep the per-cell results in the HTTP response; Redis only needs the grid.
+func exportSnapshot(calculation data_svc.BoardCalculation) data_svc.BoardCalculation {
+	calculation.Cells = nil
+	return calculation
 }
 
 func writeBoardCalculationResponse(c *gin.Context, calculation data_svc.BoardCalculation, err error) {
