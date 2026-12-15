@@ -2,13 +2,14 @@ package data_svc
 
 import (
 	"context"
+	"slices"
+	"strings"
+	"time"
+
 	"gin-biz-web-api/internal/reportdataset"
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/internal/tableboard"
 	"github.com/godror/godror"
-	"slices"
-	"strings"
-	"time"
 )
 
 type metricValidation struct {
@@ -17,26 +18,36 @@ type metricValidation struct {
 	filters [][]tableboard.Filter
 }
 
-func (v metricValidation) validate(ctx context.Context, actor uint) error {
+func (v metricValidation) check(rel boardRelation) ([]boardPredicate, error) {
 	m := v.metric
-	r := aggregateRequest{metric: m, period: v.period, filters: v.filters[0]}
-	return withBoardConnection(ctx, m.DatasourceID, func(ctx context.Context, conn *reportoracle.Adapter) error {
-		rel, err := r.relation(ctx, conn, actor)
+	if err := validateMetricFields(m, rel); err != nil {
+		return nil, err
+	}
+	var samples []boardPredicate
+	for _, conditions := range v.filters {
+		p, err := boardFilters(rel, append(slices.Clone(m.Filters), conditions...))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err = validateMetricFields(m, rel); err != nil {
-			return err
+		if m.TimeFormat != "" && v.period != tableboard.PeriodFilterOnly {
+			samples = append(samples, p)
 		}
-		for _, conditions := range v.filters {
-			p, err := boardFilters(rel, append(slices.Clone(m.Filters), conditions...))
-			if err != nil {
-				return err
-			}
-			if v.period == tableboard.PeriodFilterOnly {
-				continue
-			}
-			if err = checkBoardDaySamples(ctx, conn, m, rel, p); err != nil {
+	}
+	return samples, nil
+}
+
+func (v metricValidation) validate(ctx context.Context, rel boardRelation) error {
+	samples, err := v.check(rel)
+	if err != nil {
+		return err
+	}
+	m := v.metric
+	if len(samples) == 0 {
+		return nil
+	}
+	return withBoardConnection(ctx, m.DatasourceID, func(ctx context.Context, conn *reportoracle.Adapter) error {
+		for _, p := range samples {
+			if err := checkBoardDaySamples(ctx, conn, m, rel, p); err != nil {
 				return err
 			}
 		}
@@ -55,7 +66,19 @@ func ValidateBoardMappings(ctx context.Context, actor uint, layout tableboard.La
 			return err
 		}
 	}
-	// All stores with the same mapped fields share one live schema and policy lookup.
+	return validateBoardMetricMappings(ctx, layout, func(r aggregateRequest) (boardRelation, error) {
+		var rel boardRelation
+		err := withBoardConnection(ctx, r.metric.DatasourceID, func(ctx context.Context, conn *reportoracle.Adapter) error {
+			var err error
+			rel, err = r.relation(ctx, conn, actor)
+			return err
+		})
+		return rel, err
+	})
+}
+
+func validateBoardMetricMappings(ctx context.Context, layout tableboard.Layout, lookup func(aggregateRequest) (boardRelation, error)) error {
+	// Keep the concrete filter values and the period mode for sample validation.
 	groups := map[string]*metricValidation{}
 	seen := map[string]bool{}
 	queue := func(m tableboard.Metric, filters []tableboard.Filter, period string) {
@@ -69,7 +92,7 @@ func ValidateBoardMappings(ctx context.Context, actor uint, layout tableboard.La
 		}
 		seen[key] = true
 		r := aggregateRequest{metric: m, filters: filters, period: period}
-		group := reportdataset.Hash([]any{m, r.restrictionFields()})
+		group := reportdataset.Hash([]any{m, r.restrictionFields(), period})
 		if groups[group] == nil {
 			groups[group] = &metricValidation{metric: m, period: period}
 		}
@@ -111,8 +134,17 @@ func ValidateBoardMappings(ctx context.Context, actor uint, layout tableboard.La
 			}
 		}
 	}
+	var relations boardRequestRelations
 	for _, group := range groups {
-		if err := group.validate(ctx, actor); err != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		r := aggregateRequest{metric: group.metric, period: group.period, filters: group.filters[0]}
+		rel, err := relations.get(r, lookup)
+		if err != nil {
+			return err
+		}
+		if err := group.validate(ctx, rel); err != nil {
 			return err
 		}
 	}

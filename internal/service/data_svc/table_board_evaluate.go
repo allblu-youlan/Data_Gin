@@ -18,8 +18,9 @@ type boardAction func()
 type boardRunner func(context.Context, uint, aggregateRequest, time.Time) (map[string]BoardCellResult, error)
 
 func EvaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, asOf time.Time) []BoardCellResult {
+	var relations boardRequestRelations
 	return evaluateBoard(ctx, actor, layout, asOf, func(ctx context.Context, actor uint, r aggregateRequest, t time.Time) (map[string]BoardCellResult, error) {
-		return r.execute(ctx, actor, t)
+		return r.execute(ctx, actor, t, &relations)
 	}, QueryBoardSource)
 }
 
