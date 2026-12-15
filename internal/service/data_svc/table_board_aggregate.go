@@ -302,9 +302,21 @@ func (r aggregateRequest) execute(ctx context.Context, actor uint, asOf time.Tim
 	})
 	return out, err
 }
-func readBoardAggregate(rows *sql.Rows, r aggregateRequest, rel boardRelation, start, end time.Time) (map[string]BoardCellResult, error) {
+
+// A matched group with only NULL input values differs from an absent group.
+func boardAggregateResult(matched int64, amount sql.NullString) BoardCellResult {
+	if amount.Valid {
+		return BoardCellResult{Status: "ok", Matched: matched, Value: &amount.String}
+	}
+	if matched > 0 {
+		return BoardCellResult{Status: "null", Matched: matched, Message: "取值字段全部为空"}
+	}
 	zero := "0"
-	base := BoardCellResult{Status: "ok", Value: &zero}
+	return BoardCellResult{Status: "ok", Value: &zero}
+}
+
+func readBoardAggregate(rows *sql.Rows, r aggregateRequest, rel boardRelation, start, end time.Time) (map[string]BoardCellResult, error) {
+	base := boardAggregateResult(0, sql.NullString{})
 	if r.period != tableboard.PeriodFilterOnly {
 		base.Start = start.Format(time.RFC3339Nano)
 		base.End = end.Format(time.RFC3339Nano)
@@ -315,21 +327,16 @@ func readBoardAggregate(rows *sql.Rows, r aggregateRequest, rel boardRelation, s
 	for rows.Next() {
 		var k string
 		var amount sql.NullString
-		res := base
-		dst := []any{&res.Matched, &amount}
+		var matched int64
+		dst := []any{&matched, &amount}
 		if r.groupField != "" {
 			dst = append([]any{&k}, dst...)
 		}
 		if err = rows.Scan(dst...); err != nil {
 			return nil, err
 		}
-		if amount.Valid {
-			res.Value = &amount.String
-		} else if res.Matched > 0 {
-			res.Status = "null"
-			res.Value = nil
-			res.Message = "取值字段全部为空"
-		}
+		res := boardAggregateResult(matched, amount)
+		res.Start, res.End = base.Start, base.End
 		seen[boardGroupKey(k, rel.fieldType(r.groupField))] = res
 	}
 	if err = rows.Err(); err != nil {

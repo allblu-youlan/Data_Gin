@@ -21,10 +21,12 @@ func EvaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, as
 	var relations boardRequestRelations
 	return evaluateBoard(ctx, actor, layout, asOf, func(ctx context.Context, actor uint, r aggregateRequest, t time.Time) (map[string]BoardCellResult, error) {
 		return r.execute(ctx, actor, t, &relations)
-	}, QueryBoardSource)
+	}, QueryBoardSource, func(ctx context.Context, actor uint, requests []aggregateRequest, t time.Time) ([]map[string]BoardCellResult, error) {
+		return executeBoardAggregateBatch(ctx, actor, requests, t, &relations)
+	})
 }
 
-func evaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, asOf time.Time, run boardRunner, detail func(context.Context, uint, tableboard.Source) ([]map[string]*string, error)) []BoardCellResult {
+func evaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, asOf time.Time, run boardRunner, detail func(context.Context, uint, tableboard.Source) ([]map[string]*string, error), batchRunners ...boardBatchRunner) []BoardCellResult {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	bindings, bindingErr := layout.Bindings()
@@ -99,30 +101,11 @@ func evaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, as
 	// Run independent datasources concurrently, with serial work per datasource
 	// to avoid competing with this same refresh for cross-replica slots.
 	actions := map[uint][]boardAction{}
-	for _, job := range jobs {
-		groups := job.request.groupValues
-		if len(groups) == 0 {
-			groups = []string{""}
-		}
-		for chunk := range slices.Chunk(groups, 500) {
-			r := job.request
-			if r.groupField != "" {
-				r.groupValues = chunk
-			}
-			actions[r.metric.DatasourceID] = append(actions[r.metric.DatasourceID], func() {
-				result, err := run(ctx, actor, r, asOf)
-				for _, group := range chunk {
-					v := result[group]
-					if err != nil {
-						v = BoardCellResult{Status: "error", Message: safeBoardMessage(err)}
-					}
-					for _, i := range job.indices[group] {
-						put(i, v)
-					}
-				}
-			})
-		}
+	var batch boardBatchRunner
+	if len(batchRunners) > 0 {
+		batch = batchRunners[0]
 	}
+	appendBoardAggregateActions(ctx, actor, jobs, asOf, run, batch, actions, put)
 	for _, s := range layout.Sources {
 		binds := details[s.ID]
 		if len(binds) == 0 {

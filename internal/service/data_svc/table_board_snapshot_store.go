@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"gin-biz-web-api/internal/reportdataset"
@@ -51,14 +53,14 @@ type storedBoardCalculation struct {
 // Export rechecks this stamp without reading business rows again.
 func BoardAccessStamp(ctx context.Context, db *gorm.DB, layout tableboard.Layout) (string, error) {
 	ids := map[uint]bool{}
-	owners, names := []string{}, []string{}
-	tableIDs := []uint{}
+	owners, names := map[string]bool{}, map[string]bool{}
+	managedIDs := map[uint]bool{}
 	add := func(ds uint, owner, name string, table uint) {
 		ids[ds] = true
-		owners = append(owners, owner)
-		names = append(names, name)
+		owners[owner] = true
+		names[name] = true
 		if table != 0 {
-			tableIDs = append(tableIDs, table)
+			managedIDs[table] = true
 		}
 	}
 	for _, s := range layout.Sources {
@@ -70,7 +72,8 @@ func BoardAccessStamp(ctx context.Context, db *gorm.DB, layout tableboard.Layout
 	for _, section := range layout.Sections {
 		for _, row := range section.Cells {
 			for _, cell := range row {
-				if cell.Kind != "formula" {
+				// Unmodified cells already use a source collected from the shared metrics.
+				if cell.Kind != "formula" || len(cell.Overrides) == 0 {
 					continue
 				}
 				for _, m := range layout.Metrics {
@@ -86,10 +89,7 @@ func BoardAccessStamp(ctx context.Context, db *gorm.DB, layout tableboard.Layout
 			}
 		}
 	}
-	dsIDs := make([]uint, 0, len(ids))
-	for id := range ids {
-		dsIDs = append(dsIDs, id)
-	}
+	dsIDs := slices.Sorted(maps.Keys(ids))
 	if len(dsIDs) == 0 {
 		return reportdataset.Hash(layout), nil
 	}
@@ -97,13 +97,14 @@ func BoardAccessStamp(ctx context.Context, db *gorm.DB, layout tableboard.Layout
 	if err := db.WithContext(ctx).Where("id IN ?", dsIDs).Order("id").Find(&sources).Error; err != nil {
 		return "", err
 	}
+	ownerNames, tableNames := slices.Sorted(maps.Keys(owners)), slices.Sorted(maps.Keys(names))
 	var tables []model.ReportBojunTable
 	if err := db.WithContext(ctx).Where("datasource_id IN ?", dsIDs).
-		Where("(resolved_owner IN ? AND (resolved_table IN ? OR logical_name IN ?)) OR id IN ?", owners, names, names, tableIDs).
+		Where("(resolved_owner IN ? AND (resolved_table IN ? OR logical_name IN ?)) OR id IN ?", ownerNames, tableNames, tableNames, slices.Sorted(maps.Keys(managedIDs))).
 		Order("id").Find(&tables).Error; err != nil {
 		return "", err
 	}
-	tableIDs = make([]uint, 0, len(tables))
+	tableIDs := make([]uint, 0, len(tables))
 	for _, t := range tables {
 		tableIDs = append(tableIDs, t.ID)
 	}
