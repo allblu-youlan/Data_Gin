@@ -207,6 +207,12 @@
 .choices label { flex-direction: row; }
 .choices input { width: auto; }
 .filterRow { display: grid; grid-template-columns: minmax(7em, 2fr) minmax(5em, .8fr) minmax(6em, 1fr) minmax(6em, 1.5fr) auto; gap: 4px; margin-bottom: 6px; }
+.filterRow[data-bound] > button { align-self: center; justify-self: start; }
+.filterOffset { display: grid; align-content: start; gap: 2px; font-size: 12px; }
+.filterOffset small { color: var(--color-text-secondary); }
+.filterOffset [role='alert'] { color: var(--color-danger); }
+@media (min-width: 641px) { .filterRow[data-bound] { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; } }
+.boardDrawer .filterRow[data-bound] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .editor select, .editor input, .formula select { min-width: 0; max-width: 100%; }
 .mappingSummary { margin: 0; display: grid; font-size: 14px; }
 .mappingSummary > div { display: grid; grid-template-columns: 6em minmax(0, 1fr); padding: 8px 0; border-bottom: 1px solid var(--color-border); }

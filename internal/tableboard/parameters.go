@@ -3,8 +3,10 @@ package tableboard
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -52,11 +54,32 @@ func (l Layout) Bindings() (Bindings, error) {
 	return out, nil
 }
 
+func (p Parameter) valueWithOffset(offset int) (string, error) {
+	if offset == 0 {
+		return p.Value, nil
+	}
+	if offset < -10000 || offset > 10000 {
+		return "", fmt.Errorf("参数 %s 的偏移必须在 -10000 至 10000 之间", p.ID)
+	}
+	value, err := strconv.ParseInt(p.Value, 10, 64)
+	if err != nil {
+		return "", fmt.Errorf("参数 %s 的值必须为 64 位整数才能使用偏移", p.ID)
+	}
+	delta := int64(offset)
+	if (delta > 0 && value > math.MaxInt64-delta) || (delta < 0 && value < math.MinInt64-delta) {
+		return "", fmt.Errorf("参数 %s 的偏移结果超出 64 位整数范围", p.ID)
+	}
+	return strconv.FormatInt(value+delta, 10), nil
+}
+
 func (b Bindings) filters(m Metric, filters []Filter) ([]Filter, error) {
 	out := filters
 	cloned := false
 	for i, f := range filters {
 		if f.ParameterID == "" {
+			if f.ParameterOffset != 0 {
+				return nil, errors.New("使用偏移的筛选必须绑定参数")
+			}
 			continue
 		}
 		ref, ok := b[f.ParameterID]
@@ -71,8 +94,11 @@ func (b Bindings) filters(m Metric, filters []Filter) ([]Filter, error) {
 			out = slices.Clone(filters)
 			cloned = true
 		}
-		out[i].Value = ref.parameter.Value
-		out[i].ParameterID = ""
+		value, err := ref.parameter.valueWithOffset(f.ParameterOffset)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = Filter{Field: f.Field, Op: f.Op, Value: value}
 	}
 	return out, nil
 }

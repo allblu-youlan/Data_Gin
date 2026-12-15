@@ -1,7 +1,7 @@
-import { renderParameterText, withoutFilterValue } from './parameters.js'
+import { renderParameterText, resolvedFilterValue, withoutFilterValue } from './parameters.js'
 import { columnName } from './clipboard.js'
 import { checkGridSize, gridWidth } from './grid.js'
-import type { BoardCell, BoardLayout, BoardSection, DisplayCell, Snapshot, Formula, Mapping, Metric, Period } from './types'
+import type { BoardCell, BoardLayout, BoardFilter, BoardParameter, BoardSection, DisplayCell, Snapshot, Formula, Mapping, Metric, Period } from './types'
 
 export const periods: Record<Period, string> = { TODAY: '今日累计', MONTH_TO_DATE: '本月累计', YEAR_TO_DATE: '今年累计', LAST_MONTH: '上月全月', WEEK_TO_DATE: '本周累计', QUARTER_TO_DATE: '本季累计', YEAR_TO_WEEK: '年度截至报告周', REPORT_WEEK: '报告周', FILTER_ONLY: '按业务过滤条件' }
 export function withPeriod(cell: Formula, period: Period): Formula {
@@ -111,7 +111,12 @@ export function snapshotValues(saved: BoardLayout | undefined, draft: BoardLayou
   return values
 }
 
-export function validMapping(metric: Metric) {
+export function validFilters(filters: BoardFilter[] = [], parameters: BoardParameter[] = []) {
+  return filters.every(f => f.field && !resolvedFilterValue(f, parameters.find(p => p.id === f.parameterId)).error &&
+    (withoutFilterValue(f.op) ? !f.value && !f.parameterId : f.parameterId ? !f.value : f.value))
+}
+
+export function validMapping(metric: Metric, parameters?: BoardParameter[]) {
   return !!(metric.name.trim() && metric.datasourceId && metric.owner && metric.tableName && metric.timeField &&
-    (metric.aggregate === 'COUNT' || metric.valueField) && (metric.filters ?? []).every(f => f.field && (withoutFilterValue(f.op) ? !f.value && !f.parameterId : f.parameterId ? !f.value : f.value)))
+    (metric.aggregate === 'COUNT' || metric.valueField) && validFilters(metric.filters, parameters))
 }

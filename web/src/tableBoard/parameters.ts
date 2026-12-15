@@ -8,6 +8,27 @@ export function withoutFilterValue(op: BoardFilter['op']) {
   return op === 'IS_NULL' || op === 'IS_NOT_NULL'
 }
 
+export const maxParameterOffset = 10000
+
+export function resolvedFilterValue(filter: BoardFilter, parameter?: BoardParameter): { value?: string; error?: string } {
+  const offset = filter.parameterOffset
+  if (offset === undefined || offset === 0) return { value: parameter?.value ?? filter.value }
+  if (!Number.isInteger(offset) || Math.abs(offset) > maxParameterOffset) return { error: '参数偏移须为 −10000 至 10000 之间的整数。' }
+  if (!filter.parameterId || withoutFilterValue(filter.op)) return { error: '只有绑定参数的取值条件可设置偏移。' }
+  if (!parameter || !/^[+-]?\d+$/.test(parameter.value)) return { error: '偏移需要整数参数值。' }
+  const value = BigInt(parameter.value)
+  const result = value + BigInt(offset)
+  if (BigInt.asIntN(64, value) !== value || BigInt.asIntN(64, result) !== result) return { error: '参数值或偏移结果超出 64 位整数范围。' }
+  return { value: String(result) }
+}
+
+export function filterOperand(filter: BoardFilter) {
+  if (!filter.parameterId) return filter.value
+  const token = '{{' + filter.parameterId + '}}'
+  const offset = filter.parameterOffset
+  return offset ? token + (offset > 0 ? ' + ' : ' − ') + Math.abs(offset) : token
+}
+
 export function renderParameterText(text: string, parameters: BoardParameter[] = []) {
   return text.replace(tokens, (token, id: string) => parameters.find(p => p.id === id)?.value ?? token)
 }
@@ -46,8 +67,10 @@ export function validateBoardParameters(layout: BoardLayout) {
   function validateFilters(filters: BoardFilter[] | undefined, mapping: Mapping) {
     for (const f of filters ?? []) {
       if (withoutFilterValue(f.op) && (f.value || f.parameterId)) throw new Error('空值条件不能设置固定值或绑定参数。')
+      const parameter = f.parameterId ? byParameter.get(f.parameterId) : undefined
+      const offsetError = resolvedFilterValue(f, parameter).error
+      if (offsetError) throw new Error(offsetError)
       if (!f.parameterId) continue
-      const parameter = byParameter.get(f.parameterId)
       const source = parameter && byId.get(parameter.metricId)
       if (f.value || !parameter || parameter.field !== f.field || !source || !sameTable(source, mapping)) {
         throw new Error('参数过滤条件必须引用同表同字段的参数，且不能同时设置固定值。')

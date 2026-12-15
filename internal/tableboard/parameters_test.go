@@ -49,3 +49,83 @@ func TestParameterLayoutPersistenceAndValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestParameterOffsetRoundTripAndResolution(t *testing.T) {
+	for _, tc := range []struct {
+		name, value, offset, want string
+		valid                     bool
+	}{
+		{"legacy text", "0046", "", "0046", true},
+		{"zero text", "normal", "0", "normal", true},
+		{"previous", "+046", "-1", "45", true},
+		{"earlier this year", "2", "-4", "-2", true},
+		{"forward", "-2", "4", "2", true},
+		{"largest shift", "0", "10000", "10000", true},
+		{"smallest shift", "0", "-10000", "-10000", true},
+		{"fractional value", "46.5", "-1", "", false},
+		{"nonnumeric", "normal", "1", "", false},
+		{"shift too large", "1", "10001", "", false},
+		{"shift too small", "1", "-10001", "", false},
+		{"overflow", "9223372036854775807", "1", "", false},
+		{"underflow", "-9223372036854775808", "-1", "", false},
+		{"value out of range", "9223372036854775808", "-1", "", false},
+		{"fractional shift", "46", "0.5", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			j := strings.Replace(parameterFixture, `"value":"46"`, `"value":"`+tc.value+`"`, 1)
+			if tc.offset != "" {
+				j = strings.Replace(j, `"parameterId":"week"`, `"parameterId":"week","parameterOffset":`+tc.offset, 1)
+			}
+			var layout Layout
+			err := json.Unmarshal([]byte(j), &layout)
+			if err == nil {
+				err = layout.Validate()
+			}
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%t, err=%v", tc.valid, err)
+			}
+			if err != nil {
+				return
+			}
+			stored, err := json.Marshal(layout)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hasShift := tc.offset != "" && tc.offset != "0"
+			if strings.Contains(string(stored), `"parameterOffset"`) != hasShift {
+				t.Fatalf("saved offset on wrong layout: %s", stored)
+			}
+			var reopened Layout
+			if err = json.Unmarshal(stored, &reopened); err != nil {
+				t.Fatal(err)
+			}
+			b, err := reopened.Bindings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, cell, err := b.ForCell(reopened.Metrics[1], reopened.Sections[0].Cells[0][1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cell.Filters[0]; got != (Filter{Field: "WEEK_NO", Op: "LTE", Value: tc.want}) {
+				t.Fatalf("resolved filter = %+v", got)
+			}
+		})
+	}
+}
+
+func TestOffsetRejectsLiteralAndWrongSource(t *testing.T) {
+	for _, replacement := range []string{
+		`"parameterOffset":-1,"value":"46"`,
+		`"parameterId":"year","parameterOffset":-1,"value":""`,
+	} {
+		var layout Layout
+		j := strings.Replace(parameterFixture, `"parameterId":"week","value":""`, replacement, 1)
+		if err := json.Unmarshal([]byte(j), &layout); err != nil {
+			t.Fatal(err)
+		}
+		if err := layout.Validate(); err == nil {
+			t.Errorf("accepted filter %s", replacement)
+		}
+	}
+}

@@ -262,3 +262,25 @@ test('解除离散分组只恢复该组成员，保留其他组及原数据，�
   assert.equal(updated.cells, base.cells)
   assert.deepEqual(hideRowGroup(updated, [1,2,5], '新项目').hiddenRows, [1,2,3,4,5])
 })
+
+test('参数偏移可预览实际筛选值，更改偏移使旧快照与依赖公式失效', async () => {
+  const { resolvedFilterValue } = await import('../.test-dist/tableBoard/parameters.js')
+  const layout = newBoard().layout, metric = newMetric()
+  const p = {id:'pos',metricId:metric.id,field:'POSITION',label:'排序号',value:'0046'}
+  const filter = {field:p.field,parameterId:p.id,op:'EQ',value:''}
+  assert.equal(resolvedFilterValue(filter,p).value,'0046')
+  assert.equal(resolvedFilterValue({...filter,parameterOffset:-1},p).value,'45')
+  metric.filters = [filter]
+  layout.metrics = [metric]
+  layout.parameters = [p]
+  layout.sections[0].cells[0] = [{kind:'formula',metricId:metric.id,period:'FILTER_ONLY'},{kind:'expression',expression:'=A1+2'}]
+  const result={cells:['A1','B1'].map(address=>({sectionId:'first',address,display:'7'}))}
+  for (const change of ['metric','cell','override']) {
+    const next=structuredClone(layout)
+    const shifted={...filter,parameterOffset:-2}
+    if(change==='metric') next.metrics[0].filters=[shifted]
+    if(change==='cell') next.sections[0].cells[0][0].filters=[shifted]
+    if(change==='override') next.sections[0].cells[0][0].overrides={filters:[shifted]}
+    assert.equal(snapshotValues(layout,next,result).size,0)
+  }
+})
