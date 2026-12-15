@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReportCenterClient } from '../reportCenter/api'
 import { useReportDatasources } from '../reportCenter/useReportDatasources'
 import { Button } from '../ui'
+import { filterOperand } from './parameters'
 import { FilterRows } from './FilterRows'
 import { MappingEditor } from './MappingEditor'
 import { DimensionPicker } from './DimensionPicker'
-import { aggregates, differences, formats, metricFormat, periods, validMapping, withPeriod } from './formula'
+import { aggregates, differences, formats, metricFormat, periods, validFilters, validMapping, withPeriod } from './formula'
 import { boardRequest } from './api'
 import type { BoardParameter, CellResult, Formula, Mapping, Metric, Period } from './types'
 import styles from './BoardCanvas.module.css'
@@ -26,6 +27,7 @@ export function FormulaEditor({client,parameters,reportDate,metrics,initial,addr
   const base = metrics.find(m => m.id === cell.metricId) ?? metrics[0]
   if (!base) return <div className={styles.editor}><p>先从已有连接定义共享指标，再选择期间和门店。</p><Button onClick={onManage}>创建共享指标 GMV</Button></div>
   const effective:Metric = {...base,...cell.overrides}
+  const valid = validMapping(effective, parameters) && validFilters(cell.filters, parameters)
   const field = effective.dimensions?.[0] ?? ''
   const formula:Formula = {...cell,metricId:base.id}
   const key = JSON.stringify([base,formula,reportDate,parameters,metrics])
@@ -84,7 +86,7 @@ export function FormulaEditor({client,parameters,reportDate,metrics,initial,addr
       {row('来源表','tableName',effective.owner+'.'+effective.tableName)}{row('取值字段','valueField',effective.valueField ?? '全部记录')}
       {row('汇总方式','aggregate',aggregates[effective.aggregate])}{row('时间字段','timeField',effective.timeField)}
       {row('业务时区','timezone',effective.timezone || 'Asia/Shanghai')}{row('门店维度','dimensions',effective.dimensions?.join('、') || '无')}
-      {row('业务过滤','filters',effective.filters?.map(f=>f.field+' '+f.op+' '+(f.parameterId ? '{{'+f.parameterId+'}}' : f.value)).join('，') || '无附加条件')}
+      {row('业务过滤','filters',effective.filters?.map(f=>f.field+' '+f.op+' '+filterOperand(f)).join('，') || '无附加条件')}
     </dl>
     <div className={styles.actions}><Button onClick={()=>setMapping(!mapping)}>{mapping ? '收起字段映射' : '字段映射'}</Button>
       {cell.overrides && <Button onClick={()=>change({...cell,overrides:undefined,filters:cell.filters?.filter(f=>base.dimensions?.includes(f.field))})}>恢复继承</Button>}</div>
@@ -96,7 +98,7 @@ export function FormulaEditor({client,parameters,reportDate,metrics,initial,addr
       {(['before','after'] as const).map(k=><div key={k}><strong>{k==='before'?'继承口径':'本格口径'} · {resultText(result[k])}</strong>
         <div>{cell.period === 'FILTER_ONLY' ? periods.FILTER_ONLY : [result[k].start,result[k].end].filter(Boolean).join(' 至 ')}</div><small>匹配 {result[k].matched ?? '—'} 条</small></div>)}</div>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    <div className={styles.actions}><Button disabled={!validMapping(effective)} onClick={()=>void calculate(false)}>{busy?'计算中…':'预览修改前后'}</Button>
-      <Button variant="primary" disabled={!validMapping(effective)} onClick={()=>void calculate(true)}>仅应用到 {address}</Button></div>
+    <div className={styles.actions}><Button disabled={!valid} onClick={()=>void calculate(false)}>{busy?'计算中…':'预览修改前后'}</Button>
+      <Button variant="primary" disabled={!valid} onClick={()=>void calculate(true)}>仅应用到 {address}</Button></div>
   </fieldset>
 }

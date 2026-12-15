@@ -187,3 +187,37 @@ test('导入命名和离散行分组按实际成员校验名称、边界及冲�
     assert.throws(parse,/行分组/)
   }
 })
+
+test('指标、单格和覆盖筛选仅允许对绑定的整数参数施加合法偏移', () => {
+  const layout = example(7)
+  const metric = layout.metrics[0]
+  const p = { id:'p', label:'排序号', value:'0046', metricId:metric.id, field:'POSITION' }
+  layout.parameters = [p]
+  metric.dimensions = [p.field]
+  const bound = { field:p.field, op:'EQ', parameterId:p.id, value:'', parameterOffset:-1 }
+  const cell = { kind:'formula', metricId:metric.id, period:'FILTER_ONLY' }
+  layout.sections[0].cells[0][0] = cell
+  const parse = () => parseBoardConfig(JSON.stringify({layout})).layout
+  for (const mapping of [metric, cell, cell.overrides = {}]) {
+    mapping.filters = [bound]
+    assert.doesNotThrow(parse)
+    for (const offset of [-10001, 10001, 1.25, '-1', null]) {
+      mapping.filters = [{...bound,parameterOffset:offset}]
+      assert.throws(parse, /偏移|过滤条件/)
+    }
+    for (const filter of [{...bound,op:'IS_NULL'}, {...bound,parameterId:undefined,value:'7'}]) {
+      mapping.filters = [filter]
+      assert.throws(parse)
+    }
+    mapping.filters = [{...bound,parameterId:undefined,value:'7',parameterOffset:0}]
+    assert.doesNotThrow(parse)
+    delete mapping.filters
+  }
+  metric.filters = [bound]
+  for (const value of ['文本','1.5',' 46','9e2','-9223372036854775808']) {
+    p.value = value
+    assert.throws(parse, /整数|偏移/)
+  }
+  metric.filters[0] = {...bound,parameterOffset:0}
+  assert.doesNotThrow(parse)
+})

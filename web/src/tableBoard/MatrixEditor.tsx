@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Drawer } from '../ui'
 import type { ReportCenterClient } from '../reportCenter/api'
+import { filterOperand } from './parameters'
 import { DimensionPicker } from './DimensionPicker'
 import { matrix, periods, addressOf } from './formula'
 import { gridWidth, resizedCells } from './grid'
@@ -12,7 +13,7 @@ function summary(cell:BoardCell | undefined) {
   if (cell.kind==='text') return cell.text
   if (cell.kind==='expression') return cell.expression
   if (cell.kind==='field') return cell.field
-  return periods[cell.period]+' '+(cell.filters?.map(f=>f.value).join(', ') ?? '')
+  return periods[cell.period]+' '+(cell.filters?.map(filterOperand).join(', ') ?? '')
 }
 export function MatrixEditor({client,layout,section,row,column,onSave,onClose}: {
   client:ReportCenterClient;layout:BoardLayout;section:BoardSection;row:number;column:number;onSave:(s:BoardSection)=>void;onClose:()=>void
