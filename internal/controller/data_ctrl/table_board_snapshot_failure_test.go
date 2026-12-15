@@ -1,6 +1,7 @@
 package data_ctrl
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,15 +9,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"gin-biz-web-api/constant"
 	"gin-biz-web-api/internal/service/data_svc"
+	"gin-biz-web-api/internal/tableboard"
 	"gin-biz-web-api/pkg/database"
 	"gin-biz-web-api/pkg/logger"
 
 	"github.com/gin-gonic/gin"
+	"github.com/xuri/excelize/v2"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
@@ -104,5 +108,45 @@ func TestBoardSnapshotFailureDoesNotOpenMySQLAvailabilityGate(t *testing.T) {
 	}
 	if len(c.Errors) != 1 || !errors.Is(c.Errors[0].Err, err) {
 		t.Fatal("lost diagnostic cause")
+	}
+}
+
+func TestBoardExportSnapshotRetainsGridAndResponseCells(t *testing.T) {
+	value := "1234.50"
+	layout := tableboard.Layout{Foreground: "#000000", Background: "#ffffff", Sections: []tableboard.Section{{ID: "sales", Title: "Sales", Cells: [][]tableboard.Cell{{{Kind: "expression", Expression: "=1000+234.5", Format: "money_2"}}}}}}
+	calculation := data_svc.BoardCalculation{CalculationID: "saved-id", Revision: 15, Cells: []data_svc.BoardCellResult{{SectionID: "sales", Address: "A1", Status: "ok", Value: &value}}}
+	export, err := data_svc.BuildBoardSnapshot(layout, calculation.Cells)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calculation.Export = export
+	snapshot := exportSnapshot(calculation)
+	if snapshot.Cells != nil || snapshot.CalculationID != calculation.CalculationID || snapshot.Revision != 15 || !reflect.DeepEqual(snapshot.Export, export) {
+		t.Fatalf("invalid export-only snapshot: %+v", snapshot)
+	}
+	c, r := snapshotTestContext(t)
+	writeBoardCalculationResponse(c, calculation, nil)
+	var body struct{ Data data_svc.BoardCalculation }
+	if err = json.Unmarshal(r.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Data.Cells) != 1 || body.Data.Cells[0].Display != "1,234.50" || *body.Data.Cells[0].Value != value || body.Data.CalculationID != snapshot.CalculationID {
+		t.Fatalf("lost screen result: %+v", body.Data)
+	}
+	csv, err := data_svc.RenderBoardCSV(snapshot.Export)
+	if err != nil || !strings.Contains(string(csv), body.Data.Cells[0].Display) {
+		t.Fatalf("CSV = %q, err=%v", csv, err)
+	}
+	xlsx, err := data_svc.RenderBoardXLSX(snapshot.Export)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := excelize.OpenReader(bytes.NewReader(xlsx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	if got, err := book.GetCellValue(book.GetSheetName(0), "A1"); err != nil || got != body.Data.Cells[0].Display {
+		t.Fatalf("Excel cell %q, err=%v", got, err)
 	}
 }

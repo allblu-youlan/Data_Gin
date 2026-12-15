@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gin-biz-web-api/pkg/config"
+	projectredis "gin-biz-web-api/pkg/redis"
 
 	"github.com/go-redis/redis/v8"
 	"github.com/google/uuid"
@@ -116,7 +117,9 @@ func TestBoardSnapshotIOHasIndependentBudgetAndKeepsParentDeadline(t *testing.T)
 			check := func(operationCtx context.Context) {
 				calls++
 				deadline, ok := operationCtx.Deadline()
-				if !ok || time.Until(deadline) > 3*time.Second || deadline.After(parentDeadline) {
+				expected := min(time.Until(parentDeadline), 10*time.Second)
+				remaining := time.Until(deadline)
+				if !ok || remaining > expected+20*time.Millisecond || remaining < expected-100*time.Millisecond || deadline.After(parentDeadline) {
 					t.Errorf("Redis operation deadline is not bounded: %v", deadline)
 				}
 			}
@@ -237,12 +240,12 @@ func TestBoardSnapshotRoundTripKeepsTTLAndIdentityGuards(t *testing.T) {
 		},
 	}
 	id := uuid.NewString()
-	calculation := BoardCalculation{CalculationID: id, Revision: 3, AsOf: time.Now(), Export: BoardExport{Sections: []BoardExportSheet{{Title: "GMV", Rows: [][]string{{"123.00"}}}}}}
+	calculation := BoardCalculation{CalculationID: id, Revision: 3, AsOf: time.Now(), Cells: []BoardCellResult{{Address: "A1", Display: "123.00"}}, Export: BoardExport{Sections: []BoardExportSheet{{Title: "GMV", Rows: [][]string{{"123.00"}}}}}}
 	if err := storeBoardCalculation(t.Context(), client, 41, 7, "policy-v1", calculation); err != nil {
 		t.Fatal(err)
 	}
 	got, stamp, err := loadBoardCalculation(t.Context(), client, 41, 7, id)
-	if err != nil || stamp != "policy-v1" || got.Revision != 3 || got.Export.Sections[0].Rows[0][0] != "123.00" {
+	if err != nil || stamp != "policy-v1" || got.Revision != 3 || len(got.Cells) != 1 || got.Cells[0].Display != "123.00" || got.Export.Sections[0].Rows[0][0] != "123.00" {
 		t.Fatalf("snapshot round trip: %+v, stamp=%s, err=%v", got, stamp, err)
 	}
 	var stored storedBoardCalculation
@@ -264,5 +267,50 @@ func TestBoardSnapshotRoundTripKeepsTTLAndIdentityGuards(t *testing.T) {
 		if _, _, err = loadBoardCalculation(t.Context(), client, 41, 7, id); !errors.Is(err, ErrBoardSnapshotExpired) {
 			t.Errorf("invalid snapshot accepted: %v", err)
 		}
+	}
+}
+
+func TestBoardSnapshotRedisReadsSlowReplyOnExistingPool(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	dials := 0
+	base := redis.NewClient(&redis.Options{Dialer: func(context.Context, string, string) (net.Conn, error) {
+		dials++
+		if dials > 1 {
+			return nil, errors.New("snapshot opened a second connection")
+		}
+		return clientConn, nil
+	}, MaxRetries: -1})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// The usual client first returns a live connection to the shared pool.
+		if _, e := io.CopyN(io.Discard, serverConn, int64(len("*1\r\n$4\r\nping\r\n"))); e != nil {
+			return
+		}
+		if _, e := io.WriteString(serverConn, "+PONG\r\n"); e != nil {
+			return
+		}
+		if _, e := io.CopyN(io.Discard, serverConn, int64(len("*2\r\n$3\r\nget\r\n$3\r\nkey\r\n"))); e != nil {
+			return
+		}
+		// The reply arrives after the default three-second socket timeout.
+		select {
+		case <-time.After(3200 * time.Millisecond):
+		case <-t.Context().Done():
+			return
+		}
+		_, _ = io.WriteString(serverConn, "$5\r\nvalue\r\n")
+	}()
+	t.Cleanup(func() { _ = serverConn.Close(); _ = base.Close(); <-done })
+	if err := base.Ping(t.Context()).Err(); err != nil {
+		t.Fatal(err)
+	}
+	snapshot := boardSnapshotClient(&projectredis.RdsClient{Client: base})
+	if got, err := snapshot.Get(t.Context(), "key").Result(); err != nil || got != "value" {
+		t.Fatalf("slow snapshot read=%q, error=%v", got, err)
+	}
+	opts := snapshot.(*redis.Client).Options()
+	if dials != 1 || opts.ReadTimeout != 10*time.Second || opts.WriteTimeout != 10*time.Second || base.Options().ReadTimeout != 3*time.Second || base.Options().WriteTimeout != 3*time.Second {
+		t.Fatalf("dials=%d, snapshot read/write=%v/%v regular read/write=%v/%v", dials, opts.ReadTimeout, opts.WriteTimeout, base.Options().ReadTimeout, base.Options().WriteTimeout)
 	}
 }
