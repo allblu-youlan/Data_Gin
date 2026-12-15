@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -147,7 +149,14 @@ func TestMySQLBoardParameterYearsShareOneTable(t *testing.T) {
 		defer rows.Close()
 		return readBoardAggregate(rows, r, rel, time.Time{}, time.Time{})
 	}
-	for _, tc := range []struct{ year, week, sum string }{{"2026", "46", "17"}, {"2025", "5", "6"}, {"2025", "46", "17"}} {
+	for _, tc := range []struct {
+		year, week, sum string
+		offset          int
+	}{
+		{"2026", "46", "17", 0}, {"2025", "5", "6", 0}, {"2025", "46", "17", 0},
+		{"2026", "46", "7", -1}, {"2026", "2", "0", -4},
+	} {
+		layout.Sections[0].Cells[0][1].Filters[0].ParameterOffset = tc.offset
 		layout.Parameters[0].Value = tc.year
 		layout.Parameters[1].Value = tc.week
 		cells := evaluateBoard(t.Context(), 1, layout, time.Now(), run, nil)
@@ -207,5 +216,81 @@ func TestBoardParameterUsesLiveFieldAndScope(t *testing.T) {
 	rel.scopeValues = map[string]bool{"2025": true}
 	if _, _, err := compileBoardAggregate(r, rel, time.Time{}, time.Time{}); err == nil {
 		t.Fatal("parameter used an unauthorized value")
+	}
+}
+
+func TestBoardOffsetFactsShareQueriesAcrossChannels(t *testing.T) {
+	layout := periodParameterLayout()
+	source := layout.Metrics[0]
+	layout.Metrics = nil
+	layout.Sections[0].Cells = nil
+	rel := periodParameterRelation()
+	rel.schema = append(rel.schema, reportoracle.ResultColumn{Name: "QUANTITY", DataType: "NUMBER"})
+	for i, field := range []string{"AMOUNT", "QUANTITY"} {
+		for lag := range 5 - i {
+			m := source
+			m.ID = fmt.Sprintf("metric-%s-%d", field, lag)
+			m.ValueField = field
+			m.Dimensions = []string{"STORE"}
+			m.Filters = []tableboard.Filter{
+				{Field: "YEAR_NO", Op: "EQ", ParameterID: "year"},
+				{Field: "WEEK_NO", Op: "EQ", ParameterID: "week", ParameterOffset: -lag},
+			}
+			layout.Metrics = append(layout.Metrics, m)
+			var row []tableboard.Cell
+			for _, store := range []string{"A", "B"} {
+				row = append(row, tableboard.Cell{Kind: "formula", MetricID: m.ID, Period: tableboard.PeriodFilterOnly,
+					Filters: []tableboard.Filter{{Field: "STORE", Op: "EQ", Value: store}}})
+			}
+			layout.Sections[0].Cells = append(layout.Sections[0].Cells, row)
+		}
+	}
+	for i := range layout.Parameters {
+		layout.Parameters[i].MetricID = layout.Metrics[0].ID
+	}
+	for _, week := range []int{46, 45, 2} {
+		layout.Parameters[1].Value = strconv.Itoa(week)
+		if err := layout.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		expected := map[string]bool{}
+		for i, field := range []string{"AMOUNT", "QUANTITY"} {
+			for lag := range 5 - i {
+				expected[field+":"+strconv.Itoa(week-lag)] = true
+			}
+		}
+		run := func(_ context.Context, _ uint, r aggregateRequest, _ time.Time) (map[string]BoardCellResult, error) {
+			q, args, err := compileBoardAggregate(r, rel, time.Time{}, time.Time{})
+			if err != nil {
+				return nil, err
+			}
+			if !strings.Contains(q, `GROUP BY "STORE"`) || !strings.Contains(q, `"WEEK_NO" = :board2`) ||
+				!slices.Equal(r.groupValues, []string{"A", "B"}) || len(args) != 4 || fmt.Sprint(args[0].(sql.NamedArg).Value) != "2026" {
+				return nil, fmt.Errorf("unexpected grouped SQL: %s %v", q, args)
+			}
+			bound := fmt.Sprint(args[1].(sql.NamedArg).Value)
+			key := r.metric.ValueField + ":" + bound
+			if !expected[key] {
+				return nil, fmt.Errorf("duplicate or unexpected query: %s", key)
+			}
+			delete(expected, key)
+			return map[string]BoardCellResult{"A": {Status: "ok", Value: &bound}, "B": {Status: "ok", Value: &bound}}, nil
+		}
+		results := evaluateBoard(t.Context(), 1, layout, time.Now(), run, nil)
+		if len(results) != 18 || len(expected) != 0 {
+			t.Fatal("missing result or grouped query", results, expected)
+		}
+		for _, v := range results {
+			if v.Status != "ok" {
+				t.Fatal(v)
+			}
+		}
+	}
+}
+
+func TestBoardUnresolvedOffsetRejectedBySQLCompiler(t *testing.T) {
+	filter := tableboard.Filter{Field: "WEEK_NO", Op: "EQ", Value: "46", ParameterOffset: -1}
+	if _, err := boardFilters(periodParameterRelation(), []tableboard.Filter{filter}); err == nil {
+		t.Fatal("unresolved offset accepted as a literal")
 	}
 }

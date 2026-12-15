@@ -13,10 +13,11 @@ import (
 )
 
 type Filter struct {
-	ParameterID string `json:"parameterId,omitempty"`
-	Field       string `json:"field"`
-	Op          string `json:"op"`
-	Value       string `json:"value"`
+	ParameterID     string `json:"parameterId,omitempty"`
+	ParameterOffset int    `json:"parameterOffset,omitempty"`
+	Field           string `json:"field"`
+	Op              string `json:"op"`
+	Value           string `json:"value"`
 }
 
 // Comparison returns the supported SQL operator for this filter.
@@ -110,7 +111,7 @@ func validateFilters(filters []Filter) error {
 		if _, err := f.Comparison(); err != nil {
 			return err
 		}
-		if !validField(f.Field) || f.ParameterID != "" || len(f.Value) > 1024 || f.HasOperand() != (f.Value != "") {
+		if !validField(f.Field) || f.ParameterID != "" || f.ParameterOffset != 0 || len(f.Value) > 1024 || f.HasOperand() != (f.Value != "") {
 			return errors.New("筛选条件无效")
 		}
 	}

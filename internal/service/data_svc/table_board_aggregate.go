@@ -104,7 +104,7 @@ func boardFilters(rel boardRelation, filters []tableboard.Filter) (boardPredicat
 		if err != nil {
 			return p, boardInvalid("%s", err)
 		}
-		if filter.ParameterID != "" || filter.HasOperand() != (filter.Value != "") {
+		if filter.ParameterID != "" || filter.ParameterOffset != 0 || filter.HasOperand() != (filter.Value != "") {
 			return p, boardInvalid("筛选条件取值无效")
 		}
 		if !filter.HasOperand() {
