@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"gin-biz-web-api/internal/reportdataset"
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/internal/tableboard"
 	"github.com/godror/godror"
@@ -207,6 +209,38 @@ func checkBoardDaySamples(ctx context.Context, conn *reportoracle.Adapter, m tab
 	return rows.Err()
 }
 
+func (r aggregateRequest) relationKey() string {
+	m := r.metric
+	identity := []any{m.DatasourceID, m.Owner, m.TableName, m.BojunTableID}
+	// A formula without a catalog ID receives the whole physical schema only
+	// after boardRelation confirms the table is unmanaged for this request.
+	if m.BojunTableID != 0 {
+		fields, restricted := m.Fields(), r.restrictionFields()
+		slices.Sort(fields)
+		slices.Sort(restricted)
+		identity = append(identity, m.ColumnIDs, slices.Compact(fields), slices.Compact(restricted))
+	}
+	return reportdataset.Hash(identity)
+}
+
+// A save or refresh uses one actor. Refresh jobs are serial per datasource,
+// while independent datasources may populate the cache concurrently.
+type boardRequestRelations struct {
+	entries sync.Map // relationKey -> boardRelation
+}
+
+func (cache *boardRequestRelations) get(r aggregateRequest, lookup func(aggregateRequest) (boardRelation, error)) (boardRelation, error) {
+	key := r.relationKey()
+	if existing, ok := cache.entries.Load(key); ok {
+		return existing.(boardRelation), nil
+	}
+	rel, err := lookup(r)
+	if err == nil {
+		cache.entries.Store(key, rel)
+	}
+	return rel, err
+}
+
 func (r aggregateRequest) relation(ctx context.Context, conn *reportoracle.Adapter, actor uint) (boardRelation, error) {
 	return NewReportBojunCatalogService().boardRelation(ctx, conn, actor, r.metric, r.metric.Fields(), r.restrictionFields(), false)
 }
@@ -221,14 +255,14 @@ func boardGroupKey(value, typ string) string {
 	}
 	return value
 }
-func (r aggregateRequest) execute(ctx context.Context, actor uint, asOf time.Time) (map[string]BoardCellResult, error) {
+func (r aggregateRequest) execute(ctx context.Context, actor uint, asOf time.Time, relations *boardRequestRelations) (map[string]BoardCellResult, error) {
 	start, end, err := r.metric.ReportBounds(r.period, asOf, r.reportDate, r.yearOffset)
 	if err != nil {
 		return nil, err
 	}
 	var out map[string]BoardCellResult
 	err = withBoardConnection(ctx, r.metric.DatasourceID, func(ctx context.Context, conn *reportoracle.Adapter) error {
-		rel, err := r.relation(ctx, conn, actor)
+		rel, err := relations.get(r, func(r aggregateRequest) (boardRelation, error) { return r.relation(ctx, conn, actor) })
 		if err != nil {
 			return err
 		}
