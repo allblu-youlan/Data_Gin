@@ -56,6 +56,23 @@ func TestOpenSQLServerSourceIdentifiesConnectDeadline(t *testing.T) {
 	}
 }
 
+func TestSQLServerExplicitTrustStillRequiresEncryption(t *testing.T) {
+	dsn, err := sqlServerConnectionURL(config.QimaiSQLServerConfig{
+		Host: "route.example", Port: 1433, Database: "test", Username: "reader", Password: "test",
+		TrustServerCertificate: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := msdsn.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Encryption != msdsn.EncryptionRequired || !cfg.TLSConfig.InsecureSkipVerify {
+		t.Fatal("explicit trust must still require encryption")
+	}
+}
+
 func TestSQLServerDriverVerifiesConfiguredNameAndCA(t *testing.T) {
 	server := httptest.NewTLSServer(nil)
 	defer server.Close()

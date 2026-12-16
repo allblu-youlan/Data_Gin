@@ -20,14 +20,15 @@ type QimaiSyncConfig struct {
 }
 
 type QimaiSQLServerConfig struct {
-	Host              string
-	HostInCertificate string
-	CAFile            string
-	Port              int
-	Database          string
-	Username          string
-	Password          string
-	ConnectTimeout    time.Duration
+	Host                   string
+	HostInCertificate      string
+	CAFile                 string
+	TrustServerCertificate bool
+	Port                   int
+	Database               string
+	Username               string
+	Password               string
+	ConnectTimeout         time.Duration
 }
 
 // LoadQimaiSyncConfig reads only QIMAI_SYNC_* environment variables. A disabled
@@ -56,6 +57,13 @@ func LoadQimaiSyncConfig() (QimaiSyncConfig, error) {
 	cfg.SQLServer.Host = strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_HOST"))
 	cfg.SQLServer.HostInCertificate = strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_HOST_IN_CERTIFICATE"))
 	cfg.SQLServer.CAFile = strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_CA_FILE"))
+	if value := strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_TRUST_SERVER_CERTIFICATE")); value != "" {
+		trust, err := strconv.ParseBool(value)
+		if err != nil {
+			return cfg, fmt.Errorf("invalid QIMAI_SYNC_SQLSERVER_TRUST_SERVER_CERTIFICATE")
+		}
+		cfg.SQLServer.TrustServerCertificate = trust
+	}
 	cfg.SQLServer.Database = strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_DATABASE"))
 	cfg.SQLServer.Username = strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_USERNAME"))
 	cfg.SQLServer.Password = os.Getenv("QIMAI_SYNC_SQLSERVER_PASSWORD")

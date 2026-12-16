@@ -12,6 +12,7 @@ func qimaiSyncTestEnvironment(t *testing.T) {
 		"QIMAI_SYNC_ENABLED", "QIMAI_SYNC_SQLSERVER_HOST", "QIMAI_SYNC_SQLSERVER_PORT",
 		"QIMAI_SYNC_SQLSERVER_DATABASE", "QIMAI_SYNC_SQLSERVER_USERNAME", "QIMAI_SYNC_SQLSERVER_PASSWORD",
 		"QIMAI_SYNC_SQLSERVER_HOST_IN_CERTIFICATE", "QIMAI_SYNC_SQLSERVER_CA_FILE",
+		"QIMAI_SYNC_SQLSERVER_TRUST_SERVER_CERTIFICATE",
 		"QIMAI_SYNC_ORACLE_HOST", "QIMAI_SYNC_ORACLE_PORT", "QIMAI_SYNC_ORACLE_SERVICE_NAME",
 		"QIMAI_SYNC_ORACLE_USERNAME", "QIMAI_SYNC_ORACLE_PASSWORD", "QIMAI_SYNC_BATCH_SIZE", "QIMAI_SYNC_TIMEOUT",
 	} {
@@ -49,6 +50,7 @@ func TestLoadQimaiSyncConfigUsesIndependentEnvironment(t *testing.T) {
 	t.Setenv("QIMAI_SYNC_BATCH_SIZE", "250")
 	t.Setenv("QIMAI_SYNC_TIMEOUT", "3m")
 	t.Setenv("QIMAI_SYNC_SQLSERVER_PORT", "1444")
+	t.Setenv("QIMAI_SYNC_SQLSERVER_TRUST_SERVER_CERTIFICATE", "true")
 	t.Setenv("QIMAI_SYNC_SQLSERVER_HOST_IN_CERTIFICATE", "db.internal.example")
 	t.Setenv("QIMAI_SYNC_SQLSERVER_CA_FILE", "/app/storage/qimai/ca.pem")
 	t.Setenv("QIMAI_SYNC_ORACLE_PORT", "1522")
@@ -57,7 +59,7 @@ func TestLoadQimaiSyncConfigUsesIndependentEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.Enabled || cfg.BatchSize != 250 || cfg.Timeout != 3*time.Minute || cfg.SQLServer.Port != 1444 || cfg.Oracle.Port != 1522 {
+	if !cfg.Enabled || cfg.BatchSize != 250 || cfg.Timeout != 3*time.Minute || cfg.SQLServer.Port != 1444 || cfg.Oracle.Port != 1522 || !cfg.SQLServer.TrustServerCertificate {
 		t.Fatal("sync environment overrides were not applied")
 	}
 	if cfg.SQLServer.HostInCertificate != "db.internal.example" || cfg.SQLServer.CAFile != "/app/storage/qimai/ca.pem" {
@@ -74,6 +76,7 @@ func TestLoadQimaiSyncConfigRejectsMissingCredentialsAndInvalidLimits(t *testing
 		{"target service", "QIMAI_SYNC_ORACLE_SERVICE_NAME", ""},
 		{"target username", "QIMAI_SYNC_ORACLE_USERNAME", ""},
 		{"source port", "QIMAI_SYNC_SQLSERVER_PORT", "0"},
+		{"source certificate trust", "QIMAI_SYNC_SQLSERVER_TRUST_SERVER_CERTIFICATE", "maybe"},
 		{"target port", "QIMAI_SYNC_ORACLE_PORT", "65536"},
 		{"batch", "QIMAI_SYNC_BATCH_SIZE", "0"},
 		{"timeout", "QIMAI_SYNC_TIMEOUT", "-1s"},

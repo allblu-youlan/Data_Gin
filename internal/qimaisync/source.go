@@ -101,7 +101,7 @@ func sqlServerConnectionURL(cfg config.QimaiSQLServerConfig) (string, error) {
 	parameters := url.Values{
 		"database":               {cfg.Database},
 		"encrypt":                {"true"},
-		"TrustServerCertificate": {"false"},
+		"TrustServerCertificate": {strconv.FormatBool(cfg.TrustServerCertificate)},
 		"connection timeout":     {strconv.FormatInt(int64((connectTimeout+time.Second-1)/time.Second), 10)},
 		"app name":               {"Data_Gin qimai sync"},
 	}
