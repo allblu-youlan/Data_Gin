@@ -2,13 +2,18 @@ package qimaisync
 
 import (
 	"context"
+	"crypto/x509"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -17,6 +22,7 @@ import (
 	"gin-biz-web-api/config"
 	"github.com/godror/godror"
 	mssql "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 )
 
 func TestSQLServerConnectionURLEscapesCredentialsAndVerifiesTLS(t *testing.T) {
@@ -50,6 +56,34 @@ func TestOpenSQLServerSourceIdentifiesConnectDeadline(t *testing.T) {
 	}
 }
 
+func TestSQLServerDriverVerifiesConfiguredNameAndCA(t *testing.T) {
+	server := httptest.NewTLSServer(nil)
+	defer server.Close()
+	cert := server.Certificate()
+	name := cert.DNSNames[0]
+	caFile := filepath.Join(t.TempDir(), "rds ca.pem")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dsn, err := sqlServerConnectionURL(config.QimaiSQLServerConfig{
+		Host: "route.example", Port: 1433, Database: "test", Username: "reader", Password: "test",
+		HostInCertificate: name, CAFile: caFile,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := msdsn.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Host != "route.example" || cfg.Encryption != msdsn.EncryptionRequired || cfg.TLSConfig.InsecureSkipVerify || cfg.TLSConfig.ServerName != name {
+		t.Fatal("unexpected routing address or TLS configuration")
+	}
+	if _, err := cert.Verify(x509.VerifyOptions{Roots: cfg.TLSConfig.RootCAs, DNSName: name}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSQLServerConnectionClassRedactsDriverDetails(t *testing.T) {
 	for _, test := range []struct {
 		cause error
@@ -60,7 +94,8 @@ func TestSQLServerConnectionClassRedactsDriverDetails(t *testing.T) {
 		{fmt.Errorf("dial tcp private-host: %w", syscall.EHOSTUNREACH), "network_unreachable"},
 		{syscall.ENETUNREACH, "network_unreachable"},
 		{errors.New("TLS Handshake failed: tls: failed to verify certificate: x509: certificate signed by unknown authority"), "tls_certificate_untrusted"},
-		{errors.New("TLS Handshake failed: tls: failed to verify certificate: x509: certificate is valid for private-host"), "tls_certificate_invalid"},
+		{errors.New("TLS Handshake failed: tls: failed to verify certificate: x509: certificate is valid for private-host, not the requested name"), "tls_certificate_name_mismatch"},
+		{errors.New("TLS Handshake failed: tls: failed to verify certificate: x509: certificate has expired"), "tls_certificate_invalid"},
 		{errors.New("TLS Handshake failed: private-detail"), "tls_handshake_failed"},
 		{errors.New("server does not support encryption"), "tls_encryption_unsupported"},
 		{mssql.Error{Number: 18456, State: 1, Message: "login failed for private-user"}, "sqlserver_18456_state_1"},
@@ -70,6 +105,16 @@ func TestSQLServerConnectionClassRedactsDriverDetails(t *testing.T) {
 		if got := sqlServerConnectionClass(test.cause); got != test.want {
 			t.Errorf("connection class = %q, want %q", got, test.want)
 		}
+	}
+}
+
+func TestSQLServerSourceReportsMissingCAFile(t *testing.T) {
+	_, err := OpenSQLServerSource(t.Context(), config.QimaiSQLServerConfig{
+		Host: "route.example", Port: 1433, Database: "test", Username: "reader", Password: "test",
+		CAFile: filepath.Join(t.TempDir(), "private-path.pem"),
+	})
+	if err == nil || err.Error() != "connect to qimai SQL Server: cannot read QIMAI_SYNC_SQLSERVER_CA_FILE" {
+		t.Fatalf("unexpected missing CA diagnostic: %v", err)
 	}
 }
 

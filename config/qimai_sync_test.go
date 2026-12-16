@@ -11,6 +11,7 @@ func qimaiSyncTestEnvironment(t *testing.T) {
 	for _, name := range []string{
 		"QIMAI_SYNC_ENABLED", "QIMAI_SYNC_SQLSERVER_HOST", "QIMAI_SYNC_SQLSERVER_PORT",
 		"QIMAI_SYNC_SQLSERVER_DATABASE", "QIMAI_SYNC_SQLSERVER_USERNAME", "QIMAI_SYNC_SQLSERVER_PASSWORD",
+		"QIMAI_SYNC_SQLSERVER_HOST_IN_CERTIFICATE", "QIMAI_SYNC_SQLSERVER_CA_FILE",
 		"QIMAI_SYNC_ORACLE_HOST", "QIMAI_SYNC_ORACLE_PORT", "QIMAI_SYNC_ORACLE_SERVICE_NAME",
 		"QIMAI_SYNC_ORACLE_USERNAME", "QIMAI_SYNC_ORACLE_PASSWORD", "QIMAI_SYNC_BATCH_SIZE", "QIMAI_SYNC_TIMEOUT",
 	} {
@@ -48,6 +49,8 @@ func TestLoadQimaiSyncConfigUsesIndependentEnvironment(t *testing.T) {
 	t.Setenv("QIMAI_SYNC_BATCH_SIZE", "250")
 	t.Setenv("QIMAI_SYNC_TIMEOUT", "3m")
 	t.Setenv("QIMAI_SYNC_SQLSERVER_PORT", "1444")
+	t.Setenv("QIMAI_SYNC_SQLSERVER_HOST_IN_CERTIFICATE", "db.internal.example")
+	t.Setenv("QIMAI_SYNC_SQLSERVER_CA_FILE", "/app/storage/qimai/ca.pem")
 	t.Setenv("QIMAI_SYNC_ORACLE_PORT", "1522")
 	t.Setenv("DB_PASSWORD", "unrelated-secret")
 	cfg, err := LoadQimaiSyncConfig()
@@ -56,6 +59,9 @@ func TestLoadQimaiSyncConfigUsesIndependentEnvironment(t *testing.T) {
 	}
 	if !cfg.Enabled || cfg.BatchSize != 250 || cfg.Timeout != 3*time.Minute || cfg.SQLServer.Port != 1444 || cfg.Oracle.Port != 1522 {
 		t.Fatal("sync environment overrides were not applied")
+	}
+	if cfg.SQLServer.HostInCertificate != "db.internal.example" || cfg.SQLServer.CAFile != "/app/storage/qimai/ca.pem" {
+		t.Fatal("source TLS settings were not applied")
 	}
 	if cfg.SQLServer.Database != "qimai_push_order" || cfg.SQLServer.Password != "source-secret" || cfg.Oracle.Password != "target-secret" || cfg.Oracle.Timezone != "Asia/Shanghai" || cfg.SQLServer.ConnectTimeout <= 0 || cfg.Oracle.ConnectTimeout <= 0 {
 		t.Fatal("sync databases did not use independent connection configuration")

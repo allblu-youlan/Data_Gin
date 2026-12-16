@@ -17,6 +17,7 @@ import (
 	"gin-biz-web-api/pkg/database"
 
 	_ "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 )
 
 type SQLServerSource struct {
@@ -68,10 +69,14 @@ func sqlServerConnectionClass(err error) string {
 	switch {
 	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
 		return "network_unreachable"
+	case strings.HasPrefix(detail, "failed to setup TLS: cannot read certificate "):
+		return "cannot read QIMAI_SYNC_SQLSERVER_CA_FILE"
 	case strings.HasPrefix(detail, "TLS Handshake failed:"):
 		switch {
 		case strings.Contains(detail, "x509: certificate signed by unknown authority"):
 			return "tls_certificate_untrusted"
+		case strings.Contains(detail, "x509: certificate is valid for"):
+			return "tls_certificate_name_mismatch"
 		case strings.Contains(detail, "x509:"):
 			return "tls_certificate_invalid"
 		default:
@@ -99,6 +104,12 @@ func sqlServerConnectionURL(cfg config.QimaiSQLServerConfig) (string, error) {
 		"TrustServerCertificate": {"false"},
 		"connection timeout":     {strconv.FormatInt(int64((connectTimeout+time.Second-1)/time.Second), 10)},
 		"app name":               {"Data_Gin qimai sync"},
+	}
+	if cfg.HostInCertificate != "" {
+		parameters.Set(msdsn.HostNameInCertificate, cfg.HostInCertificate)
+	}
+	if cfg.CAFile != "" {
+		parameters.Set(msdsn.Certificate, cfg.CAFile)
 	}
 	connection := url.URL{
 		Scheme:   "sqlserver",
