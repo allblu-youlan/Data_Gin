@@ -51,6 +51,8 @@ func setupQueueJob() {
 		global.MallWeatherEnabledAtStartup,
 		config.GetInt("cfg.mall_weather.worker_concurrency"),
 	)
+	qimaiConfig := qimaiSyncConfig()
+	serverSpecs = qimaiSyncServerSpecs(serverSpecs, qimaiConfig.Enabled)
 	servers := make([]queueJobServer, 0, len(serverSpecs))
 	for _, spec := range serverSpecs {
 		server := jobPkg.NewAsynqServer(
@@ -68,6 +70,7 @@ func setupQueueJob() {
 	mux.Use(requireQueueDatabaseAvailability(database.RequireAvailable, repairEnabled), jobLoggingMiddleware)
 
 	addQueueJob(mux)
+	registerQimaiSyncWorker(mux, qimaiConfig, client)
 	registerTableEmailWorkers(mux)
 	// Register even when disabled, so queued tasks pause instead of becoming unknown types.
 	if mentionRuntime.processor != nil {
@@ -769,7 +772,7 @@ func queueTaskSkipsDatabaseGate(task *asynq.Task, repairEnabled bool) bool {
 	if task == nil {
 		return false
 	}
-	if task.Type() == job.TypeFoo {
+	if task.Type() == job.TypeFoo || task.Type() == job.TypeQimaiSync {
 		return true
 	}
 	if repairEnabled {

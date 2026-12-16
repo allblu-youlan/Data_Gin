@@ -183,8 +183,20 @@ func TestOracleCleanupOnlyDeletesCompletedInternalData(t *testing.T) {
 			if name != "QIMAI_SYNC_RUN" && name != "QIMAI_SALES_STAGE" && name != "QIMAI_REFUND_STAGE" {
 				t.Fatalf("deleted business data: %s", event)
 			}
-			if !strings.Contains(event, "INTERVAL '7' DAY") || !strings.Contains(event, "'SUCCESS', 'FAILED'") {
-				t.Fatalf("missing retention filter: %s", event)
+			if !strings.Contains(event, "'SUCCESS', 'FAILED'") {
+				t.Fatalf("missing completed run filter: %s", event)
+			}
+			if name == "QIMAI_SYNC_RUN" {
+				if !strings.Contains(event, "INTERVAL '7' DAY") {
+					t.Fatalf("run history retention changed: %s", event)
+				}
+			} else {
+				if strings.Contains(event, "FINISHED_AT") || strings.Contains(event, "INTERVAL '7' DAY") {
+					t.Fatalf("completed stage rows were retained: %s", event)
+				}
+				if !strings.Contains(event, "STATUS = 'RUNNING'") || !strings.Contains(event, "STARTED_AT < SYSTIMESTAMP - INTERVAL '1' DAY") {
+					t.Fatalf("abandoned running stage did not expire: %s", event)
+				}
 			}
 		}
 	}

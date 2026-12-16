@@ -259,7 +259,8 @@ func (s *OracleStore) runStatus(ctx context.Context, runID string) (string, erro
 	return status, err
 }
 
-// Cleanup touches only completed internal runs older than seven days.
+// Cleanup requires the sync lock. Completed stages are disposable immediately;
+// abandoned stages expire after one day, while run history remains for seven days.
 func (s *OracleStore) Cleanup(ctx context.Context) error {
 	tx, err := s.begin(ctx)
 	if err != nil {
@@ -267,12 +268,12 @@ func (s *OracleStore) Cleanup(ctx context.Context) error {
 	}
 	defer tx.Rollback()
 	for _, table := range Tables() {
-		statement := "DELETE FROM " + table.Stage + " WHERE RUN_ID IN (SELECT RUN_ID FROM QIMAI_SYNC_RUN WHERE FINISHED_AT < SYSTIMESTAMP - INTERVAL '7' DAY AND STATUS IN ('SUCCESS', 'FAILED'))"
+		statement := "DELETE FROM " + table.Stage + " WHERE RUN_ID IN (SELECT RUN_ID FROM QIMAI_SYNC_RUN WHERE STATUS IN ('SUCCESS', 'FAILED') OR (STATUS = 'RUNNING' AND STARTED_AT < SYSTIMESTAMP - INTERVAL '1' DAY))"
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return oracleError("clean qimai stage", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM QIMAI_SYNC_RUN WHERE FINISHED_AT < SYSTIMESTAMP - INTERVAL '7' DAY AND STATUS IN ('SUCCESS', 'FAILED')`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM QIMAI_SYNC_RUN WHERE (FINISHED_AT < SYSTIMESTAMP - INTERVAL '7' DAY AND STATUS IN ('SUCCESS', 'FAILED')) OR (STATUS = 'RUNNING' AND STARTED_AT < SYSTIMESTAMP - INTERVAL '7' DAY)`); err != nil {
 		return oracleError("clean qimai sync runs", err)
 	}
 	if err := tx.Commit(); err != nil {

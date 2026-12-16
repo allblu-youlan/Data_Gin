@@ -80,6 +80,9 @@ func (s *Service) Run(parent context.Context) (resultErr error) {
 	if err := s.store.Initialize(ctx); err != nil {
 		return err
 	}
+	if err := s.store.Cleanup(ctx); err != nil {
+		return err
+	}
 	runID := uuid.NewString()
 	if err := s.store.StartRun(ctx, runID); err != nil {
 		return err
@@ -113,8 +116,7 @@ func (s *Service) Run(parent context.Context) (resultErr error) {
 	if err := s.store.Publish(ctx, runID, counts); err != nil {
 		return errors.Join(err, context.Cause(ctx))
 	}
-	// Cleanup affects only old staging/run rows; a committed publication remains
-	// successful even if housekeeping must be retried on the next invocation.
-	_ = s.store.Cleanup(ctx)
-	return nil
+	// This touches internal rows only. FailRun preserves a committed SUCCESS
+	// marker if cleanup fails; retrying performs housekeeping before the next scan.
+	return s.store.Cleanup(ctx)
 }

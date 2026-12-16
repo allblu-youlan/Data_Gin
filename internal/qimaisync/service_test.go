@@ -92,7 +92,7 @@ func TestServiceStagesBothTablesBeforePublishing(t *testing.T) {
 	if err := svc.Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"initialize", "start", "read:QIMAI_01_SALES_ORDER", "stage:QIMAI_01_SALES_ORDER", "read:QIMAI_05_REFUND_ORDER", "stage:QIMAI_05_REFUND_ORDER", "publish", "cleanup"}
+	want := []string{"initialize", "cleanup", "start", "read:QIMAI_01_SALES_ORDER", "stage:QIMAI_01_SALES_ORDER", "read:QIMAI_05_REFUND_ORDER", "stage:QIMAI_05_REFUND_ORDER", "publish", "cleanup"}
 	if !reflect.DeepEqual(events, want) || !store.published || !lock.released || store.counts["QIMAI_05_REFUND_ORDER"] != 1 {
 		t.Fatalf("events=%v published=%t released=%t counts=%v", events, store.published, lock.released, store.counts)
 	}

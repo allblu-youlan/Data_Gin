@@ -58,6 +58,8 @@ func setupScheduler() {
 	registerOfficePushScheduledTasks(scheduler)
 	registerFeishuMentionScheduledTasks(scheduler)
 	registerTableEmailScheduledTasks(scheduler)
+	qimaiConfig := qimaiSyncConfig()
+	registerQimaiSyncSchedule(scheduler, qimaiConfig.Enabled, qimaiConfig.Timeout)
 
 	go func(scheduler *asynq.Scheduler) {
 		if err := scheduler.Run(); err != nil {
