@@ -54,6 +54,7 @@ func oracleSchemaFixture(name string) ([][]driver.Value, []string) {
 		columns = append(columns, []driver.Value{"ROW_HASH", "VARCHAR2", int64(64), nil, nil, "N", "NO", nil})
 		if name == table.Target {
 			columns = append(columns, []driver.Value{"CREATED_AT", "TIMESTAMP(9)", int64(0), nil, nil, "N", "NO", "SYSTIMESTAMP"}, []driver.Value{"UPDATED_AT", "TIMESTAMP(9)", int64(0), nil, nil, "N", "NO", "SYSTIMESTAMP"}, []driver.Value{"SYNC_RUN_ID", "NVARCHAR2", int64(36), nil, nil, "N", "NO", nil})
+			columns = append(columns, []driver.Value{"IS_PUSHED", "NUMBER", int64(0), int64(1), int64(0), "N", "NO", "0"}, []driver.Value{"PUSH_LOG_ID", "NUMBER", int64(0), int64(20), int64(0), "Y", "NO", nil})
 		}
 		return columns, keys
 	}
@@ -81,7 +82,7 @@ func TestOracleInitializeRejectsMissingIdentityOrBusinessUnique(t *testing.T) {
 						columns[0][6] = "NO"
 					}
 					if missing == "creation default" && name == "QIMAI_01_SALES_ORDER" {
-						columns[len(columns)-3][7] = nil
+						columns[len(columns)-5][7] = nil
 					}
 					return columns, nil
 				}
@@ -123,6 +124,9 @@ func TestOracleInitializeCreatesFiveTablesAndReusesThem(t *testing.T) {
 			return columns, nil
 		}
 		if strings.Contains(query, "user_constraints") {
+			if strings.Contains(query, "search_condition") {
+				return [][]driver.Value{{"ENABLED", "VALIDATED", "IS_PUSHED IN (0, 1)"}}, nil
+			}
 			if strings.Contains(query, "constraint_type = 'U'") {
 				return oracleUniqueFixture(name), nil
 			}
@@ -141,11 +145,11 @@ func TestOracleInitializeCreatesFiveTablesAndReusesThem(t *testing.T) {
 				t.Fatalf("table recreated: %s", name)
 			}
 			if strings.Contains(name, "_STAGE") {
-				if strings.Contains(query, "IDENTITY") || strings.Contains(query, "CREATED_AT") {
+				if strings.Contains(query, "IDENTITY") || strings.Contains(query, "CREATED_AT") || strings.Contains(query, "IS_PUSHED") || strings.Contains(query, "PUSH_LOG_ID") {
 					t.Fatalf("stage has business audit fields: %s", query)
 				}
 			} else if name != "QIMAI_SYNC_RUN" {
-				for _, fragment := range []string{"ID NUMBER GENERATED ALWAYS AS IDENTITY", "PRIMARY KEY (ID)", "UNIQUE (STORE_ID,", "CREATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "UPDATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "SYNC_RUN_ID NVARCHAR2(36) NOT NULL"} {
+				for _, fragment := range []string{"ID NUMBER GENERATED ALWAYS AS IDENTITY", "PRIMARY KEY (ID)", "UNIQUE (STORE_ID,", "CREATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "UPDATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "SYNC_RUN_ID NVARCHAR2(36) NOT NULL", "IS_PUSHED NUMBER(1,0) DEFAULT 0 NOT NULL", "PUSH_LOG_ID NUMBER(20,0)", "CHECK (IS_PUSHED IN (0, 1))"} {
 					if !strings.Contains(query, fragment) {
 						t.Fatalf("business DDL omitted %s: %s", fragment, query)
 					}
@@ -167,6 +171,84 @@ func TestOracleInitializeCreatesFiveTablesAndReusesThem(t *testing.T) {
 	}
 	if creates != 5 {
 		t.Fatalf("created %d tables, wanted 5", creates)
+	}
+}
+
+type oracleTestCode int
+
+func (e oracleTestCode) Error() string { return fmt.Sprintf("test ORA-%05d", int(e)) }
+func (e oracleTestCode) Code() int     { return int(e) }
+
+func TestOracleInitializeUpgradesExistingPushColumns(t *testing.T) {
+	for _, setup := range []string{"legacy", "flag only", "log only", "constraint missing", "concurrent"} {
+		t.Run(setup, func(t *testing.T) {
+			name := Tables()[0].Target
+			flag := setup == "flag only" || setup == "constraint missing"
+			logID := setup == "log only" || setup == "constraint missing"
+			checked := setup == "flag only"
+			state := &oracleTestDB{}
+			state.query = func(query string, args []driver.NamedValue) ([][]driver.Value, error) {
+				table := args[0].Value.(string)
+				columns, keys := oracleSchemaFixture(table)
+				switch {
+				case strings.Contains(query, "user_tab_columns"):
+					if table != name {
+						return columns, nil
+					}
+					// A preexisting PUSH_LOG_ID can precede the new flag physically.
+					present := append([][]driver.Value(nil), columns[:len(columns)-2]...)
+					if logID {
+						present = append(present, columns[len(columns)-1])
+					}
+					if flag {
+						present = append(present, columns[len(columns)-2])
+					}
+					return present, nil
+				case strings.Contains(query, "search_condition"):
+					if table == name && !checked {
+						return nil, nil
+					}
+					return [][]driver.Value{{"ENABLED", "VALIDATED", `"IS_PUSHED" IN (0, 1)`}}, nil
+				case strings.Contains(query, "constraint_type = 'U'"):
+					return oracleUniqueFixture(table), nil
+				default:
+					var rows [][]driver.Value
+					for _, key := range keys {
+						rows = append(rows, []driver.Value{key})
+					}
+					return rows, nil
+				}
+			}
+			add := "ALTER TABLE " + name + " ADD "
+			state.exec = func(query string, _ []driver.NamedValue) error {
+				switch {
+				case strings.HasPrefix(query, add+"(IS_PUSHED NUMBER(1,0) DEFAULT 0 NOT NULL CONSTRAINT ") && strings.Contains(query, "CHECK (IS_PUSHED IN (0, 1))") && !flag:
+					flag, checked = true, true
+					if setup == "concurrent" {
+						return oracleTestCode(1430)
+					}
+				case query == add+"(PUSH_LOG_ID NUMBER(20,0))" && !logID:
+					logID = true
+				case query == add+"CONSTRAINT "+name+"_PUSH_CK CHECK (IS_PUSHED IN (0, 1))" && !checked:
+					checked = true
+				case strings.HasPrefix(query, "COMMENT ON COLUMN "+name+"."):
+				default:
+					t.Fatalf("unexpected migration statement: %s", query)
+				}
+				return nil
+			}
+			store := newOracleTestStore(t, state)
+			if err := store.Initialize(t.Context()); err != nil || !flag || !logID || !checked {
+				t.Fatalf("migration did not finish: flag=%v log=%v check=%v err=%v", flag, logID, checked, err)
+			}
+			state.exec = func(query string, _ []driver.NamedValue) error {
+				t.Fatalf("repeated migration statement: %s", query)
+				return nil
+			}
+			if err := store.Initialize(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

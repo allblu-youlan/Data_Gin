@@ -15,12 +15,15 @@ type oracleSchemaColumn struct {
 	notNull            bool
 	identity           bool
 	defaultSQL         string
+	addIfMissing       bool
+	inlineConstraint   string
 }
 type oracleSchemaTable struct {
 	name, comment string
 	columns       []oracleSchemaColumn
 	keys          []string
 	uniqueKeys    []string
+	pushCheckName string
 }
 
 // Initialize performs only schema setup. Oracle implicitly commits DDL; it must
@@ -36,42 +39,23 @@ func (s *OracleStore) Initialize(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		created := false
 		if len(columns) == 0 {
 			_, createErr := tx.ExecContext(ctx, oracleCreateTable(table))
-			if createErr != nil {
-				var coded interface{ Code() int }
-				if !errors.As(createErr, &coded) || coded.Code() != 955 {
-					return oracleError("create qimai table "+table.name, createErr)
-				}
+			if createErr != nil && !oracleHasCode(createErr, 955) {
+				return oracleError("create qimai table "+table.name, createErr)
 			}
-			// Another process may have created the name first; validate its actual
-			// shape rather than treating ORA-00955 as proof of compatibility.
+			created = createErr == nil
 			columns, err = oracleReadSchema(ctx, tx, table.name)
 			if err != nil {
 				return err
 			}
-			if err := oracleCheckSchema(table, columns); err != nil {
-				return err
-			}
-			if err := oracleCheckPrimaryKey(ctx, tx, table); err != nil {
-				return err
-			}
-			if err := oracleCheckBusinessUnique(ctx, tx, table); err != nil {
-				return err
-			}
-			if createErr == nil {
-				if err := oracleWriteComments(ctx, tx, table); err != nil {
-					return err
-				}
-			}
-		} else {
-			if err := oracleCheckSchema(table, columns); err != nil {
-				return err
-			}
-			if err := oracleCheckPrimaryKey(ctx, tx, table); err != nil {
-				return err
-			}
-			if err := oracleCheckBusinessUnique(ctx, tx, table); err != nil {
+		}
+		if err := oracleEnsureTable(ctx, tx, table, columns); err != nil {
+			return err
+		}
+		if created {
+			if err := oracleWriteComments(ctx, tx, table); err != nil {
 				return err
 			}
 		}
@@ -80,6 +64,88 @@ func (s *OracleStore) Initialize(ctx context.Context) error {
 		return oracleError("finish qimai schema initialization", err)
 	}
 	return nil
+}
+
+func oracleHasCode(err error, code int) bool {
+	var coded interface{ Code() int }
+	return errors.As(err, &coded) && coded.Code() == code
+}
+
+// Validate the existing schema before adding local push metadata. Reinspect
+// after DDL because another initializer can add a column between our reads.
+func oracleEnsureTable(ctx context.Context, tx *sql.Tx, table oracleSchemaTable, columns map[string]oracleColumnMetadata) error {
+	existing := table
+	existing.columns = nil
+	var missing []oracleSchemaColumn
+	for _, col := range table.columns {
+		if _, found := columns[col.name]; !found && col.addIfMissing {
+			missing = append(missing, col)
+		} else {
+			existing.columns = append(existing.columns, col)
+		}
+	}
+	if err := oracleCheckSchema(existing, columns); err != nil {
+		return err
+	}
+	if err := oracleCheckPrimaryKey(ctx, tx, table); err != nil {
+		return err
+	}
+	if err := oracleCheckBusinessUnique(ctx, tx, table); err != nil {
+		return err
+	}
+	for _, col := range missing {
+		_, err := tx.ExecContext(ctx, "ALTER TABLE "+table.name+" ADD ("+oracleColumnDDL(col)+")")
+		if err != nil && !oracleHasCode(err, 1430) && !(col.inlineConstraint != "" && oracleHasCode(err, 2264)) {
+			return oracleError("add qimai column "+table.name+"."+col.name, err)
+		}
+	}
+	if len(missing) > 0 {
+		actual, err := oracleReadSchema(ctx, tx, table.name)
+		if err != nil {
+			return err
+		}
+		if err := oracleCheckSchema(table, actual); err != nil {
+			return err
+		}
+		for _, col := range missing {
+			if err := oracleCommentColumn(ctx, tx, table.name, col); err != nil {
+				return err
+			}
+		}
+	}
+	if table.pushCheckName != "" {
+		return oracleEnsurePushCheck(ctx, tx, table)
+	}
+	return nil
+}
+
+const oraclePushCheckSQL = "CHECK (IS_PUSHED IN (0, 1))"
+
+func oracleEnsurePushCheck(ctx context.Context, tx *sql.Tx, table oracleSchemaTable) error {
+	inspect := func() error {
+		var status, validated, condition string
+		err := tx.QueryRowContext(ctx, `SELECT status, validated, search_condition FROM user_constraints WHERE table_name = :1 AND constraint_name = :2 AND constraint_type = 'C'`, table.name, table.pushCheckName).Scan(&status, &validated, &condition)
+		if errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err != nil {
+			return oracleError("inspect qimai push flag constraint "+table.name, err)
+		}
+		condition = strings.ToUpper(strings.Join(strings.Fields(strings.ReplaceAll(condition, `"`, "")), ""))
+		if status != "ENABLED" || validated != "VALIDATED" || condition != "IS_PUSHEDIN(0,1)" {
+			return fmt.Errorf("qimai oracle push flag constraint conflict for %s", table.name)
+		}
+		return nil
+	}
+	err := inspect()
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "ALTER TABLE "+table.name+" ADD CONSTRAINT "+table.pushCheckName+" "+oraclePushCheckSQL)
+	if err != nil && !oracleHasCode(err, 2264) {
+		return oracleError("add qimai push flag constraint "+table.name, err)
+	}
+	return inspect()
 }
 
 func oracleSchemas() []oracleSchemaTable {
@@ -97,7 +163,7 @@ func oracleSchemas() []oracleSchemaTable {
 		},
 	}}
 	for _, table := range Tables() {
-		business := oracleSchemaTable{name: table.Target, comment: table.Source, keys: []string{"ID"}, uniqueKeys: append([]string(nil), table.Keys...)}
+		business := oracleSchemaTable{name: table.Target, comment: table.Source, pushCheckName: table.Target + "_PUSH_CK", keys: []string{"ID"}, uniqueKeys: append([]string(nil), table.Keys...)}
 		business.columns = append(business.columns, oracleSchemaColumn{name: "ID", ddl: "NUMBER", identity: true, notNull: true, comment: "Oracle自增主键"})
 		stage := oracleSchemaTable{name: table.Stage, comment: table.Source + " 同步暂存", keys: append([]string{"RUN_ID"}, table.Keys...)}
 		stage.columns = append(stage.columns, oracleSchemaColumn{name: "RUN_ID", ddl: "NVARCHAR2(36)", notNull: true, comment: "同步运行编号"})
@@ -118,6 +184,8 @@ func oracleSchemas() []oracleSchemaTable {
 			oracleSchemaColumn{name: "CREATED_AT", ddl: "TIMESTAMP(9)", defaultSQL: "SYSTIMESTAMP", notNull: true, comment: "首次写入时间"},
 			oracleSchemaColumn{name: "UPDATED_AT", ddl: "TIMESTAMP(9)", defaultSQL: "SYSTIMESTAMP", notNull: true, comment: "最后更新写入时间"},
 			oracleSchemaColumn{name: "SYNC_RUN_ID", ddl: "NVARCHAR2(36)", notNull: true, comment: "最后写入的同步运行编号"},
+			oracleSchemaColumn{name: "IS_PUSHED", ddl: "NUMBER(1,0)", defaultSQL: "0", notNull: true, inlineConstraint: "CONSTRAINT " + business.pushCheckName + " " + oraclePushCheckSQL, addIfMissing: true, comment: "是否已推送（0未推送，1已推送）"},
+			oracleSchemaColumn{name: "PUSH_LOG_ID", ddl: "NUMBER(20,0)", addIfMissing: true, comment: "推送日志编号"},
 		)
 		stage.columns = append(stage.columns, hash)
 		schemas = append(schemas, business, stage)
@@ -128,17 +196,7 @@ func oracleSchemas() []oracleSchemaTable {
 func oracleCreateTable(table oracleSchemaTable) string {
 	definitions := make([]string, 0, len(table.columns)+1)
 	for _, col := range table.columns {
-		definition := col.name + " " + col.ddl
-		if col.identity {
-			definition += " GENERATED ALWAYS AS IDENTITY"
-		}
-		if col.defaultSQL != "" {
-			definition += " DEFAULT " + col.defaultSQL
-		}
-		if col.notNull {
-			definition += " NOT NULL"
-		}
-		definitions = append(definitions, definition)
+		definitions = append(definitions, oracleColumnDDL(col))
 	}
 	definitions = append(definitions, "PRIMARY KEY ("+strings.Join(table.keys, ", ")+")")
 	if len(table.uniqueKeys) > 0 {
@@ -147,27 +205,46 @@ func oracleCreateTable(table oracleSchemaTable) string {
 	return "CREATE TABLE " + table.name + " (" + strings.Join(definitions, ", ") + ")"
 }
 
+func oracleColumnDDL(col oracleSchemaColumn) string {
+	definition := col.name + " " + col.ddl
+	if col.identity {
+		definition += " GENERATED ALWAYS AS IDENTITY"
+	}
+	if col.defaultSQL != "" {
+		definition += " DEFAULT " + col.defaultSQL
+	}
+	if col.notNull {
+		definition += " NOT NULL"
+	}
+	if col.inlineConstraint != "" {
+		definition += " " + col.inlineConstraint
+	}
+	return definition
+}
+
 type oracleColumnMetadata struct {
 	name, kind, nullable string
 	identity             string
 	defaultSQL           sql.NullString
 	length               int64
 	precision, scale     sql.NullInt64
+	position             int
 }
 
-func oracleReadSchema(ctx context.Context, tx *sql.Tx, name string) ([]oracleColumnMetadata, error) {
+func oracleReadSchema(ctx context.Context, tx *sql.Tx, name string) (map[string]oracleColumnMetadata, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT c.column_name, c.data_type, c.char_length, c.data_precision, c.data_scale, c.nullable, c.identity_column, c.data_default FROM user_tab_columns c JOIN user_tables t ON t.table_name = c.table_name WHERE c.table_name = :1 ORDER BY c.column_id`, name)
 	if err != nil {
 		return nil, oracleError("inspect qimai table "+name, err)
 	}
 	defer rows.Close()
-	var columns []oracleColumnMetadata
+	columns := make(map[string]oracleColumnMetadata)
 	for rows.Next() {
 		var col oracleColumnMetadata
 		if err := rows.Scan(&col.name, &col.kind, &col.length, &col.precision, &col.scale, &col.nullable, &col.identity, &col.defaultSQL); err != nil {
 			return nil, oracleError("read qimai column metadata", err)
 		}
-		columns = append(columns, col)
+		col.position = len(columns)
+		columns[col.name] = col
 	}
 	if err := rows.Err(); err != nil {
 		return nil, oracleError("iterate qimai column metadata", err)
@@ -177,7 +254,7 @@ func oracleReadSchema(ctx context.Context, tx *sql.Tx, name string) ([]oracleCol
 
 var oracleDDLPattern = regexp.MustCompile(`^(NVARCHAR2|VARCHAR2|NUMBER)(?:\(([0-9]+)(?:,([0-9]+))?\))?$`)
 
-func oracleCheckSchema(table oracleSchemaTable, actual []oracleColumnMetadata) error {
+func oracleCheckSchema(table oracleSchemaTable, actual map[string]oracleColumnMetadata) error {
 	conflict := func() error {
 		return fmt.Errorf("qimai oracle schema conflict for %s; existing table was preserved", table.name)
 	}
@@ -185,14 +262,23 @@ func oracleCheckSchema(table oracleSchemaTable, actual []oracleColumnMetadata) e
 		return conflict()
 	}
 	for i, col := range table.columns {
-		got := actual[i]
+		got := actual[col.name]
+		// Older installations can acquire the two push columns separately.
+		// The pre-existing column order remains part of the base schema.
+		if !col.addIfMissing && got.position != i {
+			return conflict()
+		}
 		if got.name != col.name || (col.notNull && got.nullable != "N") || (!col.notNull && got.nullable != "Y") {
 			return conflict()
 		}
 		if col.identity != (got.identity == "YES") {
 			return conflict()
 		}
-		if col.defaultSQL != "" && strings.ToUpper(strings.TrimSpace(got.defaultSQL.String)) != col.defaultSQL {
+		gotDefault := strings.ToUpper(strings.TrimSpace(got.defaultSQL.String))
+		if col.defaultSQL != "" && gotDefault != col.defaultSQL {
+			return conflict()
+		}
+		if col.name == "PUSH_LOG_ID" && gotDefault != "" && gotDefault != "NULL" {
 			return conflict()
 		}
 		switch col.ddl {
@@ -294,9 +380,17 @@ func oracleWriteComments(ctx context.Context, tx *sql.Tx, table oracleSchemaTabl
 		return oracleError("comment qimai table", err)
 	}
 	for _, col := range table.columns {
-		if _, err := tx.ExecContext(ctx, "COMMENT ON COLUMN "+table.name+"."+col.name+" IS "+quote(col.comment)); err != nil {
-			return oracleError("comment qimai column", err)
+		if err := oracleCommentColumn(ctx, tx, table.name, col); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func oracleCommentColumn(ctx context.Context, tx *sql.Tx, table string, col oracleSchemaColumn) error {
+	_, err := tx.ExecContext(ctx, "COMMENT ON COLUMN "+table+"."+col.name+" IS '"+strings.ReplaceAll(col.comment, "'", "''")+"'")
+	if err != nil {
+		return oracleError("comment qimai column", err)
 	}
 	return nil
 }

@@ -129,6 +129,9 @@ func TestOraclePublishMergesBothTablesInOneCommit(t *testing.T) {
 	for _, event := range state.events {
 		if strings.HasPrefix(event, "MERGE INTO ") {
 			merges++
+			if strings.Contains(event, "IS_PUSHED") || strings.Contains(event, "PUSH_LOG_ID") {
+				t.Fatalf("merge touched push metadata: %s", event)
+			}
 			matched, inserted, ok := strings.Cut(event, " WHEN NOT MATCHED THEN INSERT ")
 			if !ok || strings.Contains(matched, "target.ID =") || strings.Contains(matched, "target.CREATED_AT =") {
 				t.Fatalf("merge changed immutable audit columns: %s", event)
