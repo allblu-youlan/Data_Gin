@@ -5,14 +5,18 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"gin-biz-web-api/config"
 	"github.com/godror/godror"
+	mssql "github.com/microsoft/go-mssqldb"
 )
 
 func TestSQLServerConnectionURLEscapesCredentialsAndVerifiesTLS(t *testing.T) {
@@ -32,6 +36,40 @@ func TestSQLServerConnectionURLEscapesCredentialsAndVerifiesTLS(t *testing.T) {
 	}
 	if parsed.Scheme != "sqlserver" || parsed.Query().Get("encrypt") != "true" || parsed.Query().Get("TrustServerCertificate") != "false" {
 		t.Fatal("connection URL does not require encrypted, verified TLS")
+	}
+}
+
+func TestOpenSQLServerSourceIdentifiesConnectDeadline(t *testing.T) {
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	_, err := OpenSQLServerSource(ctx, config.QimaiSQLServerConfig{
+		Host: "localhost", Port: 1433, Database: "private-db", Username: "private-user", Password: "private-password",
+	})
+	if !errors.Is(err, context.DeadlineExceeded) || err.Error() != "connect to qimai SQL Server: deadline_exceeded" {
+		t.Fatalf("unexpected connect diagnostic: %v", err)
+	}
+}
+
+func TestSQLServerConnectionClassRedactsDriverDetails(t *testing.T) {
+	for _, test := range []struct {
+		cause error
+		want  string
+	}{
+		{&net.DNSError{Name: "private-host"}, "dns_error"},
+		{fmt.Errorf("unable to open tcp connection with host 'private-host': %w", syscall.ECONNREFUSED), "connection_refused"},
+		{fmt.Errorf("dial tcp private-host: %w", syscall.EHOSTUNREACH), "network_unreachable"},
+		{syscall.ENETUNREACH, "network_unreachable"},
+		{errors.New("TLS Handshake failed: tls: failed to verify certificate: x509: certificate signed by unknown authority"), "tls_certificate_untrusted"},
+		{errors.New("TLS Handshake failed: tls: failed to verify certificate: x509: certificate is valid for private-host"), "tls_certificate_invalid"},
+		{errors.New("TLS Handshake failed: private-detail"), "tls_handshake_failed"},
+		{errors.New("server does not support encryption"), "tls_encryption_unsupported"},
+		{mssql.Error{Number: 18456, State: 1, Message: "login failed for private-user"}, "sqlserver_18456_state_1"},
+		{mssql.Error{Number: 4060, Message: "cannot open private-db"}, "sqlserver_4060_state_0"},
+		{errors.New("private-connection-string"), "operation_failed"},
+	} {
+		if got := sqlServerConnectionClass(test.cause); got != test.want {
+			t.Errorf("connection class = %q, want %q", got, test.want)
+		}
 	}
 }
 

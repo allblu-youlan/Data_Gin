@@ -3,15 +3,18 @@ package qimaisync
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 
 	"gin-biz-web-api/config"
+	"gin-biz-web-api/pkg/database"
 
 	_ "github.com/microsoft/go-mssqldb"
 )
@@ -41,9 +44,44 @@ func OpenSQLServerSource(ctx context.Context, cfg config.QimaiSQLServerConfig) (
 	defer cancel()
 	if err := db.PingContext(pingCtx); err != nil {
 		_ = db.Close()
-		return nil, qimaiSourceFailure(pingCtx, "connect to qimai SQL Server", err)
+		cause := errors.Join(err, pingCtx.Err())
+		return nil, qimaiSourceError{message: "connect to qimai SQL Server: " + sqlServerConnectionClass(cause), cause: cause}
 	}
 	return &SQLServerSource{db: db}, nil
+}
+
+func sqlServerConnectionClass(err error) string {
+	var serverError interface {
+		SQLErrorNumber() int32
+		SQLErrorState() uint8
+	}
+	if errors.As(err, &serverError) {
+		return fmt.Sprintf("sqlserver_%d_state_%d", serverError.SQLErrorNumber(), serverError.SQLErrorState())
+	}
+	var dnsError *net.DNSError
+	if errors.As(err, &dnsError) {
+		return "dns_error"
+	}
+	// go-mssqldb v1.9.4 formats TDS 7.x handshake errors as text, losing
+	// the x509 error type. Only return fixed categories from those messages.
+	detail := err.Error()
+	switch {
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+		return "network_unreachable"
+	case strings.HasPrefix(detail, "TLS Handshake failed:"):
+		switch {
+		case strings.Contains(detail, "x509: certificate signed by unknown authority"):
+			return "tls_certificate_untrusted"
+		case strings.Contains(detail, "x509:"):
+			return "tls_certificate_invalid"
+		default:
+			return "tls_handshake_failed"
+		}
+	case detail == "server does not support encryption", detail == "encrypt negotiation failed":
+		return "tls_encryption_unsupported"
+	default:
+		return database.FailureClass(err)
+	}
 }
 
 func sqlServerConnectionURL(cfg config.QimaiSQLServerConfig) (string, error) {
