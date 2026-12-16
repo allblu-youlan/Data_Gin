@@ -58,6 +58,8 @@ func setupScheduler() {
 	registerOfficePushScheduledTasks(scheduler)
 	registerFeishuMentionScheduledTasks(scheduler)
 	registerTableEmailScheduledTasks(scheduler)
+	qimaiConfig := qimaiSyncConfig()
+	registerQimaiSyncSchedule(scheduler, qimaiConfig.Enabled, qimaiConfig.Timeout)
 
 	if err := queueRuntime.startScheduler(scheduler); err != nil {
 		console.Warning("Scheduler Failed: %v", err)
