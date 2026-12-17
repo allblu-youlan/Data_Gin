@@ -20,7 +20,7 @@ func TestListPendingUsesBoundSourceFiltersAndStableCursor(t *testing.T) {
 			ready := false
 			ts := time.Date(2026, 12, 1, 12, 15, 0, 0, time.UTC)
 			state := &oracleTestDB{query: func(query string, args []driver.NamedValue) ([][]driver.Value, error) {
-				for _, want := range []string{"FROM " + tc.table, tc.business + " AS BUSINESS_NO", tc.amount, tc.completed, "WHERE IS_PUSHED = 0 AND STORE_CODE = :1 AND " + tc.status + " = :2 AND ID > :3", "EXISTS (SELECT 1 FROM QIMAI_SYNC_RUN WHERE RUN_ID = :4 AND STATUS = :5)", "ORDER BY ID FETCH FIRST :6 ROWS ONLY"} {
+				for _, want := range []string{"FROM " + tc.table, tc.business + " AS BUSINESS_NO", tc.amount, tc.completed + " IS NOT NULL OR PUSH_LOG_ID IS NOT NULL", "PUSH_LOG_ID, ROW_HASH FROM", "WHERE IS_PUSHED = 0 AND STORE_CODE = :1 AND " + tc.status + " = :2 AND ID > :3", "EXISTS (SELECT 1 FROM QIMAI_SYNC_RUN WHERE RUN_ID = :4 AND STATUS = :5)", "ORDER BY ID FETCH FIRST :6 ROWS ONLY"} {
 					if !strings.Contains(query, want) {
 						t.Fatalf("missing %q in %q", want, query)
 					}
@@ -34,7 +34,7 @@ func TestListPendingUsesBoundSourceFiltersAndStableCursor(t *testing.T) {
 				if !ready {
 					return nil, nil
 				}
-				return [][]driver.Value{{int64(9), "store", "SHOP-01", "s1", "o1", nil, int64(100), nil, nil}, {int64(11), "store", "SHOP-01", "r2", "o2", "original", int64(200), ts, int64(101)}}, nil
+				return [][]driver.Value{{int64(9), "store", "SHOP-01", "s1", "o1", nil, int64(100), nil, int64(51), "version-a"}, {int64(11), "store", "SHOP-01", "r2", "o2", "original", int64(200), ts, int64(101), "version-b"}}, nil
 			}}
 			store := newOracleTestStore(t, state)
 			rows, err := store.ListPending(t.Context(), tc.kind, "SHOP-01", "30", 8, 2)
@@ -46,10 +46,10 @@ func TestListPendingUsesBoundSourceFiltersAndStableCursor(t *testing.T) {
 			if err != nil || len(rows) != 2 {
 				t.Fatalf("pending rows: %v %v", rows, err)
 			}
-			if !rows[0].CompletedAt.IsZero() || rows[0].PushLogID != 0 || rows[0].OriginalOrderNo != "" {
+			if !rows[0].CompletedAt.IsZero() || rows[0].PushLogID != 51 || rows[0].RowHash != "version-a" || rows[0].OriginalOrderNo != "" {
 				t.Fatalf("nullable: %+v", rows[0])
 			}
-			want := DeliveryRow{Kind: tc.kind, ID: 11, StoreID: "store", StoreCode: "SHOP-01", BusinessNo: "r2", OrderNo: "o2", OriginalOrderNo: "original", AmountFen: 200, CompletedAt: ts, PushLogID: 101}
+			want := DeliveryRow{Kind: tc.kind, ID: 11, StoreID: "store", StoreCode: "SHOP-01", BusinessNo: "r2", OrderNo: "o2", OriginalOrderNo: "original", AmountFen: 200, CompletedAt: ts, PushLogID: 101, RowHash: "version-b"}
 			if rows[1] != want {
 				t.Fatalf("mapping: %+v", rows[1])
 			}
@@ -69,7 +69,7 @@ func TestListPendingRejectsUnknownSourceAndBlankFilters(t *testing.T) {
 }
 
 func TestDeliveryAttemptOwnershipAndCompletion(t *testing.T) {
-	row := DeliveryRow{Kind: RefundDelivery, ID: 9, StoreID: "S", BusinessNo: "R"}
+	row := DeliveryRow{Kind: RefundDelivery, ID: 9, StoreID: "S", BusinessNo: "R", RowHash: "version-a", CompletedAt: time.Now()}
 	var active uint
 	var affected int64
 	done := false
@@ -80,10 +80,22 @@ func TestDeliveryAttemptOwnershipAndCompletion(t *testing.T) {
 				t.Fatal(query)
 			}
 		}
-		if len(args) != 5 || args[1].Value != row.ID || args[2].Value != row.StoreID || args[3].Value != row.BusinessNo {
+		if args[1].Value != row.ID || args[2].Value != row.StoreID || args[3].Value != row.BusinessNo {
 			t.Fatalf("invalid key: %#v", args)
 		}
 		affected = 0
+		if strings.Contains(query, ", IS_PUSHED = 1") {
+			if len(args) != 5 || strings.Contains(query, "ROW_HASH") || strings.Contains(query, "REFUND_PROCESSED_AT IS NOT NULL") {
+				t.Fatal("completion must only depend on ownership", query, args)
+			}
+		} else {
+			if !strings.Contains(query, "AND ROW_HASH = :6 AND REFUND_PROCESSED_AT IS NOT NULL") || len(args) != 6 {
+				t.Fatal("missing source version or eligibility check on claim", query, args)
+			}
+			if args[5].Value != "version-a" {
+				return nil
+			}
+		}
 		if !done && args[4].Value.(uint) == active {
 			affected = 1
 			active = args[0].Value.(uint)
@@ -92,6 +104,16 @@ func TestDeliveryAttemptOwnershipAndCompletion(t *testing.T) {
 		return nil
 	}
 	store := newOracleTestStore(t, state)
+	stale := row
+	stale.RowHash = "older-version"
+	if won, err := store.BindPushLog(t.Context(), stale, 8); won || err != nil {
+		t.Fatalf("stale row won claim: %t %v", won, err)
+	}
+	unready := row
+	unready.CompletedAt = time.Time{}
+	if won, err := store.BindPushLog(t.Context(), unready, 8); won || err != nil {
+		t.Fatalf("claimed row without processing time: %t %v", won, err)
+	}
 	for _, step := range []struct {
 		name              string
 		update            func(context.Context, DeliveryRow, uint) (bool, error)

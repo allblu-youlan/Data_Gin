@@ -22,6 +22,7 @@ type DeliveryRow struct {
 	AmountFen                                                int64
 	CompletedAt                                              time.Time
 	PushLogID                                                uint
+	RowHash                                                  string
 }
 
 type deliveryColumns struct {
@@ -50,8 +51,9 @@ func (s *OracleStore) ListPending(ctx context.Context, kind DeliveryKind, storeC
 	if storeCode == "" || status == "" || afterID < 0 || limit <= 0 {
 		return nil, errors.New("missing or invalid qimai delivery filter")
 	}
-	query := "SELECT ID, STORE_ID, STORE_CODE, " + cols.key + " AS BUSINESS_NO, ORDER_NO, " + cols.originalOrderNo + ", " + cols.amount + ", " + cols.completedAt + ", PUSH_LOG_ID FROM " + cols.table +
+	query := "SELECT ID, STORE_ID, STORE_CODE, " + cols.key + " AS BUSINESS_NO, ORDER_NO, " + cols.originalOrderNo + ", " + cols.amount + ", " + cols.completedAt + ", PUSH_LOG_ID, ROW_HASH FROM " + cols.table +
 		" WHERE IS_PUSHED = 0 AND STORE_CODE = :1 AND " + cols.status + " = :2 AND ID > :3 AND " + cols.amount + " IS NOT NULL" +
+		" AND (" + cols.completedAt + " IS NOT NULL OR PUSH_LOG_ID IS NOT NULL)" +
 		" AND EXISTS (SELECT 1 FROM QIMAI_SYNC_RUN WHERE RUN_ID = :4 AND STATUS = :5) ORDER BY ID FETCH FIRST :6 ROWS ONLY"
 	tx, err := s.begin(ctx)
 	if err != nil {
@@ -69,7 +71,7 @@ func (s *OracleStore) ListPending(ctx context.Context, kind DeliveryKind, storeC
 		var original, orderNo sql.NullString
 		var completedAt sql.NullTime
 		var logID sql.NullInt64
-		if err := rows.Scan(&row.ID, &row.StoreID, &row.StoreCode, &row.BusinessNo, &orderNo, &original, &row.AmountFen, &completedAt, &logID); err != nil {
+		if err := rows.Scan(&row.ID, &row.StoreID, &row.StoreCode, &row.BusinessNo, &orderNo, &original, &row.AmountFen, &completedAt, &logID, &row.RowHash); err != nil {
 			return nil, oracleError("read pending qimai delivery", err)
 		}
 		row.OrderNo = orderNo.String
@@ -90,15 +92,21 @@ func (s *OracleStore) BindPushLog(ctx context.Context, row DeliveryRow, logID ui
 	if logID == row.PushLogID {
 		return false, errors.New("qimai attempt must have a new log id")
 	}
-	return s.updateDelivery(ctx, row, "PUSH_LOG_ID = :1", logID, row.PushLogID)
+	if row.CompletedAt.IsZero() {
+		return false, nil
+	}
+	if row.RowHash == "" {
+		return false, errors.New("missing qimai delivery row hash")
+	}
+	return s.updateDelivery(ctx, row, logID, false)
 }
 
 // CompletePush records a terminal outcome only while logID still owns this row.
 func (s *OracleStore) CompletePush(ctx context.Context, row DeliveryRow, logID uint) (bool, error) {
-	return s.updateDelivery(ctx, row, "PUSH_LOG_ID = :1, IS_PUSHED = 1", logID, logID)
+	return s.updateDelivery(ctx, row, logID, true)
 }
 
-func (s *OracleStore) updateDelivery(ctx context.Context, row DeliveryRow, set string, logID, previousID uint) (bool, error) {
+func (s *OracleStore) updateDelivery(ctx context.Context, row DeliveryRow, logID uint, complete bool) (bool, error) {
 	cols, err := columnsForDelivery(row.Kind)
 	if err != nil {
 		return false, err
@@ -106,14 +114,27 @@ func (s *OracleStore) updateDelivery(ctx context.Context, row DeliveryRow, set s
 	if row.ID < 1 || row.StoreID == "" || row.BusinessNo == "" || logID == 0 {
 		return false, errors.New("missing qimai delivery identity")
 	}
+	previousID := row.PushLogID
+	set := "PUSH_LOG_ID = :1"
+	if complete {
+		set += ", IS_PUSHED = 1"
+		previousID = logID
+	}
 	query := "UPDATE " + cols.table + " SET " + set +
 		" WHERE ID = :2 AND STORE_ID = :3 AND " + cols.key + " = :4 AND IS_PUSHED = 0 AND NVL(PUSH_LOG_ID, 0) = :5"
+	args := []any{logID, row.ID, row.StoreID, row.BusinessNo, previousID}
+	if !complete {
+		// MERGE changes ROW_HASH when any source field changes, including
+		// eligibility, the monetary amount and the transaction timestamp.
+		query += " AND ROW_HASH = :6 AND " + cols.completedAt + " IS NOT NULL"
+		args = append(args, row.RowHash)
+	}
 	tx, err := s.begin(ctx)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, query, logID, row.ID, row.StoreID, row.BusinessNo, previousID)
+	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return false, oracleError("update qimai delivery", err)
 	}
