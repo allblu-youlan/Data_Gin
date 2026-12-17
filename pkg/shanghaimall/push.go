@@ -9,6 +9,8 @@ func Push(ctx context.Context, target Target, order RetailOrder) (*PushResult, e
 	switch target {
 	case TargetJialiCheng:
 		return PushJialiCheng(ctx, order)
+	case TargetHangzhouKerryAllblu:
+		return PushHangzhouKerryAllblu(ctx, order)
 	case TargetPanlong:
 		return PushPanlong(ctx, order)
 	case TargetQiantan:

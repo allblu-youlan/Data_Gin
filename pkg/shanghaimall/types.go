@@ -10,12 +10,13 @@ import (
 type Target string
 
 const (
-	TargetJialiCheng   Target = "jialicheng"
-	TargetPanlong      Target = "panlong"
-	TargetQiantan      Target = "qiantan"
-	TargetShangsheng   Target = "shangsheng"
-	TargetXinjiaCenter Target = "xinjia_center"
-	TargetXintiandi    Target = "xintiandi"
+	TargetJialiCheng          Target = "jialicheng"
+	TargetHangzhouKerryAllblu Target = "hangzhou_kerry_allblu"
+	TargetPanlong             Target = "panlong"
+	TargetQiantan             Target = "qiantan"
+	TargetShangsheng          Target = "shangsheng"
+	TargetXinjiaCenter        Target = "xinjia_center"
+	TargetXintiandi           Target = "xintiandi"
 )
 
 type RetailOrder struct {
