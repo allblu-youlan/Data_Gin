@@ -28,12 +28,13 @@ func (dao *DeliveryLogDAO) FinishQimaiAttempt(ctx context.Context, attempt *mode
 	return nil
 }
 
-// SuccessfulQimaiAttempts looks up one page of bound attempts in one DB query.
-func (dao *DeliveryLogDAO) SuccessfulQimaiAttempts(ctx context.Context, target, kind string, ids []uint) (map[uint]model.DeliveryLog, error) {
+// QimaiBoundAttempts includes every existing bound ID, even when its source or
+// target differs. Such a log must never be mistaken for a deleted attempt.
+func (dao *DeliveryLogDAO) QimaiBoundAttempts(ctx context.Context, ids []uint) (map[uint]model.DeliveryLog, error) {
 	var logs []model.DeliveryLog
 	if len(ids) > 0 {
-		err := dao.db.WithContext(ctx).Select("id", "clean_record_id", "business_key").
-			Where("id IN ? AND source_code = ? AND destination_code = ? AND dataset_kind = ? AND status = ? AND success = ?", ids, "qimai_order", target, kind, "success", true).
+		err := dao.db.WithContext(ctx).Select("id", "clean_record_id", "business_key", "source_code", "destination_code", "dataset_kind", "status", "success").
+			Where("id IN ?", ids).
 			Find(&logs).Error
 		if err != nil {
 			return nil, err

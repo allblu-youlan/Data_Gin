@@ -26,7 +26,7 @@ type qimaiOrderStore interface {
 
 type qimaiAttemptLogs interface {
 	Create(context.Context, *model.DeliveryLog) (uint, error)
-	SuccessfulQimaiAttempts(context.Context, string, string, []uint) (map[uint]model.DeliveryLog, error)
+	QimaiBoundAttempts(context.Context, []uint) (map[uint]model.DeliveryLog, error)
 	FinishQimaiAttempt(context.Context, *model.DeliveryLog) error
 }
 
@@ -96,21 +96,27 @@ func (s *qimaiMallDelivery) scan(ctx context.Context, kind qimaisync.DeliveryKin
 				bound = append(bound, row.PushLogID)
 			}
 		}
-		confirmed, err := s.logs.SuccessfulQimaiAttempts(ctx, s.target.Code, string(kind), bound)
+		attempts, err := s.logs.QimaiBoundAttempts(ctx, bound)
 		if err != nil {
 			return err
 		}
 		for _, row := range rows {
 			cursor = row.ID
 			if row.PushLogID != 0 {
-				// A durable success can repair a lost Oracle acknowledgement. Every
-				// other bound attempt (including an unknown reply) is held for review.
-				if l, ok := confirmed[row.PushLogID]; ok && l.CleanRecordID == uint(row.ID) && l.BusinessKey == row.BusinessNo {
-					if _, err := s.store.CompletePush(ctx, row, row.PushLogID); err != nil {
-						return err
+				if l, exists := attempts[row.PushLogID]; exists {
+					// Keep all existing attempts held; only a matching durable success
+					// can repair its Oracle acknowledgement without sending again.
+					if l.Success && l.Status == "success" && l.SourceCode == "qimai_order" &&
+						l.DestinationCode == s.target.Code && l.DatasetKind == string(kind) &&
+						l.CleanRecordID == uint(row.ID) && l.BusinessKey == row.BusinessNo {
+						if _, err := s.store.CompletePush(ctx, row, row.PushLogID); err != nil {
+							return err
+						}
 					}
+					continue
 				}
-				continue
+				// A deleted log resumes the normal eligibility/skip-policy path.
+				// BindPushLog replaces its original binding through the existing CAS.
 			}
 			position++
 			if err := s.deliver(ctx, row, policy.ShouldSkip(position), totals); err != nil {

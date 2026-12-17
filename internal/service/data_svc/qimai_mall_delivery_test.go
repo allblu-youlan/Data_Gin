@@ -18,6 +18,7 @@ type qimaiDeliveryFixture struct {
 	logs     map[uint]model.DeliveryLog
 	complete map[int64]bool
 	sends    []send.QimaiMallOrder
+	bindings []qimaisync.DeliveryRow
 	failAck  bool
 }
 
@@ -34,6 +35,7 @@ func (f *qimaiDeliveryFixture) ListPending(_ context.Context, kind qimaisync.Del
 	return rows, nil
 }
 func (f *qimaiDeliveryFixture) BindPushLog(_ context.Context, row qimaisync.DeliveryRow, id uint) (bool, error) {
+	f.bindings = append(f.bindings, row)
 	for i := range f.rows {
 		r := &f.rows[i]
 		if r.ID == row.ID && r.PushLogID == row.PushLogID {
@@ -42,6 +44,88 @@ func (f *qimaiDeliveryFixture) BindPushLog(_ context.Context, row qimaisync.Deli
 		}
 	}
 	return false, nil
+}
+
+func TestQimaiMallDeliveryRecoversDeletedLogUsingOriginalBinding(t *testing.T) {
+	f := qimaiDeliveryFixture{
+		rows: []qimaisync.DeliveryRow{{ID: 8, StoreID: "store", StoreCode: "configured", Kind: qimaisync.SaleDelivery,
+			BusinessNo: "D00325985056315822080", OrderNo: "D00325985056315822080", PushLogID: 55413, AmountFen: 6800, CompletedAt: time.Now()}},
+		logs: map[uint]model.DeliveryLog{}, complete: map[int64]bool{},
+	}
+	s := qimaiMallDelivery{store: &f, logs: &f, target: config.QimaiMallTarget{Code: "kerry", ShopCode: "configured"},
+		notify: func(context.Context, config.QimaiMallTarget, string) error { return nil },
+		send: func(_ context.Context, _ config.QimaiMallTarget, order send.QimaiMallOrder) (*send.SalesDataResult, error) {
+			f.sends = append(f.sends, order)
+			return &send.SalesDataResult{Success: true}, nil
+		},
+	}
+	var counts qimaiCounts
+	if err := s.scan(t.Context(), qimaisync.SaleDelivery, "70", 100, orderpush.SkipPolicy{}, &counts); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sends) != 1 || counts.success != 1 || !f.complete[8] || len(f.bindings) != 1 || f.bindings[0].PushLogID != 55413 {
+		t.Fatalf("deleted log was not recovered through its original CAS binding: sends=%d counts=%+v completed=%v bindings=%+v", len(f.sends), counts, f.complete, f.bindings)
+	}
+	if f.sends[0].OrderNo != "D00325985056315822080" || f.sends[0].TransactionSerial == 0 || f.rows[0].PushLogID == 55413 || f.logs[f.rows[0].PushLogID].Status != "success" {
+		t.Fatalf("new attempt lost its identity or audit: order=%+v row=%+v logs=%+v", f.sends[0], f.rows[0], f.logs)
+	}
+}
+
+func TestQimaiMallDeletedLogsStillUseNormalSkipPolicy(t *testing.T) {
+	f := qimaiDeliveryFixture{logs: map[uint]model.DeliveryLog{}, complete: map[int64]bool{}}
+	for i, doc := range []string{"SALE-1", "SALE-2"} {
+		f.rows = append(f.rows, qimaisync.DeliveryRow{ID: int64(i + 1), StoreID: "store", StoreCode: "configured", Kind: qimaisync.SaleDelivery,
+			BusinessNo: doc, OrderNo: doc, PushLogID: uint(55413 + i), AmountFen: 100, CompletedAt: time.Now()})
+	}
+	s := qimaiMallDelivery{store: &f, logs: &f, target: config.QimaiMallTarget{Code: "kerry", ShopCode: "configured"},
+		notify: func(context.Context, config.QimaiMallTarget, string) error { return nil },
+		send: func(_ context.Context, _ config.QimaiMallTarget, order send.QimaiMallOrder) (*send.SalesDataResult, error) {
+			f.sends = append(f.sends, order)
+			return &send.SalesDataResult{Success: true}, nil
+		},
+	}
+	var counts qimaiCounts
+	if err := s.scan(t.Context(), qimaisync.SaleDelivery, "70", 1, orderpush.SkipPolicy{Cycle: 2, Skip: 1}, &counts); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sends) != 1 || counts.success != 1 || counts.skipped != 1 || f.logs[2].Status != "skipped" || f.complete[2] {
+		t.Fatalf("deleted-log recovery bypassed normal skip policy: sends=%d counts=%+v logs=%+v", len(f.sends), counts, f.logs)
+	}
+}
+
+func TestQimaiMallDeliveryHoldsExistingUnknownAndMismatchedLogs(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		unrelated bool
+	}{
+		{name: "unknown"}, {name: "unrelated successful log", unrelated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previous := model.DeliveryLog{SourceCode: "qimai_order", DestinationCode: "kerry", DatasetKind: "sale", CleanRecordID: 8, BusinessKey: "SALE-8", Status: "unknown"}
+			previous.ID = 1
+			if tc.unrelated {
+				previous.SourceCode, previous.DestinationCode, previous.DatasetKind, previous.Status, previous.Success = "bojun_order", "jialicheng", "retail_order", "success", true
+			}
+			f := qimaiDeliveryFixture{
+				rows: []qimaisync.DeliveryRow{{ID: 8, StoreCode: "configured", Kind: qimaisync.SaleDelivery, BusinessNo: "SALE-8", OrderNo: "SALE-8", PushLogID: 1, CompletedAt: time.Now()}},
+				logs: map[uint]model.DeliveryLog{1: previous}, complete: map[int64]bool{},
+			}
+			s := qimaiMallDelivery{store: &f, logs: &f, target: config.QimaiMallTarget{Code: "kerry", ShopCode: "configured"},
+				notify: func(context.Context, config.QimaiMallTarget, string) error { return nil },
+				send: func(context.Context, config.QimaiMallTarget, send.QimaiMallOrder) (*send.SalesDataResult, error) {
+					t.Fatal("existing log was treated as deleted and resent")
+					return nil, nil
+				},
+			}
+			var counts qimaiCounts
+			if err := s.scan(t.Context(), qimaisync.SaleDelivery, "70", 100, orderpush.SkipPolicy{}, &counts); err != nil {
+				t.Fatal(err)
+			}
+			if len(f.logs) != 1 || len(f.bindings) != 0 || len(f.complete) != 0 {
+				t.Fatalf("existing bound log was modified: logs=%+v bindings=%+v complete=%v", f.logs, f.bindings, f.complete)
+			}
+		})
+	}
 }
 func (f *qimaiDeliveryFixture) CompletePush(_ context.Context, row qimaisync.DeliveryRow, id uint) (bool, error) {
 	if f.failAck {
@@ -60,10 +144,10 @@ func (f *qimaiDeliveryFixture) FinishQimaiAttempt(_ context.Context, l *model.De
 	f.logs[l.ID] = *l
 	return nil
 }
-func (f *qimaiDeliveryFixture) SuccessfulQimaiAttempts(_ context.Context, target, kind string, ids []uint) (map[uint]model.DeliveryLog, error) {
+func (f *qimaiDeliveryFixture) QimaiBoundAttempts(_ context.Context, ids []uint) (map[uint]model.DeliveryLog, error) {
 	result := map[uint]model.DeliveryLog{}
 	for _, id := range ids {
-		if l := f.logs[id]; l.Success && l.DestinationCode == target && l.DatasetKind == kind {
+		if l, exists := f.logs[id]; exists {
 			result[id] = l
 		}
 	}
