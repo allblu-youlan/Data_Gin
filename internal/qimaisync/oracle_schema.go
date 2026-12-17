@@ -54,6 +54,11 @@ func (s *OracleStore) Initialize(ctx context.Context) error {
 		if err := oracleEnsureTable(ctx, tx, table, columns); err != nil {
 			return err
 		}
+		if s.deliveryEnabled && table.pushCheckName != "" {
+			if err := ensureDeliveryIndex(ctx, tx, table.name); err != nil {
+				return err
+			}
+		}
 		if created {
 			if err := oracleWriteComments(ctx, tx, table); err != nil {
 				return err

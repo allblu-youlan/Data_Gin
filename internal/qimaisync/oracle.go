@@ -308,7 +308,7 @@ func (s *OracleStore) Cleanup(ctx context.Context) error {
 			return oracleError("clean qimai stage", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM QIMAI_SYNC_RUN WHERE (FINISHED_AT < SYSTIMESTAMP - INTERVAL '7' DAY AND STATUS IN ('SUCCESS', 'FAILED')) OR (STATUS = 'RUNNING' AND STARTED_AT < SYSTIMESTAMP - INTERVAL '7' DAY)`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM QIMAI_SYNC_RUN WHERE RUN_ID <> :1 AND ((FINISHED_AT < SYSTIMESTAMP - INTERVAL '7' DAY AND STATUS IN ('SUCCESS', 'FAILED')) OR (STATUS = 'RUNNING' AND STARTED_AT < SYSTIMESTAMP - INTERVAL '7' DAY))`, deliveryMarkerID); err != nil {
 		return oracleError("clean qimai sync runs", err)
 	}
 	if err := tx.Commit(); err != nil {

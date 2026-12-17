@@ -259,7 +259,14 @@ func TestOracleInitializeUpgradesExistingPushColumns(t *testing.T) {
 }
 
 func TestOracleCleanupOnlyDeletesCompletedInternalData(t *testing.T) {
-	state := &oracleTestDB{}
+	state := &oracleTestDB{exec: func(query string, args []driver.NamedValue) error {
+		if strings.HasPrefix(query, "DELETE FROM QIMAI_SYNC_RUN") {
+			if !strings.Contains(query, "WHERE RUN_ID <> :1 AND ((") || len(args) != 1 || args[0].Value != deliveryMarkerID {
+				t.Fatalf("delivery marker exposed to history cleanup: %s", query)
+			}
+		}
+		return nil
+	}}
 	if err := newOracleTestStore(t, state).Cleanup(context.Background()); err != nil {
 		t.Fatal(err)
 	}
