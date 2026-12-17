@@ -192,3 +192,61 @@ func (s *qimaiMallDelivery) deliver(ctx context.Context, row qimaisync.DeliveryR
 	}
 	return nil
 }
+
+// retryQimaiDeliveryLog is called only by the authenticated single-log retry action.
+// Ambiguous network outcomes and in-flight attempts must be reconciled at the mall.
+func retryQimaiDeliveryLog(ctx context.Context, previous *model.DeliveryLog) (*DeliveryLogRetryResult, error) {
+	if previous.Status != "rejected" && previous.Status != "not_sent" {
+		return nil, fmt.Errorf("企迈日志 %d 状态 %s 不支持直接重发", previous.ID, previous.Status)
+	}
+	cfg, err := config.LoadQimaiSyncConfig()
+	if err != nil {
+		return nil, err
+	}
+	if !cfg.DeliveryEnabled {
+		return nil, errors.New("企迈表推送未启用")
+	}
+	for _, target := range cfg.DeliveryTargets {
+		if target.Code != previous.DestinationCode {
+			continue
+		}
+		store, err := qimaisync.OpenOracleStore(ctx, cfg.Oracle)
+		if err != nil {
+			return nil, err
+		}
+		defer store.Close()
+		service := qimaiMallDelivery{store: store, logs: data_dao.NewDeliveryLogDAO(), send: send.SendQimaiMallOrder, notify: send.NotifyQimaiMall, target: target, trace: uuid.NewString()}
+		return service.retry(ctx, previous)
+	}
+	return nil, fmt.Errorf("企迈商场 %s 已移除", previous.DestinationCode)
+}
+
+func (s *qimaiMallDelivery) retry(ctx context.Context, previous *model.DeliveryLog) (*DeliveryLogRetryResult, error) {
+	if previous.CleanRecordID == 0 || previous.ID == 0 {
+		return nil, errors.New("企迈推送日志缺少关联记录")
+	}
+	kind := qimaisync.DeliveryKind(previous.DatasetKind)
+	status := s.target.SaleStatus
+	if kind == qimaisync.RefundDelivery {
+		status = s.target.RefundStatus
+	}
+	rows, err := s.store.ListPending(ctx, kind, s.target.ShopCode, status, int64(previous.CleanRecordID)-1, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) != 1 || rows[0].ID != int64(previous.CleanRecordID) || rows[0].BusinessNo != previous.BusinessKey || rows[0].PushLogID != previous.ID {
+		return nil, errors.New("订单状态或推送日志已变更，请刷新后查看")
+	}
+	var counts qimaiCounts
+	if err := s.deliver(ctx, rows[0], false, &counts); err != nil {
+		return nil, err
+	}
+	if counts.success+counts.failed == 0 {
+		return nil, errors.New("该企迈记录已由其他任务领取")
+	}
+	result := &DeliveryLogRetryResult{LogID: previous.ID, SourceCode: previous.SourceCode, BusinessKey: previous.BusinessKey, TargetCode: s.target.Code, TargetName: s.target.Name, Success: counts.success == 1}
+	if !result.Success {
+		result.ErrorMessage = "重试未确认成功，请查看新推送日志"
+	}
+	return result, nil
+}

@@ -229,6 +229,9 @@ func (s *DeliveryService) RetryDeliveryLog(ctx context.Context, id uint) (*Deliv
 	if log.Success {
 		return nil, fmt.Errorf("delivery log %d is already successful", id)
 	}
+	if log.SourceCode == "qimai_order" && (log.DatasetKind == "sale" || log.DatasetKind == "refund") {
+		return retryQimaiDeliveryLog(ctx, log)
+	}
 	if !isBojunOrderDeliveryLog(log) {
 		return nil, fmt.Errorf("delivery log %d source %q does not support retry", id, log.SourceCode)
 	}
