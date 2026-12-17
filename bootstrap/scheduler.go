@@ -60,6 +60,7 @@ func setupScheduler() {
 	registerTableEmailScheduledTasks(scheduler)
 	qimaiConfig := qimaiSyncConfig()
 	registerQimaiSyncSchedule(scheduler, qimaiConfig.Enabled, qimaiConfig.Timeout)
+	registerQimaiMallSchedules(scheduler, qimaiConfig)
 
 	if err := queueRuntime.startScheduler(scheduler); err != nil {
 		console.Warning("Scheduler Failed: %v", err)

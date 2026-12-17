@@ -70,6 +70,7 @@ func setupQueueJob() {
 
 	addQueueJob(mux)
 	registerQimaiSyncWorker(mux, qimaiConfig, client)
+	mux.HandleFunc(job.TypeQimaiMallDelivery, qimaiDeliveryHandler(qimaiConfig))
 	registerTableEmailWorkers(mux)
 	// Register even when disabled, so queued tasks pause instead of becoming unknown types.
 	if mentionRuntime.processor != nil {
