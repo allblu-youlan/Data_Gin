@@ -3,6 +3,7 @@ package data_dao
 import (
 	"database/sql"
 	"fmt"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -25,12 +26,12 @@ func TestMonitoringListFiltersUseBoundParameters(t *testing.T) {
 		DestinationCode: "mall-a", SourceCode: "source-a", Success: &success, BusinessKey: "order-1", SentFrom: &start, SentTo: &end,
 	})
 	logStatement := logQuery.Find(&[]model.DeliveryLog{}).Statement
-	for _, fragment := range []string{"NOT (COALESCE(destination_code, '') = ? AND destination_id = 0", "COALESCE(source_code, '') = ?", "COALESCE(dataset_kind, '') = ?", "destination_code = ?", "source_code = ?", "success = ?", "business_key = ?", "sent_at >= ?", "sent_at <= ?"} {
+	for _, fragment := range []string{"NOT (COALESCE(destination_code, '') = ? AND destination_id = 0", "COALESCE(source_code, '') = ?", "COALESCE(dataset_kind, '') = ?", "destination_code = ?", "source_code = ?", "CASE WHEN status IN", "business_key = ?", "sent_at >= ?", "sent_at <= ?"} {
 		if !strings.Contains(logStatement.SQL.String(), fragment) {
 			t.Fatalf("delivery filter SQL missing %q: %s", fragment, logStatement.SQL.String())
 		}
 	}
-	if strings.Contains(logStatement.SQL.String(), "mall-a") || len(logStatement.Vars) != 9 ||
+	if strings.Contains(logStatement.SQL.String(), "mall-a") || len(logStatement.Vars) != 8+len(model.MonitoringDeliveryStatuses())+1+3 ||
 		logStatement.Vars[0] != unmatchedStoreDeliveryCode || logStatement.Vars[1] != bojunOrderDeliverySource ||
 		logStatement.Vars[2] != bojunOrderDeliveryDataset {
 		t.Fatalf("delivery filter SQL did not bind inputs: %s; vars=%v", logStatement.SQL.String(), logStatement.Vars)
@@ -155,4 +156,41 @@ func monitoringDryRunDB(t *testing.T) *gorm.DB {
 		t.Fatalf("open dry-run gorm database: %v", err)
 	}
 	return db
+}
+
+func TestDeliveryStateFiltersMatchLegacyAndNewRows(t *testing.T) {
+	sqlite, err := exec.LookPath("sqlite3")
+	if err != nil {
+		t.Skip("sqlite3 is required to exercise the generated filters")
+	}
+	const fixture = `CREATE TABLE delivery_logs (
+		id INTEGER, status TEXT, success BOOLEAN, response_body TEXT, destination_code TEXT,
+		destination_id INTEGER, source_code TEXT, dataset_kind TEXT
+	);
+	INSERT INTO delivery_logs (id,status,success,response_body) VALUES
+		(1,NULL,1,NULL),(2,'',1,'skipped_by_order_push_policy'),(3,'skipped',0,NULL),
+		(4,'failed',0,NULL),(5,'rejected',0,NULL),(6,'not_sent',0,NULL),(7,'unknown',0,NULL),
+		(8,'sending',0,NULL),(9,'superseded',0,NULL),(10,'success',1,NULL);`
+	db := monitoringDryRunDB(t)
+	yes, no := true, false
+	for _, tc := range []struct {
+		name  string
+		query DeliveryLogListQuery
+		ids   string
+	}{
+		{"positive", DeliveryLogListQuery{Success: &yes}, "1\n10"},
+		{"negative", DeliveryLogListQuery{Success: &no}, "4\n5\n6"},
+		{"skipped", DeliveryLogListQuery{Status: "skipped"}, "2\n3"},
+		{"unknown", DeliveryLogListQuery{Status: "unknown"}, "7"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			query := (&DeliveryLogDAO{db: db}).applyListFilters(db.Table("delivery_logs"), tc.query)
+			statement := query.Select("id").Order("id").Find(&[]int{}).Statement
+			sql := statement.Dialector.Explain(statement.SQL.String(), statement.Vars...)
+			out, err := exec.Command(sqlite, ":memory:", fixture+sql).CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != tc.ids {
+				t.Fatalf("ids %q error %v", out, err)
+			}
+		})
+	}
 }

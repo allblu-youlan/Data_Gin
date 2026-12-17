@@ -25,6 +25,7 @@ export type DeliveryLogListQuery = {
   pageSize: number
   destination?: string
   source?: string
+  status?: string
   success?: '' | 'true' | 'false'
   businessKey?: string
   startTime?: string
@@ -90,6 +91,7 @@ export function buildDeliveryLogListQuery(query: DeliveryLogListQuery) {
   appendText(params, 'destination', query.destination, 100)
   appendText(params, 'source', query.source, 100)
   if (query.success === 'true' || query.success === 'false') params.set('success', query.success)
+  else appendText(params, 'status', query.status, 32)
   appendText(params, 'business_key', query.businessKey, 255)
   appendText(params, 'start_time', query.startTime, 32)
   appendText(params, 'end_time', query.endTime, 32)

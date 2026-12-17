@@ -96,3 +96,28 @@ func TestMonitoringSafeResponsesDoNotExposeSecretsOrRawErrors(t *testing.T) {
 		t.Fatalf("safeDeliveryLogs serialized unsafe result: %s, %v", logJSON, err)
 	}
 }
+
+func TestDeliveryLogMonitoringClassifiesAttempts(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		log    model.DeliveryLog
+		status string
+		retry  bool
+	}{
+		{"skipped", model.DeliveryLog{Status: "skipped"}, "skipped", false},
+		{"legacy skip", model.DeliveryLog{Success: true, ResponseBody: "skipped_by_order_push_policy"}, "skipped", false},
+		{"legacy success", model.DeliveryLog{Success: true}, "success", false},
+		{"legacy bojun", model.DeliveryLog{SourceCode: "bojun_order", CleanRecordID: 4}, "failed", true},
+		{"qimai old", model.DeliveryLog{SourceCode: "qimai_order"}, "failed", false},
+		{"not sent", model.DeliveryLog{SourceCode: "qimai_order", DatasetKind: "refund", CleanRecordID: 4, Status: "not_sent"}, "not_sent", true},
+		{"unknown", model.DeliveryLog{SourceCode: "qimai_order", Status: "unknown"}, "unknown", false},
+		{"suppress untrusted status", model.DeliveryLog{Status: "internal-debug-secret", Success: true}, "success", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := safeDeliveryLogs([]model.DeliveryLog{tc.log})[0]
+			if got.Status != tc.status || got.Retryable != tc.retry {
+				t.Fatalf("status=%s retry=%t", got.Status, got.Retryable)
+			}
+		})
+	}
+}

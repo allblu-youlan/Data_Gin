@@ -1,5 +1,5 @@
 import { formatShanghaiDateTime } from '../dateTime.js'
-import type { DeliveryLog, PipelineRun, StepRun } from './types'
+import type { DeliveryLog, DeliveryStatus, PipelineRun, StepRun } from './types'
 
 function publicText(value: unknown, maximumLength: number) {
   if (typeof value !== 'string') return ''
@@ -72,6 +72,22 @@ export function parseStepRun(value: unknown): StepRun | null {
   }
 }
 
+export const deliveryStatusLabels: Record<DeliveryStatus, string> = {
+  success: '成功', failed: '失败', skipped: '按规则跳过', superseded: '已被其他任务领取',
+  sending: '发送中', unknown: '待核对', rejected: '商场拒绝', not_sent: '未发出',
+}
+
+export function deliveryFailed(status: DeliveryStatus) {
+  return status === 'failed' || status === 'rejected' || status === 'not_sent'
+}
+
+export function deliveryStatusTone(status: DeliveryStatus) {
+  if (deliveryFailed(status)) return 'danger' as const
+  if (status === 'unknown') return 'warning' as const
+  if (status === 'sending') return 'running' as const
+  return monitoringStatusTone(status)
+}
+
 export function parseDeliveryLog(value: unknown): DeliveryLog | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const log = value as Record<string, unknown>
@@ -82,8 +98,11 @@ export function parseDeliveryLog(value: unknown): DeliveryLog | null {
   const retryCount = publicNonNegativeInteger(log.retry_count)
   const httpStatus = publicNonNegativeInteger(log.http_status)
   if (id <= 0 || runID < 0 || destinationID < 0 || cleanRecordID < 0 || retryCount < 0 || httpStatus < 0 || typeof log.success !== 'boolean') return null
+  const status = typeof log.status === 'string' && Object.prototype.hasOwnProperty.call(deliveryStatusLabels, log.status)
+    ? log.status as DeliveryStatus : log.success ? 'success' : 'failed'
+  const retryable = deliveryFailed(status) && (typeof log.retryable === 'boolean' ? log.retryable : log.source_code === 'bojun_order')
   return {
-    id,
+    id, status, retryable,
     trace_id: publicText(log.trace_id, 64),
     run_id: runID,
     source_code: publicText(log.source_code, 100),

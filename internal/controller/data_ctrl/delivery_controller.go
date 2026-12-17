@@ -2,6 +2,7 @@ package data_ctrl
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"gin-biz-web-api/internal/msg"
 	"gin-biz-web-api/internal/requestbody"
 	"gin-biz-web-api/internal/service/data_svc"
+	"gin-biz-web-api/model"
 	"gorm.io/gorm"
 )
 
@@ -332,7 +334,7 @@ func (ctrl *DeliveryController) RunTask(c *gin.Context) {
 
 func (ctrl *DeliveryController) ListLogs(c *gin.Context) {
 	values := c.Request.URL.Query()
-	if !monitoringQueryKeysAllowed(values, "limit", "page", "page_size", "destination", "source", "success", "business_key", "start_time", "end_time") {
+	if !monitoringQueryKeysAllowed(values, "limit", "page", "page_size", "destination", "source", "success", "status", "business_key", "start_time", "end_time") {
 		c.JSON(400, msg.ErrResponseStr("无效的推送日志查询参数"))
 		return
 	}
@@ -352,7 +354,8 @@ func (ctrl *DeliveryController) ListLogs(c *gin.Context) {
 		return
 	}
 	success, err := parseDeliveryLogSuccess(values.Get("success"))
-	if err != nil {
+	status := strings.TrimSpace(values.Get("status"))
+	if err != nil || (status != "" && (success != nil || !slices.Contains(model.MonitoringDeliveryStatuses(), status))) {
 		c.JSON(400, msg.ErrResponseStr("无效的推送日志查询参数"))
 		return
 	}
@@ -380,7 +383,7 @@ func (ctrl *DeliveryController) ListLogs(c *gin.Context) {
 	}
 
 	result, err := ctrl.service.ListDeliveryLogsPage(c.Request.Context(), data_dao.DeliveryLogListQuery{
-		Page: page, PageSize: pageSize, DestinationCode: destination, SourceCode: source, Success: success,
+		Page: page, PageSize: pageSize, DestinationCode: destination, SourceCode: source, Success: success, Status: status,
 		BusinessKey: businessKey, SentFrom: sentFrom, SentTo: sentTo,
 	})
 	if err != nil {
@@ -394,7 +397,7 @@ func (ctrl *DeliveryController) ListLogs(c *gin.Context) {
 }
 
 func isLegacyDeliveryLogQuery(values map[string][]string) bool {
-	for _, key := range []string{"page", "page_size", "destination", "source", "success", "business_key", "start_time", "end_time"} {
+	for _, key := range []string{"page", "page_size", "destination", "source", "success", "status", "business_key", "start_time", "end_time"} {
 		if _, ok := values[key]; ok {
 			return false
 		}

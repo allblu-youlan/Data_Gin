@@ -659,6 +659,7 @@ const (
 
 // DeliveryLogListQuery contains bounded management list filters.
 type DeliveryLogListQuery struct {
+	Status          string
 	Page            int
 	PageSize        int
 	DestinationCode string
@@ -745,8 +746,19 @@ func (dao *DeliveryLogDAO) applyListFilters(query *gorm.DB, params DeliveryLogLi
 	if params.SourceCode != "" {
 		query = query.Where("source_code = ?", params.SourceCode)
 	}
-	if params.Success != nil {
-		query = query.Where("success = ?", *params.Success)
+	if params.Status != "" || params.Success != nil {
+		// Mirror DeliveryLog.MonitoringStatus, including pre-migration skips.
+		states := []string{params.Status}
+		if params.Success != nil {
+			states = []string{"success"}
+			if !*params.Success {
+				states = []string{"failed", "rejected", "not_sent"}
+			}
+		}
+		query = query.Where(`(CASE WHEN status IN ? THEN status
+			WHEN response_body = ? THEN 'skipped'
+			WHEN success THEN 'success' ELSE 'failed' END) IN ?`,
+			model.MonitoringDeliveryStatuses(), model.SkippedByOrderPushPolicy, states)
 	}
 	if params.BusinessKey != "" {
 		query = query.Where("business_key = ?", params.BusinessKey)
@@ -924,9 +936,14 @@ func (dao *PipelineRunDAO) Create(ctx context.Context, run *model.PipelineRun) (
 }
 
 func (dao *PipelineRunDAO) Finish(ctx context.Context, id uint, status string, successCount, failedCount int, errorMessage string) error {
+	return dao.FinishWithTotal(ctx, id, status, successCount+failedCount, successCount, failedCount, errorMessage)
+}
+
+// FinishWithTotal keeps terminal skips in the total without reporting them as received by a mall.
+func (dao *PipelineRunDAO) FinishWithTotal(ctx context.Context, id uint, status string, totalCount, successCount, failedCount int, errorMessage string) error {
 	updates := map[string]interface{}{
 		"status":        status,
-		"total_count":   successCount + failedCount,
+		"total_count":   totalCount,
 		"success_count": successCount,
 		"failed_count":  failedCount,
 		"finished_at":   model.TimeNormal{Time: time.Now()},

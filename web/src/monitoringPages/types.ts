@@ -29,7 +29,11 @@ export interface StepRun {
   finished_at: string | null
 }
 
+export type DeliveryStatus = 'success' | 'failed' | 'skipped' | 'superseded' | 'sending' | 'unknown' | 'rejected' | 'not_sent'
+
 export interface DeliveryLog {
+  status: DeliveryStatus
+  retryable: boolean
   id: number
   trace_id: string
   run_id: number

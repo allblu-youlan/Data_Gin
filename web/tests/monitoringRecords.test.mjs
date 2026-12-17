@@ -9,6 +9,7 @@ test('builds bounded safe server-side run filters', () => {
 })
 
 test('builds bounded safe server-side delivery-log filters', () => {
+  assert.equal(buildDeliveryLogListQuery({ page: 1, pageSize: 20, status: 'unknown' }), 'page=1&page_size=20&status=unknown')
   assert.equal(buildDeliveryLogListQuery({ page: 1, pageSize: 30, destination: ' mall-a ', source: ' source-a ', success: 'false', businessKey: ' order-1 ', startTime: '2026-07-31T09:00', endTime: '2026-07-31T10:00' }), 'page=1&page_size=30&destination=mall-a&source=source-a&success=false&business_key=order-1&start_time=2026-07-31T09%3A00&end_time=2026-07-31T10%3A00')
 })
 

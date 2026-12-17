@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { monitoringDurationLabel, parseDeliveryLog, parseMonitoringJSON, parsePipelineRun, parseStepRun, parseStepRunsResponse, pipelineRunStatusLabel, stepRunStatusLabel } from '../.test-dist/monitoringPages/contracts.js'
+import { deliveryFailed, deliveryStatusLabels, monitoringDurationLabel, parseDeliveryLog, parseMonitoringJSON, parsePipelineRun, parseStepRun, parseStepRunsResponse, pipelineRunStatusLabel, stepRunStatusLabel } from '../.test-dist/monitoringPages/contracts.js'
 
 test('strictly parses safe pipeline run rows', () => {
   const row = { id: 7, trace_id: 'trace-7', run_type: 'delivery', trigger_type: 'manual', status: 'success', total_count: 3, success_count: 3, failed_count: 0, source_id: 0, destination_id: 9, started_at: '2026-08-13T08:00:00+08:00', finished_at: '2026-08-13T08:01:02+08:00' }
@@ -26,7 +26,14 @@ test('strictly parses protected step rows without exposing invalid shapes', () =
 
 test('strictly parses safe delivery log metadata', () => {
   const row = { id: 12, trace_id: 'trace-12', run_id: 7, source_code: 'source-a', destination_code: 'mall-a', destination_name: '商场 A', destination_id: 8, clean_record_id: 9, business_key: 'order-1', response_summary: '', http_status: 500, success: false, error_message: 'protected', retry_count: 1, sent_at: null }
-  assert.deepEqual(parseDeliveryLog(row), row)
+  assert.deepEqual(parseDeliveryLog(row), { ...row, status: 'failed', retryable: false })
+  for (const status of Object.keys(deliveryStatusLabels)) {
+    const log = parseDeliveryLog({ ...row, status, retryable: true })
+    assert.equal(log.status, status)
+    const failed = ['failed', 'not_sent', 'rejected'].includes(status)
+    assert.equal(deliveryFailed(status), failed)
+    assert.equal(log.retryable, failed)
+  }
   assert.equal(parseDeliveryLog({ ...row, success: 'false' }), null)
   assert.equal(parseDeliveryLog({ ...row, retry_count: -1 }), null)
 })
