@@ -65,3 +65,23 @@ func hasTarget(targets []orderpush.TargetOption, code string) bool {
 	}
 	return false
 }
+
+func TestListTargetsAppendsEnabledQimaiStores(t *testing.T) {
+	t.Setenv("QIMAI_DELIVERY_TARGETS_JSON", `[{"code":"new_shop","name":"新增门店","protocol":"xian","shop_code":"s991"}]`)
+	service := &OrderPushSkipConfigService{}
+	for _, tc := range []struct {
+		flag string
+		want bool
+	}{{"false", false}, {"true", true}} {
+		t.Run(tc.flag, func(t *testing.T) {
+			t.Setenv("QIMAI_DELIVERY_ENABLED", tc.flag)
+			got, err := service.ListTargets(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if hasTarget(got, "new_shop") != tc.want || !hasTarget(got, orderpush.TargetQimaiXian) {
+				t.Fatalf("targets %+v", got)
+			}
+		})
+	}
+}

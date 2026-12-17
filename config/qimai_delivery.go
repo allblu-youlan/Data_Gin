@@ -35,7 +35,8 @@ func QimaiTableDeliveryRequested() bool {
 	return value
 }
 
-func loadQimaiMallTargets() ([]QimaiMallTarget, error) {
+// QimaiMallTargets resolves the configured store mappings used for delivery and skip policies.
+func QimaiMallTargets() ([]QimaiMallTarget, error) {
 	var targets []QimaiMallTarget
 	if raw := strings.TrimSpace(os.Getenv("QIMAI_DELIVERY_TARGETS_JSON")); raw != "" {
 		decoder := json.NewDecoder(strings.NewReader(raw))
@@ -59,14 +60,16 @@ func loadQimaiMallTargets() ([]QimaiMallTarget, error) {
 		return nil, fmt.Errorf("no Qimai delivery targets configured")
 	}
 	codes, stores := map[string]bool{}, map[string]bool{}
+	xianStores := make(map[string]bool)
+	henglongStores := make(map[string]bool)
 	for i := range targets {
 		t := &targets[i]
 		t.Code = strings.TrimSpace(t.Code)
 		t.ShopCode = strings.TrimSpace(t.ShopCode)
-		if t.Code == "" || len(t.Code) > 100 || t.ShopCode == "" || codes[t.Code] || stores[t.ShopCode] {
+		if t.Code == "" || len(t.Code) > 100 || t.ShopCode == "" || codes[strings.ToLower(t.Code)] || stores[t.ShopCode] {
 			return nil, fmt.Errorf("Qimai target %d requires a unique code and shop_code", i+1)
 		}
-		codes[t.Code], stores[t.ShopCode] = true, true
+		codes[strings.ToLower(t.Code)], stores[t.ShopCode] = true, true
 		if t.Name == "" {
 			t.Name = t.Code
 		}
@@ -78,15 +81,29 @@ func loadQimaiMallTargets() ([]QimaiMallTarget, error) {
 		}
 		switch t.Protocol {
 		case "henglong":
+			t.StoreCode = strings.TrimSpace(t.StoreCode)
+			t.MallItemCode = strings.TrimSpace(t.MallItemCode)
 			if t.StoreCode == "" || t.MallItemCode == "" {
 				return nil, fmt.Errorf("Qimai target %s requires store_code and mall_item_code", t.Code)
 			}
+			if henglongStores[t.StoreCode] {
+				return nil, fmt.Errorf("Henglong store_code is already mapped when registering %s", t.Code)
+			}
+			henglongStores[t.StoreCode] = true
 		case "xian":
+			t.XianShopID = strings.TrimSpace(t.XianShopID)
+			storeID := t.XianShopID
 			if t.XianShopID != "" || t.XianShopName != "" || t.XianAppSecretEnv != "" {
 				if t.XianShopID == "" || t.XianShopName == "" || os.Getenv(t.XianAppSecretEnv) == "" {
 					return nil, fmt.Errorf("incomplete Xian shop credentials for %s", t.Code)
 				}
+			} else if settings.Instance() != nil {
+				storeID = strings.TrimSpace(settings.GetString("cfg.xian.shop_id"))
 			}
+			if xianStores[storeID] {
+				return nil, fmt.Errorf("Xian shop identity is already mapped when registering %s", t.Code)
+			}
+			xianStores[storeID] = true
 		default:
 			return nil, fmt.Errorf("unsupported Qimai mall protocol for %s", t.Code)
 		}

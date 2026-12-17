@@ -64,7 +64,7 @@ func LoadQimaiSyncConfig() (QimaiSyncConfig, error) {
 		if !cfg.Enabled {
 			return cfg, fmt.Errorf("QIMAI_DELIVERY_ENABLED requires QIMAI_SYNC_ENABLED")
 		}
-		targets, err := loadQimaiMallTargets()
+		targets, err := QimaiMallTargets()
 		if err != nil {
 			return cfg, err
 		}
