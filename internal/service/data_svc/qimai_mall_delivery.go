@@ -136,7 +136,13 @@ func (s *qimaiMallDelivery) deliver(ctx context.Context, row qimaisync.DeliveryR
 	attempt.ID = id
 	won, err := s.store.BindPushLog(ctx, row, id)
 	if err != nil {
-		return err
+		// Even if Oracle lost the commit response, the mall was never called.
+		// Keep an attached reservation eligible for an explicit retry.
+		attempt.Status = "not_sent"
+		attempt.ErrorMessage = "领取企迈订单失败，未发送至商场"
+		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return errors.Join(err, s.logs.FinishQimaiAttempt(finishCtx, attempt))
 	}
 	if !won {
 		attempt.Status = "superseded"
