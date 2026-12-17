@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/orderpush"
@@ -63,8 +62,8 @@ func (s *OrderPushSkipConfigService) Save(ctx context.Context, config orderpush.
 
 func (s *OrderPushSkipConfigService) ListTargets(ctx context.Context) ([]orderpush.TargetOption, error) {
 	targets := builtinOrderPushTargets()
-	if appconfig.QimaiTableDeliveryRequested() {
-		malls, err := appconfig.QimaiMallTargets()
+	if orderpush.QimaiTableDeliveryRequested() {
+		malls, err := orderpush.QimaiMallTargets()
 		if err != nil {
 			return nil, err
 		}

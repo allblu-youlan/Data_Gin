@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/pkg/config"
+	"gin-biz-web-api/pkg/orderpush"
 )
 
-type QimaiMallTarget = appconfig.QimaiMallTarget
+type QimaiMallTarget = orderpush.QimaiMallTarget
 
 type QimaiMallOrder struct {
 	Refund                             bool
