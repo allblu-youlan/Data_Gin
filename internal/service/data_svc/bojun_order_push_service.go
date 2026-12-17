@@ -323,8 +323,15 @@ func xinjiaCenterBojunStoreCode() string {
 
 func retailOrderForTarget(order *model.BojunRetailOrder, targetCode string) shanghaimall.RetailOrder {
 	retailOrder := shanghaimall.RetailOrderFromBojun(*order)
-	if targetCode == string(shanghaimall.TargetXinjiaCenter) && order.CompletedAt != nil {
-		retailOrder.SaleTime = order.CompletedAt.Format("2006-01-02 15:04:05")
+	switch shanghaimall.Target(targetCode) {
+	case shanghaimall.TargetHangzhouKerryAllblu:
+		if completedAt := formatOpenBojunCompletedAt(order.CompletedAt); completedAt != nil {
+			retailOrder.SaleTime = *completedAt
+		}
+	case shanghaimall.TargetXinjiaCenter:
+		if order.CompletedAt != nil {
+			retailOrder.SaleTime = order.CompletedAt.Format("2006-01-02 15:04:05")
+		}
 	}
 	return retailOrder
 }

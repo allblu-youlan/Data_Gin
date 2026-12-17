@@ -7,7 +7,35 @@ import (
 
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/providerhttp"
+	"gin-biz-web-api/pkg/shanghaimall"
 )
+
+func TestBojunHangzhouKerryUsesCompletedTime(t *testing.T) {
+	completedAt := time.Date(2026, 12, 17, 6, 23, 45, 0, time.UTC)
+	for _, orderType := range []string{"CMR", "RET"} {
+		t.Run(orderType, func(t *testing.T) {
+			order := &model.BojunRetailOrder{DocNo: "ALLBLU-TIME", BillDate: 20261217, CompletedAt: &completedAt, OrderTypeCode: orderType}
+			got := retailOrderForTarget(order, string(shanghaimall.TargetHangzhouKerryAllblu))
+			if got.SaleTime != "2026-12-17 14:23:45" {
+				t.Fatalf("Hangzhou ledger time = %q, want original completion time in Shanghai", got.SaleTime)
+			}
+			legacy := retailOrderForTarget(order, string(shanghaimall.TargetJialiCheng))
+			if legacy.SaleTime != "2026-12-17 00:00:00" {
+				t.Fatalf("Shanghai legacy time changed: %q", legacy.SaleTime)
+			}
+		})
+	}
+}
+
+func TestBojunHangzhouKerryWithoutCompletedTimeKeepsBillDate(t *testing.T) {
+	for _, completedAt := range []*time.Time{nil, new(time.Time)} {
+		order := &model.BojunRetailOrder{BillDate: 20261217, CompletedAt: completedAt}
+		got := retailOrderForTarget(order, string(shanghaimall.TargetHangzhouKerryAllblu))
+		if got.SaleTime != "2026-12-17 00:00:00" {
+			t.Fatalf("missing completion time produced invalid sale time: %q", got.SaleTime)
+		}
+	}
+}
 
 func TestBojunKerryStoresResolveIndependentTargets(t *testing.T) {
 	for _, tc := range []struct{ store, code, name string }{
