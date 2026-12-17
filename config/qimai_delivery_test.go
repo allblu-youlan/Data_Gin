@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestQimaiMallTargetsReadStoreMappings(t *testing.T) {
 	t.Setenv("QIMAI_DELIVERY_TARGETS_JSON", `[{"code":"new_store","protocol":"xian","shop_code":"s99"}]`)
@@ -35,5 +38,16 @@ func TestQimaiMallTargetsRequireSeparateStoreIdentities(t *testing.T) {
 				t.Fatalf("wanted valid %t, error %v", tc.valid, err)
 			}
 		})
+	}
+}
+
+func TestInvalidDeliveryMappingPreservesValidatedSync(t *testing.T) {
+	enableQimaiSyncTestEnvironment(t)
+	t.Setenv("QIMAI_DELIVERY_ENABLED", "true")
+	t.Setenv("QIMAI_DELIVERY_TARGETS_JSON", "[]")
+	cfg, err := LoadQimaiSyncConfig()
+	var routeError *QimaiDeliveryConfigError
+	if !errors.As(err, &routeError) || !cfg.Enabled || cfg.DeliveryEnabled || cfg.Oracle.Host != "oracle.example.test" {
+		t.Fatal("invalid target did not isolate the publish and delivery paths")
 	}
 }

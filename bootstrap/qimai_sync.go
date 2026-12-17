@@ -21,6 +21,11 @@ type qimaiSyncProcessor interface{ Process(context.Context) error }
 // Configuration is read after setupConfig loads the process environment/.env.
 func qimaiSyncConfig() appConfig.QimaiSyncConfig {
 	cfg, err := appConfig.LoadQimaiSyncConfig()
+	var deliveryErr *appConfig.QimaiDeliveryConfigError
+	if errors.As(err, &deliveryErr) {
+		console.Warning("Qimai delivery disabled: %v", deliveryErr)
+		return cfg
+	}
 	if err != nil {
 		console.Warning("Qimai sync configuration invalid: %v", err)
 		return appConfig.QimaiSyncConfig{}

@@ -33,7 +33,7 @@ type QimaiSQLServerConfig struct {
 	ConnectTimeout         time.Duration
 }
 
-// LoadQimaiSyncConfig reads only QIMAI_SYNC_* environment variables. A disabled
+// LoadQimaiSyncConfig validates synchronization before optional mall delivery. A disabled
 // integration does not require credentials or connect to either database.
 func LoadQimaiSyncConfig() (QimaiSyncConfig, error) {
 	cfg := QimaiSyncConfig{
@@ -53,25 +53,8 @@ func LoadQimaiSyncConfig() (QimaiSyncConfig, error) {
 		}
 		cfg.Enabled = enabled
 	}
-	if value := strings.TrimSpace(os.Getenv("QIMAI_DELIVERY_ENABLED")); value != "" {
-		var err error
-		cfg.DeliveryEnabled, err = strconv.ParseBool(value)
-		if err != nil {
-			return cfg, fmt.Errorf("invalid QIMAI_DELIVERY_ENABLED")
-		}
-	}
-	if cfg.DeliveryEnabled {
-		if !cfg.Enabled {
-			return cfg, fmt.Errorf("QIMAI_DELIVERY_ENABLED requires QIMAI_SYNC_ENABLED")
-		}
-		targets, err := QimaiMallTargets()
-		if err != nil {
-			return cfg, err
-		}
-		cfg.DeliveryTargets = targets
-	}
 	if !cfg.Enabled {
-		return cfg, nil
+		return withQimaiDelivery(cfg)
 	}
 	cfg.SQLServer.Host = strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_HOST"))
 	cfg.SQLServer.HostInCertificate = strings.TrimSpace(os.Getenv("QIMAI_SYNC_SQLSERVER_HOST_IN_CERTIFICATE"))
@@ -131,5 +114,34 @@ func LoadQimaiSyncConfig() (QimaiSyncConfig, error) {
 	if _, err := reportoracle.BuildConnectString(cfg.Oracle); err != nil {
 		return cfg, fmt.Errorf("invalid QIMAI_SYNC_ORACLE connection settings")
 	}
+	return withQimaiDelivery(cfg)
+}
+
+// Invalid mall routes must not interrupt the already running SQL Server mirror.
+// A route error always returns the validated sync settings with delivery disabled.
+type QimaiDeliveryConfigError struct{ Reason error }
+
+func (e *QimaiDeliveryConfigError) Error() string { return e.Reason.Error() }
+
+func withQimaiDelivery(cfg QimaiSyncConfig) (QimaiSyncConfig, error) {
+	value := strings.TrimSpace(os.Getenv("QIMAI_DELIVERY_ENABLED"))
+	if value == "" {
+		return cfg, nil
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return cfg, &QimaiDeliveryConfigError{fmt.Errorf("invalid QIMAI_DELIVERY_ENABLED")}
+	}
+	if !enabled {
+		return cfg, nil
+	}
+	if !cfg.Enabled {
+		return cfg, &QimaiDeliveryConfigError{fmt.Errorf("QIMAI_DELIVERY_ENABLED requires QIMAI_SYNC_ENABLED")}
+	}
+	targets, err := QimaiMallTargets()
+	if err != nil {
+		return cfg, &QimaiDeliveryConfigError{err}
+	}
+	cfg.DeliveryEnabled, cfg.DeliveryTargets = true, targets
 	return cfg, nil
 }
