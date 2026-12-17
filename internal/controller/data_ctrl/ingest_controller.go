@@ -9,11 +9,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
-	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/msg"
 	"gin-biz-web-api/internal/requestbody"
 	"gin-biz-web-api/internal/service/data_svc"
 	"gin-biz-web-api/pkg/logger"
+	"gin-biz-web-api/pkg/orderpush"
 )
 
 type IngestController struct {
@@ -118,7 +118,7 @@ func (ctrl *IngestController) IngestBatchData(c *gin.Context) {
 // @Router /api/v1/data/ingest/raw [post]
 func (ctrl *IngestController) RawIngestData(c *gin.Context) {
 	remark := c.Query("remark")
-	if remark == "qimai_order" && appconfig.QimaiTableDeliveryRequested() {
+	if remark == "qimai_order" && orderpush.QimaiTableDeliveryRequested() {
 		c.JSON(http.StatusGone, msg.ErrResponseStr("企迈订单已切换为表同步，原始回调已停用"))
 		return
 	}

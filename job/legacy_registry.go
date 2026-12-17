@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"slices"
 
-	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/pkg/config"
+	"gin-biz-web-api/pkg/orderpush"
 	"gin-biz-web-api/pkg/youzan"
 
 	"github.com/hibiken/asynq"
@@ -49,7 +49,7 @@ type LegacyTransformRuleDefinition struct {
 func legacyQimaiTaskStopped(code string) bool {
 	switch code {
 	case "qimai_sales_push", "xian_order_push", "qimai_order_enrich":
-		return appconfig.QimaiTableDeliveryRequested()
+		return orderpush.QimaiTableDeliveryRequested()
 	default:
 		return false
 	}
@@ -322,7 +322,7 @@ func LegacyTransformRuleDefinitions() []LegacyTransformRuleDefinition {
 			},
 		},
 	}
-	if appconfig.QimaiTableDeliveryRequested() {
+	if orderpush.QimaiTableDeliveryRequested() {
 		definitions = slices.DeleteFunc(definitions, func(rule LegacyTransformRuleDefinition) bool { return rule.Code == "qimai_order_http_enrich" })
 	}
 	return definitions

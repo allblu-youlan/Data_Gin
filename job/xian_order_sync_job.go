@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"gin-biz-web-api/Trigger"
-	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/pkg/logger"
+	"gin-biz-web-api/pkg/orderpush"
 
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
@@ -36,7 +36,7 @@ func NewXianOrderSyncTask(params XianOrderSyncPayload) (*asynq.Task, error) {
 }
 
 func HandleXianOrderSyncTask(ctx context.Context, t *asynq.Task) error {
-	if appconfig.QimaiTableDeliveryRequested() {
+	if orderpush.QimaiTableDeliveryRequested() {
 		return nil
 	}
 	var payload XianOrderSyncPayload

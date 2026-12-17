@@ -6,9 +6,9 @@ import (
 	"fmt"
 
 	"gin-biz-web-api/Trigger"
-	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/pkg/logger"
+	"gin-biz-web-api/pkg/orderpush"
 
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
@@ -59,7 +59,7 @@ func HandleDataProcessTask(ctx context.Context, t *asynq.Task) error {
 		return fmt.Errorf("decode raw data metadata raw_data_id=%d: %w", payload.RawDataID, err)
 	}
 
-	if metadata["remark"] == "qimai_order" && appconfig.QimaiTableDeliveryRequested() {
+	if metadata["remark"] == "qimai_order" && orderpush.QimaiTableDeliveryRequested() {
 		return nil
 	}
 
