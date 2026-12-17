@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"gin-biz-web-api/internal/reportoracle"
+
+	"github.com/hibiken/asynq"
 )
 
 func TestLegacyTaskDefinitionsExposeConfiguredFetchAndDeliveryJobs(t *testing.T) {
@@ -164,5 +166,43 @@ func TestScheduledLegacyTaskDefinitionsExcludeStoppedYouzanTriggers(t *testing.T
 	}
 	if !foundDistributionFetch {
 		t.Fatal("scheduled definitions must include youzan distribution order fetch")
+	}
+}
+
+func TestTableDeliveryStopsOnlyLegacyQimaiPaths(t *testing.T) {
+	t.Setenv("QIMAI_DELIVERY_ENABLED", "true")
+	for _, code := range []string{"qimai_sales_push", "xian_order_push", "qimai_order_enrich"} {
+		if !IsStoppedLegacyTask(code) {
+			t.Errorf("manual entry is active: %s", code)
+		}
+		if _, err := NewLegacyTask(code, map[string]any{"raw_data_id": 1}); err == nil {
+			t.Errorf("queued retired legacy task %s", code)
+		}
+	}
+	unrelated := false
+	for _, d := range ScheduledLegacyTaskDefinitions() {
+		if d.SourceCode == "qimai_order" {
+			t.Errorf("scheduled retired task %s", d.Code)
+		}
+		if d.Code == "youzan_distribution_order_fetch" {
+			unrelated = true
+		}
+	}
+	if !unrelated {
+		t.Fatal("removed unrelated schedule")
+	}
+	rules := LegacyTransformRuleDefinitions()
+	if len(rules) == 0 {
+		t.Fatal("removed unrelated rules")
+	}
+	for _, rule := range rules {
+		if rule.SourceCode == "qimai_order" {
+			t.Fatal(rule.Code)
+		}
+	}
+	for _, handle := range []asynq.HandlerFunc{HandleSalesSyncTask, HandleXianOrderSyncTask} {
+		if err := handle(t.Context(), asynq.NewTask("legacy", nil)); err != nil {
+			t.Fatalf("residual task was retried: %v", err)
+		}
 	}
 }

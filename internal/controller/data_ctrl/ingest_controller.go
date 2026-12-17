@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"io/ioutil"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 
+	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/msg"
 	"gin-biz-web-api/internal/requestbody"
 	"gin-biz-web-api/internal/service/data_svc"
@@ -111,9 +113,16 @@ func (ctrl *IngestController) IngestBatchData(c *gin.Context) {
 // @Param data body requestbody.RawIngestRequest true "原始数据推送请求"
 // @Success 200 {object} msg.Response
 // @Failure 400 {object} msg.ErrResponseST
+// @Failure 410 {object} msg.ErrResponseST "企迈订单回调已停用"
 // @Failure 500 {object} msg.ErrResponseST
 // @Router /api/v1/data/ingest/raw [post]
 func (ctrl *IngestController) RawIngestData(c *gin.Context) {
+	remark := c.Query("remark")
+	if remark == "qimai_order" && appconfig.QimaiTableDeliveryRequested() {
+		c.JSON(http.StatusGone, msg.ErrResponseStr("企迈订单已切换为表同步，原始回调已停用"))
+		return
+	}
+
 	// 获取原始请求体
 	rawData, err := c.GetRawData()
 	if err != nil {
@@ -158,7 +167,7 @@ func (ctrl *IngestController) RawIngestData(c *gin.Context) {
 	logger.Info("Parsed request body", zap.String("raw_data", string(rawData)))
 
 	// 从查询参数中获取 remark
-	req.Remark = c.Query("remark")
+	req.Remark = remark
 
 	// 重置请求体，确保后续操作能正确读取
 	c.Request.Body = ioutil.NopCloser(bytes.NewBuffer(rawData))

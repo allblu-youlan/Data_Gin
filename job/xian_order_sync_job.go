@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"gin-biz-web-api/Trigger"
+	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/pkg/logger"
 
 	"github.com/hibiken/asynq"
@@ -35,6 +36,9 @@ func NewXianOrderSyncTask(params XianOrderSyncPayload) (*asynq.Task, error) {
 }
 
 func HandleXianOrderSyncTask(ctx context.Context, t *asynq.Task) error {
+	if appconfig.QimaiTableDeliveryRequested() {
+		return nil
+	}
 	var payload XianOrderSyncPayload
 	if err := DecodeTaskPayload(t, &payload); err != nil {
 		return err

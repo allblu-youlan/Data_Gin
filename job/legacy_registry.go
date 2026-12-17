@@ -2,7 +2,9 @@ package job
 
 import (
 	"fmt"
+	"slices"
 
+	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/pkg/config"
 	"gin-biz-web-api/pkg/youzan"
@@ -44,12 +46,21 @@ type LegacyTransformRuleDefinition struct {
 	Steps       []string               `json:"steps"`
 }
 
+func legacyQimaiTaskStopped(code string) bool {
+	switch code {
+	case "qimai_sales_push", "xian_order_push", "qimai_order_enrich":
+		return appconfig.QimaiTableDeliveryRequested()
+	default:
+		return false
+	}
+}
+
 func IsStoppedLegacyTask(code string) bool {
 	switch code {
 	case "youzan_sales_push", "youzan_refund_push":
 		return true
 	default:
-		return false
+		return legacyQimaiTaskStopped(code)
 	}
 }
 
@@ -235,7 +246,7 @@ func LegacyTaskDefinitions() []LegacyTaskDefinition {
 }
 
 func LegacyTransformRuleDefinitions() []LegacyTransformRuleDefinition {
-	return []LegacyTransformRuleDefinition{
+	definitions := []LegacyTransformRuleDefinition{
 		{
 			Code:        "qimai_order_http_enrich",
 			Name:        "企迈订单详情补数清洗",
@@ -311,13 +322,17 @@ func LegacyTransformRuleDefinitions() []LegacyTransformRuleDefinition {
 			},
 		},
 	}
+	if appconfig.QimaiTableDeliveryRequested() {
+		definitions = slices.DeleteFunc(definitions, func(rule LegacyTransformRuleDefinition) bool { return rule.Code == "qimai_order_http_enrich" })
+	}
+	return definitions
 }
 
 func ScheduledLegacyTaskDefinitions() []LegacyTaskDefinition {
 	definitions := LegacyTaskDefinitions()
 	scheduled := make([]LegacyTaskDefinition, 0, len(definitions))
 	for _, definition := range definitions {
-		if definition.CronExpr != "" {
+		if definition.CronExpr != "" && !IsStoppedLegacyTask(definition.Code) {
 			scheduled = append(scheduled, definition)
 		}
 	}
@@ -325,6 +340,9 @@ func ScheduledLegacyTaskDefinitions() []LegacyTaskDefinition {
 }
 
 func NewLegacyTask(code string, payload map[string]interface{}) (*asynq.Task, error) {
+	if legacyQimaiTaskStopped(code) {
+		return nil, fmt.Errorf("legacy task %q is stopped", code)
+	}
 	if payload == nil {
 		payload = map[string]interface{}{}
 	}

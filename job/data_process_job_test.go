@@ -18,6 +18,7 @@ import (
 )
 
 func TestDataProcessTaskReturnsTriggerFailureForRetry(t *testing.T) {
+	t.Setenv("QIMAI_DELIVERY_ENABLED", "false")
 	want := errors.New("token storage unavailable")
 	db, err := gorm.Open(mysql.New(mysql.Config{SkipInitializeWithVersion: true}), &gorm.Config{
 		DisableAutomaticPing: true, Logger: gormlogger.Default.LogMode(gormlogger.Silent),
@@ -64,6 +65,10 @@ func TestDataProcessTaskReturnsTriggerFailureForRetry(t *testing.T) {
 	}
 	if logs.FilterLevelExact(zap.ErrorLevel).Len() != 0 {
 		t.Error("task logged a duplicate error before the common Asynq error handler")
+	}
+	t.Setenv("QIMAI_DELIVERY_ENABLED", "true")
+	if err := HandleDataProcessTask(ctx, NewDataProcessTask(240056)); err != nil {
+		t.Fatalf("retired enrichment accessed token storage: %v", err)
 	}
 }
 

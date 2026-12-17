@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"gin-biz-web-api/Trigger"
+	appconfig "gin-biz-web-api/config"
 	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/pkg/logger"
 
@@ -56,6 +57,10 @@ func HandleDataProcessTask(ctx context.Context, t *asynq.Task) error {
 	var metadata map[string]interface{}
 	if err := json.Unmarshal([]byte(rawData.Metadata), &metadata); err != nil {
 		return fmt.Errorf("decode raw data metadata raw_data_id=%d: %w", payload.RawDataID, err)
+	}
+
+	if metadata["remark"] == "qimai_order" && appconfig.QimaiTableDeliveryRequested() {
+		return nil
 	}
 
 	// 3. 调用企迈订单触发器
