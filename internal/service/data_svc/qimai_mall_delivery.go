@@ -66,7 +66,7 @@ func RunQimaiMallDelivery(ctx context.Context, cfg config.QimaiSyncConfig, targe
 	status := "success"
 	if scanErr != nil || totals.failed > 0 {
 		status = "failed"
-		if totals.success+totals.skipped > 0 {
+		if totals.success > 0 {
 			status = "partial_success"
 		}
 	}
@@ -76,7 +76,7 @@ func RunQimaiMallDelivery(ctx context.Context, cfg config.QimaiSyncConfig, targe
 	}
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	return errors.Join(scanErr, runs.Finish(finishCtx, runID, status, totals.success+totals.skipped, totals.failed, summary))
+	return errors.Join(scanErr, runs.FinishWithTotal(finishCtx, runID, status, totals.success+totals.skipped+totals.failed, totals.success, totals.failed, summary))
 }
 
 func (s *qimaiMallDelivery) scan(ctx context.Context, kind qimaisync.DeliveryKind, status string, pageSize int, policy orderpush.SkipPolicy, totals *qimaiCounts) error {
