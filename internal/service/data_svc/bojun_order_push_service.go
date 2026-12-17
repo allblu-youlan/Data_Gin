@@ -297,8 +297,8 @@ func bojunTargetForStore(storeCode string) (bojunOrderPushTarget, bool) {
 	normalizedStoreCode := strings.ToUpper(strings.TrimSpace(storeCode))
 	targets := map[string]bojunOrderPushTarget{
 		"ABCN001A001": {Code: string(shanghaimall.TargetShangsheng), Name: "上生新所", Store: "ABCN001A001"},
-		"ABCN001A004": {Code: string(shanghaimall.TargetJialiCheng), Name: "嘉里城", Store: "ABCN001A004"},
-		"ABCN002A002": {Code: string(shanghaimall.TargetHangzhouKerryAllblu), Name: "杭州嘉里城allblu正式店", Store: "ABCN002A002"},
+		"ABCN001A004": {Code: string(shanghaimall.TargetJialiCheng), Name: shanghaimall.JialiChengName, Store: "ABCN001A004"},
+		"ABCN002A002": {Code: string(shanghaimall.TargetHangzhouKerryAllblu), Name: shanghaimall.HangzhouKerryAllbluName, Store: "ABCN002A002"},
 		"ABCN001A005": {Code: string(shanghaimall.TargetPanlong), Name: "蟠龙", Store: "ABCN001A005"},
 		"ABCN001A003": {Code: string(shanghaimall.TargetXintiandi), Name: "新天地", Store: "ABCN001A003"},
 		"ABCN001P012": {Code: string(shanghaimall.TargetQiantan), Name: "前滩", Store: "ABCN001P012"},

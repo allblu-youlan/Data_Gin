@@ -6,6 +6,7 @@ import (
 
 	"gin-biz-web-api/internal/configsecret"
 	"gin-biz-web-api/model"
+	"gin-biz-web-api/pkg/shanghaimall"
 )
 
 type sourceDefinitionResponse struct {
@@ -122,6 +123,14 @@ func safeDestinationDefinitions(destinations []model.DestinationDefinition) []de
 func safeDeliveryLogs(logs []model.DeliveryLog) []deliveryLogResponse {
 	result := make([]deliveryLogResponse, 0, len(logs))
 	for _, log := range logs {
+		if log.DestinationID == 0 {
+			switch shanghaimall.Target(log.DestinationCode) {
+			case shanghaimall.TargetJialiCheng:
+				log.DestinationName = shanghaimall.JialiChengName
+			case shanghaimall.TargetHangzhouKerryAllblu:
+				log.DestinationName = shanghaimall.HangzhouKerryAllbluName
+			}
+		}
 		result = append(result, deliveryLogResponse{Status: log.MonitoringStatus(), Retryable: log.CanRetryFromMonitor(), ID: log.ID, TraceID: log.TraceID, RunID: log.RunID, SourceCode: log.SourceCode, DestinationCode: log.DestinationCode, DestinationName: log.DestinationName, DestinationID: log.DestinationID, CleanRecordID: log.CleanRecordID, BusinessKey: log.BusinessKey, HTTPStatus: log.HTTPStatus, Success: log.Success, ErrorMessage: safeDeliveryLogText(log.ErrorMessage), ResponseSummary: safeDeliveryLogText(log.ResponseSummary), RetryCount: log.RetryCount, SentAt: log.SentAt})
 	}
 	return result

@@ -89,8 +89,8 @@ func builtinOrderPushTargets() []orderpush.TargetOption {
 	targets := []orderpush.TargetOption{}
 	targets = appendOrderPushTarget(targets, orderpush.TargetQimaiHangzhouHenglong, "企迈-杭州恒隆")
 	targets = appendOrderPushTarget(targets, orderpush.TargetQimaiXian, "企迈-西岸野选")
-	targets = appendOrderPushTarget(targets, "jialicheng", "伯俊-嘉里城")
-	targets = appendOrderPushTarget(targets, string(shanghaimall.TargetHangzhouKerryAllblu), "伯俊-杭州嘉里城allblu正式店")
+	targets = appendOrderPushTarget(targets, string(shanghaimall.TargetJialiCheng), "伯俊-"+shanghaimall.JialiChengName)
+	targets = appendOrderPushTarget(targets, string(shanghaimall.TargetHangzhouKerryAllblu), "伯俊-"+shanghaimall.HangzhouKerryAllbluName)
 	targets = appendOrderPushTarget(targets, "panlong", "伯俊-蟠龙")
 	targets = appendOrderPushTarget(targets, "qiantan", "伯俊-前滩")
 	targets = appendOrderPushTarget(targets, "shangsheng", "伯俊-上生新所")

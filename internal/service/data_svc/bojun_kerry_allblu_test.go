@@ -11,7 +11,7 @@ import (
 
 func TestBojunKerryStoresResolveIndependentTargets(t *testing.T) {
 	for _, tc := range []struct{ store, code, name string }{
-		{store: "ABCN001A004", code: "jialicheng", name: "嘉里城"},
+		{store: "ABCN001A004", code: "jialicheng", name: "上海嘉里城"},
 		{store: " abcn002a002 ", code: "hangzhou_kerry_allblu", name: "杭州嘉里城allblu正式店"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {

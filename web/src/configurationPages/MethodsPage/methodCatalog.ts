@@ -66,7 +66,7 @@ const builtins: MethodDisplay[] = [
   { key: 'builtin-api-pull', kind: 'builtin', name: 'API 拉取方法', code: 'api_poll', methodType: 'request', category: '数据拉取方法', owner: '系统内置', description: '按数据源配置请求第三方 API 并落原始数据。', enabled: true },
   { key: 'builtin-bojun-signed-request', kind: 'builtin', name: '伯俊签名请求', code: 'bojun_signed_request', methodType: 'bojun_signed_request', category: '数据拉取方法', owner: '系统内置', description: 'Go 系统方法 pkg/bojun.SendSignedRequest，凭据从 BOJUN_* 环境变量读取。', enabled: true },
   ...[
-    ['builtin-push-jialicheng', '推送嘉里城', 'push_jialicheng', 'jialicheng'],
+    ['builtin-push-jialicheng', '推送上海嘉里城', 'push_jialicheng', 'jialicheng'],
     ['builtin-push-panlong', '推送蟠龙', 'push_panlong', 'panlong'],
     ['builtin-push-qiantan', '推送前滩', 'push_qiantan', 'qiantan'],
     ['builtin-push-shangsheng', '推送上生新所', 'push_shangsheng', 'shangsheng'],
