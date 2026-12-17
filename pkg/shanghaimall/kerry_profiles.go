@@ -28,7 +28,7 @@ func PushKerryWithPrefix(ctx context.Context, prefix string, order RetailOrder) 
 	if err != nil {
 		return nil, err
 	}
-	return pushKerryOrder(ctx, cfg, order, order.DocNo)
+	return pushKerryOrder(ctx, cfg, order, order.DocNo, true)
 }
 
 func kerryConfigForPrefix(prefix string) (kerryConfig, error) {

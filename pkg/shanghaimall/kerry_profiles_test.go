@@ -258,6 +258,22 @@ func TestPushJialiChengKeepsLegacyPayloadAndRejectionContract(t *testing.T) {
 	assertKerrySecretsAbsent(t, result, err)
 }
 
+func TestPushJialiChengAcceptsLegacySuccessWithoutErrorCode(t *testing.T) {
+	setupMallClientTest(t)
+	setKerryProfileEnv(t, "SHANGHAI_JIALICHENG_KERRY", "legacy")
+	installKerryProfileTransport(t, func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/login" {
+			return kerryProfileResponse(request, 200, `{"content":{"status":"SUCCESS","loginSecretId":"sample-key"}}`), nil
+		}
+		return kerryProfileResponse(request, 200, `{"error":false}`), nil
+	})
+	result, err := PushJialiCheng(t.Context(), kerryProfileOrder())
+	if err != nil || result == nil || !result.Success {
+		t.Fatalf("legacy successful response result=%+v error=%v", result, err)
+	}
+	assertKerrySecretsAbsent(t, result, err)
+}
+
 func TestKerryLoginUsesDocumentedBooleanFlags(t *testing.T) {
 	var content map[string]interface{}
 	client := &http.Client{Transport: kerryRoundTripFunc(func(request *http.Request) (*http.Response, error) {

@@ -29,11 +29,11 @@ func pushKerry(ctx context.Context, cfg kerryConfig, order RetailOrder) (*PushRe
 	if err != nil {
 		return nil, fmt.Errorf("kerry transaction serial is invalid")
 	}
-	result, err := pushKerryOrder(ctx, cfg, order, txSerial)
+	result, err := pushKerryOrder(ctx, cfg, order, txSerial, false)
 	return legacyKerryResult(result, err)
 }
 
-func pushKerryOrder(ctx context.Context, cfg kerryConfig, order RetailOrder, txSerial interface{}) (*PushResult, error) {
+func pushKerryOrder(ctx context.Context, cfg kerryConfig, order RetailOrder, txSerial interface{}, strictResponse bool) (*PushResult, error) {
 	if err := order.validate(); err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func pushKerryOrder(ctx context.Context, cfg kerryConfig, order RetailOrder, txS
 			"txDate":         txDate,
 		},
 	}
-	return sendKerrySales(ctx, cfg, body)
+	return sendKerrySales(ctx, cfg, body, strictResponse)
 }
 
 func getKerryAPIKey(ctx context.Context, cfg kerryConfig) (string, error) {
@@ -143,7 +143,7 @@ func getKerryAPIKey(ctx context.Context, cfg kerryConfig) (string, error) {
 }
 
 func postKerrySales(ctx context.Context, cfg kerryConfig, body map[string]interface{}) (*PushResult, error) {
-	result, err := sendKerrySales(ctx, cfg, body)
+	result, err := sendKerrySales(ctx, cfg, body, false)
 	return legacyKerryResult(result, err)
 }
 
@@ -157,7 +157,7 @@ func legacyKerryResult(result *PushResult, err error) (*PushResult, error) {
 	return result, err
 }
 
-func sendKerrySales(ctx context.Context, cfg kerryConfig, body map[string]interface{}) (*PushResult, error) {
+func sendKerrySales(ctx context.Context, cfg kerryConfig, body map[string]interface{}, strictResponse bool) (*PushResult, error) {
 	bodyBytes, err := json.Marshal(body)
 	if err != nil {
 		return nil, fmt.Errorf("kerry sales payload is invalid")
@@ -194,14 +194,17 @@ func sendKerrySales(ctx context.Context, cfg kerryConfig, body map[string]interf
 	if err := json.Unmarshal(respBytes, &response); err != nil {
 		return result, fmt.Errorf("kerry sales response is invalid")
 	}
-	if response.Error == nil || response.ErrorCode == nil {
+	if response.Error == nil || (strictResponse && response.ErrorCode == nil) {
 		return result, fmt.Errorf("kerry sales response is incomplete")
 	}
-	if *response.ErrorCode == kerrySalesDocAlreadyExistsCode || (!*response.Error && *response.ErrorCode == 0) {
+	// Legacy integrations trust error=false even when errorCode is absent. New
+	// prefix callers need a complete response before confirming a sales outcome.
+	if (!*response.Error && (!strictResponse || *response.ErrorCode == 0)) ||
+		(response.ErrorCode != nil && *response.ErrorCode == kerrySalesDocAlreadyExistsCode) {
 		result.Success = true
 		return result, nil
 	}
-	if *response.Error && *response.ErrorCode != 0 {
+	if !strictResponse || (*response.Error && *response.ErrorCode != 0) {
 		return result, nil
 	}
 	return result, fmt.Errorf("kerry sales response flags are inconsistent")

@@ -22,6 +22,16 @@ func TestPostKerrySalesAcceptsSuccessfulResponse(t *testing.T) {
 	}
 }
 
+func TestPostKerrySalesAcceptsLegacySuccessWithoutErrorCode(t *testing.T) {
+	result, err := postKerrySales(t.Context(), kerryConfig{
+		SalesURL: "https://kerry.test/sales",
+		Client:   kerryTestClient(`{"error":false}`),
+	}, map[string]interface{}{"docKey": "ORDER-LEGACY"})
+	if err != nil || result == nil || !result.Success {
+		t.Fatalf("legacy successful response result=%+v error=%v", result, err)
+	}
+}
+
 func TestPostKerrySalesTreatsExistingSalesDocAsSuccess(t *testing.T) {
 	result, err := postKerrySales(context.Background(), kerryConfig{
 		SalesURL: "https://kerry.test/sales",

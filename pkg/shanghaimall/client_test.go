@@ -195,7 +195,7 @@ func TestMallDefaultClientPreservesCustomTransportAndInjectedClient(t *testing.T
 			*calls = *calls + 1
 			return &http.Response{
 				StatusCode: http.StatusOK, Request: request,
-				Body: io.NopCloser(strings.NewReader(`{"error":false,"errorCode":0}`)), Header: make(http.Header),
+				Body: io.NopCloser(strings.NewReader(`{"error":false}`)), Header: make(http.Header),
 			}, nil
 		})
 	}
