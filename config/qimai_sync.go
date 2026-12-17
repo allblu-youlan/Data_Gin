@@ -12,11 +12,13 @@ import (
 
 // QimaiSyncConfig isolates this integration from the application's other databases.
 type QimaiSyncConfig struct {
-	Enabled   bool
-	SQLServer QimaiSQLServerConfig
-	Oracle    reportoracle.Config
-	BatchSize int
-	Timeout   time.Duration
+	Enabled         bool
+	DeliveryEnabled bool
+	DeliveryTargets []QimaiMallTarget
+	SQLServer       QimaiSQLServerConfig
+	Oracle          reportoracle.Config
+	BatchSize       int
+	Timeout         time.Duration
 }
 
 type QimaiSQLServerConfig struct {
@@ -50,6 +52,23 @@ func LoadQimaiSyncConfig() (QimaiSyncConfig, error) {
 			return cfg, fmt.Errorf("invalid QIMAI_SYNC_ENABLED")
 		}
 		cfg.Enabled = enabled
+	}
+	if value := strings.TrimSpace(os.Getenv("QIMAI_DELIVERY_ENABLED")); value != "" {
+		var err error
+		cfg.DeliveryEnabled, err = strconv.ParseBool(value)
+		if err != nil {
+			return cfg, fmt.Errorf("invalid QIMAI_DELIVERY_ENABLED")
+		}
+	}
+	if cfg.DeliveryEnabled {
+		if !cfg.Enabled {
+			return cfg, fmt.Errorf("QIMAI_DELIVERY_ENABLED requires QIMAI_SYNC_ENABLED")
+		}
+		targets, err := loadQimaiMallTargets()
+		if err != nil {
+			return cfg, err
+		}
+		cfg.DeliveryTargets = targets
 	}
 	if !cfg.Enabled {
 		return cfg, nil
