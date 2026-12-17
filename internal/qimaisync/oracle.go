@@ -23,7 +23,10 @@ type OracleClient interface {
 	Close() error
 }
 
-type OracleStore struct{ client OracleClient }
+type OracleStore struct {
+	client          OracleClient
+	deliveryEnabled bool
+}
 
 func NewOracleStore(client OracleClient) *OracleStore { return &OracleStore{client: client} }
 
@@ -151,6 +154,11 @@ func (s *OracleStore) Publish(ctx context.Context, runID string, counts map[stri
 			return oracleError("merge qimai "+table.Target, err)
 		}
 	}
+	if s.deliveryEnabled {
+		if err := archiveInitialDelivery(ctx, tx, tables); err != nil {
+			return err
+		}
+	}
 	result, err := tx.ExecContext(ctx, `UPDATE QIMAI_SYNC_RUN SET STATUS = 'SUCCESS', FINISHED_AT = SYSTIMESTAMP, PUBLISHED_AT = SYSTIMESTAMP, SALES_COUNT = :1, REFUND_COUNT = :2, ERROR_SUMMARY = NULL WHERE RUN_ID = :3 AND STATUS = 'RUNNING'`, counts[tables[0].Target], counts[tables[1].Target], runID)
 	if err != nil {
 		return oracleError("mark qimai publish success", err)
@@ -165,6 +173,33 @@ func (s *OracleStore) Publish(ctx context.Context, runID string, counts map[stri
 			return nil
 		}
 		return oracleError("commit qimai publish", err)
+	}
+	return nil
+}
+
+// The marker has a reserved key and status, so normal sync history cleanup
+// never removes it. Both MERGEs, both flag updates and the marker commit together.
+const deliveryMarkerID = "QIMAI_DELIVERY_BASELINE"
+const deliveryMarkerStatus = "DELIVERY_READY"
+
+func archiveInitialDelivery(ctx context.Context, tx *sql.Tx, tables []Table) error {
+	result, err := tx.ExecContext(ctx, `INSERT INTO QIMAI_SYNC_RUN (RUN_ID, STATUS, STARTED_AT, FINISHED_AT, PUBLISHED_AT)
+SELECT :1, :2, SYSTIMESTAMP, SYSTIMESTAMP, SYSTIMESTAMP FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM QIMAI_SYNC_RUN WHERE RUN_ID = :3)`, deliveryMarkerID, deliveryMarkerStatus, deliveryMarkerID)
+	if err != nil {
+		return oracleError("create qimai delivery baseline", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return oracleError("check qimai delivery baseline", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	for _, table := range tables {
+		if _, err := tx.ExecContext(ctx, "UPDATE "+table.Target+" SET IS_PUSHED = 2 WHERE IS_PUSHED <> 2"); err != nil {
+			return oracleError("archive historical qimai delivery rows", err)
+		}
 	}
 	return nil
 }
@@ -283,6 +318,9 @@ func (s *OracleStore) Cleanup(ctx context.Context) error {
 }
 
 func validateOracleRunID(runID string) error {
+	if runID == deliveryMarkerID {
+		return errors.New("reserved qimai run id")
+	}
 	if strings.TrimSpace(runID) == "" || len(runID) > 36 {
 		return errors.New("qimai run id must contain 1 to 36 characters")
 	}

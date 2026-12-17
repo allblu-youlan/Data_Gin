@@ -27,7 +27,7 @@ func (p *Processor) Process(parent context.Context) (resultErr error) {
 	}
 	ctx, cancel := context.WithTimeout(parent, p.config.Timeout)
 	defer cancel()
-	store := &lazyOracleStore{config: p.config.Oracle}
+	store := &lazyOracleStore{config: p.config.Oracle, deliveryEnabled: p.config.DeliveryEnabled}
 	defer func() { resultErr = errors.Join(resultErr, store.Close()) }()
 	source := &lazySQLServerSource{config: p.config.SQLServer}
 	defer func() { resultErr = errors.Join(resultErr, source.Close()) }()
@@ -43,7 +43,8 @@ func (p *Processor) Process(parent context.Context) (resultErr error) {
 // both databases and allowing Oracle setup while the source is unavailable.
 type lazyOracleStore struct {
 	*OracleStore
-	config reportoracle.Config
+	config          reportoracle.Config
+	deliveryEnabled bool
 }
 
 func (s *lazyOracleStore) Initialize(ctx context.Context) error {
@@ -51,6 +52,7 @@ func (s *lazyOracleStore) Initialize(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	store.deliveryEnabled = s.deliveryEnabled
 	s.OracleStore = store
 	return store.Initialize(ctx)
 }
