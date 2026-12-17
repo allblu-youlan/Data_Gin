@@ -23,8 +23,8 @@ func newBojunOracleOrderPushService() *BojunOrderPushService {
 		service.loginCircuitErr = fmt.Errorf("bojun mall login circuit: redis is unavailable")
 		return service
 	}
-	service.loginCircuits = make(map[string]providerhttp.ProviderCircuitBreaker, 2)
-	for _, target := range []shanghaimall.Target{shanghaimall.TargetJialiCheng, shanghaimall.TargetQiantan} {
+	service.loginCircuits = make(map[string]providerhttp.ProviderCircuitBreaker, 3)
+	for _, target := range []shanghaimall.Target{shanghaimall.TargetJialiCheng, shanghaimall.TargetHangzhouKerryAllblu, shanghaimall.TargetQiantan} {
 		circuit, err := providerhttp.NewRedisCircuitBreaker(redis.Client, providerhttp.RedisCircuitBreakerConfig{
 			Key: projectredis.GenNamespace("circuit:bojun_login:" + string(target)), FailureThreshold: 1,
 			OpenTimeout: bojunLoginCircuitOpenTimeout, ProbeTTL: 2*shanghaimall.RequestTimeout() + 10*time.Second,
@@ -39,7 +39,9 @@ func newBojunOracleOrderPushService() *BojunOrderPushService {
 }
 
 func (service *BojunOrderPushService) allowLogin(ctx context.Context, target bojunOrderPushTarget) error {
-	if target.Code != string(shanghaimall.TargetJialiCheng) && target.Code != string(shanghaimall.TargetQiantan) {
+	if target.Code != string(shanghaimall.TargetJialiCheng) &&
+		target.Code != string(shanghaimall.TargetHangzhouKerryAllblu) &&
+		target.Code != string(shanghaimall.TargetQiantan) {
 		return nil
 	}
 	if service.loginCircuitErr != nil {

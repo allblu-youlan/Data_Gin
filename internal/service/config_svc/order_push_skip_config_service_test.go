@@ -57,6 +57,22 @@ func TestListTargetsMergesBuiltinAndConfiguredDestinations(t *testing.T) {
 	}
 }
 
+func TestListTargetsKeepsBojunKerryStoresIndependent(t *testing.T) {
+	t.Setenv("QIMAI_DELIVERY_ENABLED", "false")
+	service := &OrderPushSkipConfigService{}
+	targets, err := service.ListTargets(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make(map[string]string)
+	for _, target := range targets {
+		names[target.Code] = target.Name
+	}
+	if names["jialicheng"] != "伯俊-嘉里城" || names["hangzhou_kerry_allblu"] != "伯俊-杭州嘉里城allblu正式店" {
+		t.Fatalf("Kerry skip targets do not preserve separate stores: %+v", targets)
+	}
+}
+
 func hasTarget(targets []orderpush.TargetOption, code string) bool {
 	for _, target := range targets {
 		if target.Code == code {
