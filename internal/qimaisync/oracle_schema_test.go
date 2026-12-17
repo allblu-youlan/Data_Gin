@@ -125,7 +125,10 @@ func TestOracleInitializeCreatesFiveTablesAndReusesThem(t *testing.T) {
 		}
 		if strings.Contains(query, "user_constraints") {
 			if strings.Contains(query, "search_condition") {
-				return [][]driver.Value{{"ENABLED", "VALIDATED", "IS_PUSHED IN (0, 1)"}}, nil
+				if strings.HasSuffix(args[1].Value.(string), "_PUSH_CK") {
+					return nil, nil
+				}
+				return [][]driver.Value{{"ENABLED", "VALIDATED", "IS_PUSHED IN (0, 1, 2)"}}, nil
 			}
 			if strings.Contains(query, "constraint_type = 'U'") {
 				return oracleUniqueFixture(name), nil
@@ -149,7 +152,7 @@ func TestOracleInitializeCreatesFiveTablesAndReusesThem(t *testing.T) {
 					t.Fatalf("stage has business audit fields: %s", query)
 				}
 			} else if name != "QIMAI_SYNC_RUN" {
-				for _, fragment := range []string{"ID NUMBER GENERATED ALWAYS AS IDENTITY", "PRIMARY KEY (ID)", "UNIQUE (STORE_ID,", "CREATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "UPDATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "SYNC_RUN_ID NVARCHAR2(36) NOT NULL", "IS_PUSHED NUMBER(1,0) DEFAULT 0 NOT NULL", "PUSH_LOG_ID NUMBER(20,0)", "CHECK (IS_PUSHED IN (0, 1))"} {
+				for _, fragment := range []string{"ID NUMBER GENERATED ALWAYS AS IDENTITY", "PRIMARY KEY (ID)", "UNIQUE (STORE_ID,", "CREATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "UPDATED_AT TIMESTAMP(9) DEFAULT SYSTIMESTAMP NOT NULL", "SYNC_RUN_ID NVARCHAR2(36) NOT NULL", "IS_PUSHED NUMBER(1,0) DEFAULT 0 NOT NULL", "PUSH_LOG_ID NUMBER(20,0)", "CHECK (IS_PUSHED IN (0, 1, 2))"} {
 					if !strings.Contains(query, fragment) {
 						t.Fatalf("business DDL omitted %s: %s", fragment, query)
 					}
@@ -205,10 +208,13 @@ func TestOracleInitializeUpgradesExistingPushColumns(t *testing.T) {
 					}
 					return present, nil
 				case strings.Contains(query, "search_condition"):
+					if strings.HasSuffix(args[1].Value.(string), "_PUSH_CK") {
+						return nil, nil
+					}
 					if table == name && !checked {
 						return nil, nil
 					}
-					return [][]driver.Value{{"ENABLED", "VALIDATED", `"IS_PUSHED" IN (0, 1)`}}, nil
+					return [][]driver.Value{{"ENABLED", "VALIDATED", `"IS_PUSHED" IN (0, 1, 2)`}}, nil
 				case strings.Contains(query, "constraint_type = 'U'"):
 					return oracleUniqueFixture(table), nil
 				default:
@@ -222,14 +228,14 @@ func TestOracleInitializeUpgradesExistingPushColumns(t *testing.T) {
 			add := "ALTER TABLE " + name + " ADD "
 			state.exec = func(query string, _ []driver.NamedValue) error {
 				switch {
-				case strings.HasPrefix(query, add+"(IS_PUSHED NUMBER(1,0) DEFAULT 0 NOT NULL CONSTRAINT ") && strings.Contains(query, "CHECK (IS_PUSHED IN (0, 1))") && !flag:
+				case strings.HasPrefix(query, add+"(IS_PUSHED NUMBER(1,0) DEFAULT 0 NOT NULL CONSTRAINT ") && strings.Contains(query, "CHECK (IS_PUSHED IN (0, 1, 2))") && !flag:
 					flag, checked = true, true
 					if setup == "concurrent" {
 						return oracleTestCode(1430)
 					}
 				case query == add+"(PUSH_LOG_ID NUMBER(20,0))" && !logID:
 					logID = true
-				case query == add+"CONSTRAINT "+name+"_PUSH_CK CHECK (IS_PUSHED IN (0, 1))" && !checked:
+				case query == add+"CONSTRAINT "+name+"_PUSH_CK2 CHECK (IS_PUSHED IN (0, 1, 2))" && !checked:
 					checked = true
 				case strings.HasPrefix(query, "COMMENT ON COLUMN "+name+"."):
 				default:
@@ -307,5 +313,49 @@ func TestOraclePublishResolvesLostCommitResponseFromSuccessMarker(t *testing.T) 
 	}
 	if merges != 2 {
 		t.Fatalf("replayed publish: %v", state.events)
+	}
+}
+
+func TestOracleUpgradeKeepsLegacyCheckUntilNewCheckValidated(t *testing.T) {
+	table := oracleSchemas()[1]
+	legacy, modern := true, false
+	state := &oracleTestDB{}
+	state.query = func(_ string, args []driver.NamedValue) ([][]driver.Value, error) {
+		name := args[1].Value.(string)
+		switch {
+		case name == table.name+"_PUSH_CK" && legacy:
+			return [][]driver.Value{{"ENABLED", "VALIDATED", "IS_PUSHED IN (0, 1)"}}, nil
+		case name == table.pushCheckName && modern:
+			return [][]driver.Value{{"ENABLED", "VALIDATED", "IS_PUSHED IN (0, 1, 2)"}}, nil
+		}
+		return nil, nil
+	}
+	state.exec = func(query string, _ []driver.NamedValue) error {
+		switch {
+		case strings.Contains(query, "ADD CONSTRAINT") && legacy && !modern:
+			modern = true
+		case strings.Contains(query, "DROP CONSTRAINT") && modern && legacy:
+			legacy = false
+		case strings.HasPrefix(query, "COMMENT ON COLUMN"):
+		default:
+			t.Fatalf("unexpected migration step %s", query)
+		}
+		return nil
+	}
+	store := newOracleTestStore(t, state)
+	for range 2 {
+		tx, err := store.begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = oracleEnsurePushCheck(t.Context(), tx, table); err != nil {
+			t.Fatal(err)
+		}
+		if err = tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if legacy || !modern {
+		t.Fatal("failed to migrate both push statuses")
 	}
 }

@@ -119,33 +119,64 @@ func oracleEnsureTable(ctx context.Context, tx *sql.Tx, table oracleSchemaTable,
 	return nil
 }
 
-const oraclePushCheckSQL = "CHECK (IS_PUSHED IN (0, 1))"
+const oraclePushCheckSQL = "CHECK (IS_PUSHED IN (0, 1, 2))"
+
+func oraclePushCondition(ctx context.Context, tx *sql.Tx, table, name string) (string, error) {
+	var status, validated, condition string
+	err := tx.QueryRowContext(ctx, `SELECT status, validated, search_condition FROM user_constraints WHERE table_name = :1 AND constraint_name = :2 AND constraint_type = 'C'`, table, name).Scan(&status, &validated, &condition)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", oracleError("inspect qimai push flag constraint "+table, err)
+	}
+	if status != "ENABLED" || validated != "VALIDATED" {
+		return "", fmt.Errorf("qimai oracle push flag constraint conflict for %s", table)
+	}
+	return strings.ToUpper(strings.Join(strings.Fields(strings.ReplaceAll(condition, `"`, "")), "")), nil
+}
 
 func oracleEnsurePushCheck(ctx context.Context, tx *sql.Tx, table oracleSchemaTable) error {
-	inspect := func() error {
-		var status, validated, condition string
-		err := tx.QueryRowContext(ctx, `SELECT status, validated, search_condition FROM user_constraints WHERE table_name = :1 AND constraint_name = :2 AND constraint_type = 'C'`, table.name, table.pushCheckName).Scan(&status, &validated, &condition)
-		if errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if err != nil {
-			return oracleError("inspect qimai push flag constraint "+table.name, err)
-		}
-		condition = strings.ToUpper(strings.Join(strings.Fields(strings.ReplaceAll(condition, `"`, "")), ""))
-		if status != "ENABLED" || validated != "VALIDATED" || condition != "IS_PUSHEDIN(0,1)" {
-			return fmt.Errorf("qimai oracle push flag constraint conflict for %s", table.name)
-		}
-		return nil
-	}
-	err := inspect()
-	if !errors.Is(err, sql.ErrNoRows) {
+	legacyName := table.name + "_PUSH_CK"
+	legacy, err := oraclePushCondition(ctx, tx, table.name, legacyName)
+	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "ALTER TABLE "+table.name+" ADD CONSTRAINT "+table.pushCheckName+" "+oraclePushCheckSQL)
-	if err != nil && !oracleHasCode(err, 2264) {
-		return oracleError("add qimai push flag constraint "+table.name, err)
+	if legacy != "" && legacy != "IS_PUSHEDIN(0,1)" {
+		return fmt.Errorf("qimai oracle push flag constraint conflict for %s", table.name)
 	}
-	return inspect()
+	condition, err := oraclePushCondition(ctx, tx, table.name, table.pushCheckName)
+	if err != nil {
+		return err
+	}
+	if condition == "" {
+		_, err = tx.ExecContext(ctx, "ALTER TABLE "+table.name+" ADD CONSTRAINT "+table.pushCheckName+" "+oraclePushCheckSQL)
+		if err != nil && !oracleHasCode(err, 2264) {
+			return oracleError("add qimai push flag constraint "+table.name, err)
+		}
+		condition, err = oraclePushCondition(ctx, tx, table.name, table.pushCheckName)
+		if err != nil {
+			return err
+		}
+	}
+	if condition != "IS_PUSHEDIN(0,1,2)" {
+		return fmt.Errorf("qimai oracle push flag constraint conflict for %s", table.name)
+	}
+	// Oracle commits each DDL statement. Keep the legacy constraint in force
+	// until the new constraint has been created and verified.
+	if legacy != "" {
+		for _, col := range table.columns {
+			if col.name == "IS_PUSHED" {
+				if err := oracleCommentColumn(ctx, tx, table.name, col); err != nil {
+					return err
+				}
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table.name+" DROP CONSTRAINT "+legacyName); err != nil && !oracleHasCode(err, 2443) {
+			return oracleError("remove legacy qimai push flag constraint "+table.name, err)
+		}
+	}
+	return nil
 }
 
 func oracleSchemas() []oracleSchemaTable {
@@ -163,7 +194,7 @@ func oracleSchemas() []oracleSchemaTable {
 		},
 	}}
 	for _, table := range Tables() {
-		business := oracleSchemaTable{name: table.Target, comment: table.Source, pushCheckName: table.Target + "_PUSH_CK", keys: []string{"ID"}, uniqueKeys: append([]string(nil), table.Keys...)}
+		business := oracleSchemaTable{name: table.Target, comment: table.Source, pushCheckName: table.Target + "_PUSH_CK2", keys: []string{"ID"}, uniqueKeys: append([]string(nil), table.Keys...)}
 		business.columns = append(business.columns, oracleSchemaColumn{name: "ID", ddl: "NUMBER", identity: true, notNull: true, comment: "Oracle自增主键"})
 		stage := oracleSchemaTable{name: table.Stage, comment: table.Source + " 同步暂存", keys: append([]string{"RUN_ID"}, table.Keys...)}
 		stage.columns = append(stage.columns, oracleSchemaColumn{name: "RUN_ID", ddl: "NVARCHAR2(36)", notNull: true, comment: "同步运行编号"})
@@ -184,7 +215,7 @@ func oracleSchemas() []oracleSchemaTable {
 			oracleSchemaColumn{name: "CREATED_AT", ddl: "TIMESTAMP(9)", defaultSQL: "SYSTIMESTAMP", notNull: true, comment: "首次写入时间"},
 			oracleSchemaColumn{name: "UPDATED_AT", ddl: "TIMESTAMP(9)", defaultSQL: "SYSTIMESTAMP", notNull: true, comment: "最后更新写入时间"},
 			oracleSchemaColumn{name: "SYNC_RUN_ID", ddl: "NVARCHAR2(36)", notNull: true, comment: "最后写入的同步运行编号"},
-			oracleSchemaColumn{name: "IS_PUSHED", ddl: "NUMBER(1,0)", defaultSQL: "0", notNull: true, inlineConstraint: "CONSTRAINT " + business.pushCheckName + " " + oraclePushCheckSQL, addIfMissing: true, comment: "是否已推送（0未推送，1已推送）"},
+			oracleSchemaColumn{name: "IS_PUSHED", ddl: "NUMBER(1,0)", defaultSQL: "0", notNull: true, inlineConstraint: "CONSTRAINT " + business.pushCheckName + " " + oraclePushCheckSQL, addIfMissing: true, comment: "推送状态（0待推送，1已处理，2切换前历史封存）"},
 			oracleSchemaColumn{name: "PUSH_LOG_ID", ddl: "NUMBER(20,0)", addIfMissing: true, comment: "推送日志编号"},
 		)
 		stage.columns = append(stage.columns, hash)
