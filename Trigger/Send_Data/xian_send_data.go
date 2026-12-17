@@ -1,6 +1,7 @@
 package send
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -37,9 +38,6 @@ func createSign(shopId, appSecret, timestamp, dealNo, timeStr string) string {
 }
 
 func PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discountMoney, receivableMoney string, goodsList []string) (bool, error) {
-	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
-	signature := createSign(shopId, appSecret, timestamp, dealNo, timeStr)
-
 	data := SaleData{
 		ShopID:          shopId,
 		ShopName:        shopName,
@@ -52,21 +50,10 @@ func PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discount
 		GoodsList:       goodsList,
 	}
 
-	jsonData, err := json.Marshal(data)
+	req, _, err := newXianSaleRequest(context.Background(), url, appSecret, data)
 	if err != nil {
 		return false, err
 	}
-
-	req, err := http.NewRequest("POST", url, strings.NewReader(string(jsonData)))
-	if err != nil {
-		return false, err
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("shopId", shopId)
-	req.Header.Set("timestamp", timestamp)
-	req.Header.Set("signature", signature)
-
 	client := &http.Client{}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -86,6 +73,27 @@ func PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discount
 	}
 
 	return result.ErrorCode == "0", nil
+}
+
+func newXianSaleRequest(ctx context.Context, url, secret string, data SaleData) (*http.Request, string, error) {
+	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
+	signature := createSign(data.ShopID, secret, timestamp, data.DealNo, data.Time)
+	jsonData, err := json.Marshal(data)
+	if err != nil {
+		return nil, "", err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(string(jsonData)))
+	if err != nil {
+		return nil, "", err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("shopId", data.ShopID)
+	req.Header.Set("timestamp", timestamp)
+	req.Header.Set("signature", signature)
+
+	return req, string(jsonData), nil
 }
 
 func main() {

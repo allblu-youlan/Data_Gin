@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +33,10 @@ func GetYesterdayDate() string {
 }
 
 func buildSoapXML(payAmount float64, tid string, completedAt *time.Time, storecode, mallitemcode, salestype string) string {
+	return buildHenglongXML(strconv.FormatFloat(payAmount, 'f', 2, 64), tid, completedAt, storecode, mallitemcode, salestype)
+}
+
+func buildHenglongXML(amount, tid string, completedAt *time.Time, storecode, mallitemcode, salestype string) string {
 	var dayAgo, timeAgo string
 	if completedAt != nil {
 		dayAgo = completedAt.Format("20060102")
@@ -50,6 +56,14 @@ func buildSoapXML(payAmount float64, tid string, completedAt *time.Time, storeco
 	mallid := config.GetString("cfg.henglong.mall_id")
 	tillid := config.GetString("cfg.henglong.till_id", "01")
 	plucode := config.GetString("cfg.henglong.plu_code")
+
+	storecode = html.EscapeString(storecode)
+	mallitemcode = html.EscapeString(mallitemcode)
+	plucode = html.EscapeString(plucode)
+	mallid = html.EscapeString(mallid)
+	tillid = html.EscapeString(tillid)
+	tid = html.EscapeString(tid)
+	salestype = html.EscapeString(salestype)
 
 	xmlTemplate := fmt.Sprintf(`<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
@@ -85,14 +99,14 @@ func buildSoapXML(payAmount float64, tid string, completedAt *time.Time, storeco
           <cashier>%s</cashier>
           <netqty>1</netqty>
           <originalamount>0</originalamount>
-          <sellingamount>%.2f</sellingamount>
+          <sellingamount>%s</sellingamount>
           <couponqty>0</couponqty>
           <totaldiscount>
           </totaldiscount>
           <ttltaxamount1>0</ttltaxamount1>
           <ttltaxamount2>0</ttltaxamount2>
-          <netamount>%.2f</netamount>
-          <paidamount>%.2f</paidamount>
+          <netamount>%s</netamount>
+          <paidamount>%s</paidamount>
           <changeamount>0</changeamount>
           <priceincludetax></priceincludetax>
           <issueby>000</issueby>
@@ -118,7 +132,7 @@ func buildSoapXML(payAmount float64, tid string, completedAt *time.Time, storeco
             <totaldiscountless1>0</totaldiscountless1>
             <totaldiscountless2>0</totaldiscountless2>
             <totaldiscountless>0</totaldiscountless>
-            <netamount>%.2f</netamount>
+            <netamount>%s</netamount>
             <bonusearn>0</bonusearn>
           </salesitem>
         </salesitems>
@@ -128,8 +142,8 @@ func buildSoapXML(payAmount float64, tid string, completedAt *time.Time, storeco
             <tendercode>CH</tendercode>
             <tendertype>0</tendertype>
             <tendercategory>0</tendercategory>
-            <payamount>%.2f</payamount>
-            <baseamount>%.2f</baseamount>
+            <payamount>%s</payamount>
+            <baseamount>%s</baseamount>
             <excessamount>0</excessamount>
           </salestender>
         </salestenders>
@@ -139,12 +153,12 @@ func buildSoapXML(payAmount float64, tid string, completedAt *time.Time, storeco
     </postsalescreate>
   </soap:Body>
 </soap:Envelope>`,
-		licensekey, username, password,
+		html.EscapeString(licensekey), html.EscapeString(username), html.EscapeString(password),
 		storecode, dayAgo, timeAgo, mallid, storecode, tillid, salestype, tid,
-		mallitemcode, storecode, payAmount, payAmount, payAmount,
+		mallitemcode, storecode, amount, amount, amount,
 		dayAgo, timeAgo,
 		storecode, mallitemcode, mallitemcode, mallitemcode, plucode,
-		payAmount, payAmount, payAmount,
+		amount, amount, amount,
 	)
 
 	return xmlTemplate
@@ -235,22 +249,26 @@ func SendSalesDataWithResultContext(
 	return result, err
 }
 
-func isDuplicateSalesResponse(responseBody, tid string) bool {
-	if tid == "" {
-		return false
-	}
-	var response struct {
-		XMLName xml.Name `xml:"Envelope"`
-		Result  struct {
-			Code    string `xml:"header>responsecode"`
-			Message string `xml:"header>responsemessage"`
-			DocNo   string `xml:"salestotal>txdocno"`
-		} `xml:"Body>postsalescreateResponse>postsalescreateResult"`
-	}
-	if err := xml.Unmarshal([]byte(responseBody), &response); err != nil {
-		return false
-	}
+type henglongSalesReply struct {
+	XMLName xml.Name
+	Code    string `xml:"responsecode"`
+	Text    string `xml:",chardata"`
+	Result  struct {
+		Code    string `xml:"header>responsecode"`
+		Message string `xml:"header>responsemessage"`
+		DocNo   string `xml:"salestotal>txdocno"`
+	} `xml:"Body>postsalescreateResponse>postsalescreateResult"`
+}
 
+func isDuplicateSalesResponse(responseBody, tid string) bool {
+	var response henglongSalesReply
+	return xml.Unmarshal([]byte(responseBody), &response) == nil && response.sameTransactionExists(tid)
+}
+
+func (response henglongSalesReply) sameTransactionExists(tid string) bool {
+	if tid == "" || response.XMLName.Local != "Envelope" {
+		return false
+	}
 	// 同一流水已在 MPOS 保存时，重试按成功处理，让调用方补齐同步状态。
 	_, existingDocNo, exists := strings.Cut(response.Result.Message, "已存在交易流水")
 	return strings.TrimSpace(response.Result.Code) == "1" && exists &&
