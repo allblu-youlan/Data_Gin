@@ -196,10 +196,27 @@ WHERE NOT EXISTS (SELECT 1 FROM QIMAI_SYNC_RUN WHERE RUN_ID = :3)`, deliveryMark
 	if n == 0 {
 		return nil
 	}
-	for _, table := range tables {
-		if _, err := tx.ExecContext(ctx, "UPDATE "+table.Target+" SET IS_PUSHED = 2 WHERE IS_PUSHED <> 2"); err != nil {
+	archived := make([]int64, len(tables))
+	for i, table := range tables {
+		result, err := tx.ExecContext(ctx, "UPDATE "+table.Target+" SET IS_PUSHED = 2 WHERE IS_PUSHED <> 2")
+		if err != nil {
 			return oracleError("archive historical qimai delivery rows", err)
 		}
+		archived[i], err = result.RowsAffected()
+		if err != nil {
+			return oracleError("count archived qimai delivery rows", err)
+		}
+	}
+	result, err = tx.ExecContext(ctx, `UPDATE QIMAI_SYNC_RUN SET SALES_COUNT = :1, REFUND_COUNT = :2 WHERE RUN_ID = :3 AND STATUS = :4`, archived[0], archived[1], deliveryMarkerID, deliveryMarkerStatus)
+	if err != nil {
+		return oracleError("record qimai delivery baseline counts", err)
+	}
+	n, err = result.RowsAffected()
+	if err != nil {
+		return oracleError("check qimai delivery baseline count update", err)
+	}
+	if n != 1 {
+		return errors.New("qimai delivery baseline count update did not affect one marker")
 	}
 	return nil
 }

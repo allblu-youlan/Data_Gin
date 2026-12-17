@@ -327,7 +327,24 @@ func TestOraclePublishActivatesDeliveryOnce(t *testing.T) {
 	state.events = nil
 	store.deliveryEnabled = true
 	haveMarker := false
+	const audit = "UPDATE QIMAI_SYNC_RUN SET SALES_COUNT"
+	auditWrites := 0
+	state.exec = func(query string, args []driver.NamedValue) error {
+		if strings.HasPrefix(query, audit) {
+			auditWrites++
+			if len(args) != 4 || args[0].Value != int64(51) || args[1].Value != int64(17) || args[2].Value != deliveryMarkerID || args[3].Value != deliveryMarkerStatus {
+				t.Fatalf("incorrect archived counts or marker: %v", args)
+			}
+		}
+		return nil
+	}
 	state.affected = func(query string) int64 {
+		if strings.HasPrefix(query, "UPDATE "+tables[0].Target+" SET IS_PUSHED") {
+			return 51
+		}
+		if strings.HasPrefix(query, "UPDATE "+tables[1].Target+" SET IS_PUSHED") {
+			return 17
+		}
 		if strings.HasPrefix(query, "INSERT INTO QIMAI_SYNC_RUN") {
 			if haveMarker {
 				return 0
@@ -345,6 +362,9 @@ func TestOraclePublishActivatesDeliveryOnce(t *testing.T) {
 			t.Fatal(state.events)
 		}
 		joined := strings.Join(state.events, "\n")
+		if auditWrites != 1 || strings.Contains(joined, audit) != (runID == "cutover") {
+			t.Fatalf("unexpected baseline audit for %s: %s", runID, joined)
+		}
 		for _, table := range tables {
 			if strings.Contains(joined, "UPDATE "+table.Target+" SET IS_PUSHED = 2") != (runID == "cutover") {
 				t.Fatalf("archive %s %s: %s", runID, table.Target, joined)
@@ -354,17 +374,21 @@ func TestOraclePublishActivatesDeliveryOnce(t *testing.T) {
 }
 
 func TestArchiveFailureRollsBackPublishAndMarker(t *testing.T) {
-	state := &oracleTestDB{query: oraclePublishFixture, exec: func(query string, _ []driver.NamedValue) error {
-		if strings.HasPrefix(query, "UPDATE QIMAI_05_REFUND_ORDER SET IS_PUSHED") {
-			return errors.New("refund archive failed")
-		}
-		return nil
-	}}
-	store := newOracleTestStore(t, state)
-	store.deliveryEnabled = true
-	tables := Tables()
-	err := store.Publish(t.Context(), "failed-cutover", map[string]int64{tables[0].Target: 2, tables[1].Target: 2})
-	if err == nil || state.events[len(state.events)-1] != "rollback" || strings.Contains(strings.Join(state.events, "\n"), "SET STATUS = 'SUCCESS'") {
-		t.Fatalf("err=%v events=%v", err, state.events)
+	for _, failAt := range []string{"UPDATE QIMAI_05_REFUND_ORDER SET IS_PUSHED", "UPDATE QIMAI_SYNC_RUN SET SALES_COUNT"} {
+		t.Run(failAt, func(t *testing.T) {
+			state := &oracleTestDB{query: oraclePublishFixture, exec: func(query string, _ []driver.NamedValue) error {
+				if strings.HasPrefix(query, failAt) {
+					return errors.New("archive failed")
+				}
+				return nil
+			}}
+			store := newOracleTestStore(t, state)
+			store.deliveryEnabled = true
+			tables := Tables()
+			err := store.Publish(t.Context(), "failed-cutover", map[string]int64{tables[0].Target: 2, tables[1].Target: 2})
+			if err == nil || state.events[len(state.events)-1] != "rollback" || strings.Contains(strings.Join(state.events, "\n"), "SET STATUS = 'SUCCESS'") {
+				t.Fatalf("err=%v events=%v", err, state.events)
+			}
+		})
 	}
 }
