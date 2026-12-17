@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	settings "gin-biz-web-api/pkg/config"
+	"gin-biz-web-api/pkg/shanghaimall"
 )
 
 // A target maps one source store to a mall protocol. Code is also its skip-policy key.
@@ -25,6 +26,7 @@ type QimaiMallTarget struct {
 	XianShopID       string `json:"xian_shop_id"`
 	XianShopName     string `json:"xian_shop_name"`
 	XianAppSecretEnv string `json:"xian_app_secret_env"`
+	KerryEnvPrefix   string `json:"kerry_env_prefix"`
 }
 
 // QimaiTableDeliveryRequested also stops the old ingress and workers if the
@@ -43,13 +45,25 @@ func QimaiMallTargets() ([]QimaiMallTarget, error) {
 		if err := decoder.Decode(&targets); err != nil || decoder.Decode(new(any)) != io.EOF {
 			return nil, fmt.Errorf("invalid QIMAI_DELIVERY_TARGETS_JSON")
 		}
-	} else if settings.Instance() != nil {
-		h := QimaiMallTarget{Code: TargetQimaiHangzhouHenglong, Name: "企迈-杭州恒隆", Protocol: "henglong",
-			ShopCode: settings.GetString("cfg.henglong.sync.shop_code"), SaleStatus: settings.GetString("cfg.henglong.sync.status"),
-			StoreCode: settings.GetString("cfg.henglong.sync.store_code"), MallItemCode: settings.GetString("cfg.henglong.sync.mall_item_code")}
-		x := QimaiMallTarget{Code: TargetQimaiXian, Name: "企迈-西岸野选", Protocol: "xian",
-			ShopCode: settings.GetString("cfg.xian.sync.shop_code"), SaleStatus: settings.GetString("cfg.xian.sync.status")}
-		for _, t := range []QimaiMallTarget{h, x} {
+	} else {
+		if settings.Instance() != nil {
+			h := QimaiMallTarget{Code: TargetQimaiHangzhouHenglong, Name: "企迈-杭州恒隆", Protocol: "henglong",
+				ShopCode: settings.GetString("cfg.henglong.sync.shop_code"), SaleStatus: settings.GetString("cfg.henglong.sync.status"),
+				StoreCode: settings.GetString("cfg.henglong.sync.store_code"), MallItemCode: settings.GetString("cfg.henglong.sync.mall_item_code")}
+			x := QimaiMallTarget{Code: TargetQimaiXian, Name: "企迈-西岸野选", Protocol: "xian",
+				ShopCode: settings.GetString("cfg.xian.sync.shop_code"), SaleStatus: settings.GetString("cfg.xian.sync.status")}
+			for _, t := range []QimaiMallTarget{h, x} {
+				if t.ShopCode != "" {
+					targets = append(targets, t)
+				}
+			}
+		}
+		for _, t := range []QimaiMallTarget{
+			{Code: "qimai_hangzhou_kerry_yexuan_1f", Name: "企迈-杭州嘉里城野选1楼", Protocol: "kerry", KerryEnvPrefix: "QIMAI_KERRY_YEXUAN_1F"},
+			{Code: "qimai_hangzhou_kerry_yexuan_2f", Name: "企迈-杭州嘉里城野选2楼", Protocol: "kerry", KerryEnvPrefix: "QIMAI_KERRY_YEXUAN_2F"},
+			{Code: "qimai_hangzhou_kerry_xiaoye_tea", Name: "企迈-杭州嘉里城小野茶坊", Protocol: "kerry", KerryEnvPrefix: "QIMAI_KERRY_XIAOYE_TEA"},
+		} {
+			t.ShopCode = strings.TrimSpace(os.Getenv(t.KerryEnvPrefix + "_SHOP_CODE"))
 			if t.ShopCode != "" {
 				targets = append(targets, t)
 			}
@@ -103,6 +117,11 @@ func QimaiMallTargets() ([]QimaiMallTarget, error) {
 				return nil, fmt.Errorf("Xian shop identity is already mapped when registering %s", t.Code)
 			}
 			xianStores[storeID] = true
+		case "kerry":
+			t.KerryEnvPrefix = strings.TrimSpace(t.KerryEnvPrefix)
+			if err := shanghaimall.ValidateKerryPrefix(t.KerryEnvPrefix); err != nil {
+				return nil, fmt.Errorf("invalid Kerry configuration for %s: %w", t.Code, err)
+			}
 		default:
 			return nil, fmt.Errorf("unsupported Qimai mall protocol for %s", t.Code)
 		}

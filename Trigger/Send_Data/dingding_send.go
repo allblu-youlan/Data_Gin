@@ -62,7 +62,7 @@ func NotifyQimaiMall(ctx context.Context, target QimaiMallTarget, message string
 	}
 	var prefix string
 	switch target.Protocol {
-	case "henglong":
+	case "henglong", "kerry":
 		prefix = "cfg.dingtalk.default"
 	case "xian":
 		prefix = "cfg.dingtalk.xian"

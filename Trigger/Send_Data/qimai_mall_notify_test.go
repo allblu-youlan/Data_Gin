@@ -21,7 +21,7 @@ func TestNotifyQimaiMallRoutesAndEscapesText(t *testing.T) {
 	for _, tc := range []struct {
 		protocol, token string
 		signed          bool
-	}{{"xian", "xian+/token", true}, {"henglong", "default-token", false}} {
+	}{{"xian", "xian+/token", true}, {"henglong", "default-token", false}, {"kerry", "default-token", false}} {
 		t.Run(tc.protocol, func(t *testing.T) {
 			interceptQimaiMall(t, 200, `{"errcode":0,"errmsg":"ok"}`, func(r *http.Request) {
 				q := r.URL.Query()

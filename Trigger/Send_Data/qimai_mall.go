@@ -15,6 +15,7 @@ import (
 
 	"gin-biz-web-api/pkg/config"
 	"gin-biz-web-api/pkg/orderpush"
+	"gin-biz-web-api/pkg/shanghaimall"
 )
 
 type QimaiMallTarget = orderpush.QimaiMallTarget
@@ -86,6 +87,25 @@ func SendQimaiMallOrder(ctx context.Context, target QimaiMallTarget, order Qimai
 			Type:            saleType,
 			GoodsList:       []string{},
 		})
+	case "kerry":
+		paid := float64(fen) / 100
+		orderType := "NOR"
+		if order.Refund {
+			paid = -paid
+			orderType = "RET"
+		}
+		result, err := shanghaimall.PushKerryWithPrefix(ctx, target.KerryEnvPrefix, shanghaimall.RetailOrder{
+			DocNo: doc, OrderTypeCode: orderType, SaleTime: order.CompletedAt.Format(time.DateTime),
+			Amount: paid, ListAmount: paid,
+		})
+		if result == nil {
+			return nil, err
+		}
+		requestBody, marshalErr := json.Marshal(result.RequestBody)
+		return &SalesDataResult{
+			RequestBody: string(requestBody), ResponseBody: result.ResponseBody,
+			HTTPStatus: result.HTTPStatus, Success: result.Success,
+		}, errors.Join(err, marshalErr)
 	default:
 		return nil, fmt.Errorf("unsupported Qimai mall protocol %q", target.Protocol)
 	}
