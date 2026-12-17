@@ -85,7 +85,7 @@ func TestQimaiMallKerryUsesEachStoreAndTransactionAmount(t *testing.T) {
 					t.Fatal(err)
 				}
 				header := body["transHeader"].(map[string]any)
-				if body["docKey"] != tc.doc || header["docNo"] != tc.doc || header["storeCode"] != tc.prefix+"-store" || header["ledgerDatetime"] != "2026-12-17 09:08:07" {
+				if body["docKey"] != tc.doc || header["docNo"] != "Q"+tc.doc || header["storeCode"] != tc.prefix+"-store" || header["ledgerDatetime"] != "2026-12-17 09:08:07" {
 					t.Errorf("incorrect document or store: %+v", header)
 				}
 				item := body["salesItem"].([]any)[0].(map[string]any)
@@ -104,7 +104,7 @@ func TestQimaiMallKerryUsesEachStoreAndTransactionAmount(t *testing.T) {
 			})
 			result, err := SendQimaiMallOrder(context.Background(), target, QimaiMallOrder{
 				OrderNo: "SALE-1", RefundNo: "REFUND-2", OriginalOrderNo: "ORIGINAL-SALE",
-				Refund: tc.refund, AmountFen: tc.fen, CompletedAt: &date,
+				Refund: tc.refund, AmountFen: tc.fen, CompletedAt: &date, TransactionSerial: 55413,
 			})
 			if err != nil || result == nil || !result.Success || saleCalls != 1 {
 				t.Fatalf("result %+v, error %v, sale calls %d", result, err, saleCalls)
@@ -136,7 +136,7 @@ func TestQimaiMallKerryPreservesDeliveryOutcomeContract(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			target := qimaiKerryTestTarget(t, "TEST_QIMAI_KERRY_OUTCOME")
 			interceptQimaiKerry(t, tc.login, tc.status, tc.response, tc.transportErr, nil)
-			result, err := SendQimaiMallOrder(context.Background(), target, QimaiMallOrder{OrderNo: "SALE-1", AmountFen: 101, CompletedAt: &date})
+			result, err := SendQimaiMallOrder(context.Background(), target, QimaiMallOrder{OrderNo: "SALE-1", AmountFen: 101, CompletedAt: &date, TransactionSerial: 55413})
 			if (result != nil) != tc.result || (err != nil) != tc.err || (result != nil && result.Success != tc.success) {
 				t.Fatalf("result %+v, error %v; want result=%t success=%t error=%t", result, err, tc.result, tc.success, tc.err)
 			}
@@ -153,8 +153,45 @@ func TestQimaiMallKerryIncompleteCredentialsDoNotSend(t *testing.T) {
 	t.Setenv("TEST_QIMAI_KERRY_INCOMPLETE_ACTIVATION_CODE", "")
 	interceptQimaiKerry(t, "", 200, "", nil, func(*http.Request) { t.Fatal("incomplete credentials contacted Kerry") })
 	date := time.Now()
-	result, err := SendQimaiMallOrder(context.Background(), target, QimaiMallOrder{OrderNo: "SALE-1", AmountFen: 100, CompletedAt: &date})
+	result, err := SendQimaiMallOrder(context.Background(), target, QimaiMallOrder{OrderNo: "SALE-1", AmountFen: 100, CompletedAt: &date, TransactionSerial: 55413})
 	if result != nil || err == nil {
 		t.Fatalf("result %+v, error %v", result, err)
+	}
+}
+
+func TestQimaiMallKerryErrorsExposeOnlySafeFailureReason(t *testing.T) {
+	setupSalesDataTestConfig(t)
+	date := time.Date(2026, 12, 17, 9, 8, 7, 0, time.UTC)
+	for _, tc := range []struct {
+		name, login, response, wantReason string
+		status                            int
+		serial                            uint64
+		transportErr                      error
+		wantResult                        bool
+	}{
+		{"empty HTTP500", `{"content":{"status":"SUCCESS","loginSecretId":"test-api-key"}}`, "", "500", 500, 55413, nil, true},
+		{"transport deadline", `{"content":{"status":"SUCCESS","loginSecretId":"test-api-key"}}`, "", "request failed", 0, 55414, context.DeadlineExceeded, true},
+		{"login rejection", `{"content":{"status":"FAILED"}}`, "", "login", 200, 55415, nil, false},
+		{"missing serial", `{"content":{"status":"SUCCESS","loginSecretId":"test-api-key"}}`, "", "serial", 200, 0, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := qimaiKerryTestTarget(t, "TEST_QIMAI_KERRY_SAFE_REASON")
+			interceptQimaiKerry(t, tc.login, tc.status, tc.response, tc.transportErr, nil)
+			order := QimaiMallOrder{OrderNo: "D00325985056315822080", AmountFen: 6800, CompletedAt: &date, TransactionSerial: tc.serial}
+			result, err := SendQimaiMallOrder(t.Context(), target, order)
+			var safe interface{ SafeFailureReason() string }
+			if err == nil || (result != nil) != tc.wantResult || !errors.As(err, &safe) {
+				t.Fatalf("result=%+v error=%v; want safe error and result=%t", result, err, tc.wantResult)
+			}
+			if !strings.Contains(safe.SafeFailureReason(), tc.wantReason) || strings.Contains(safe.SafeFailureReason(), "test-api-key") || strings.Contains(safe.SafeFailureReason(), "test-activation") {
+				t.Fatalf("missing safe diagnostic category: %q", safe.SafeFailureReason())
+			}
+			if tc.name == "empty HTTP500" && (result.HTTPStatus != 500 || result.ResponseBody != "") {
+				t.Fatalf("lost empty HTTP500 response: %+v", result)
+			}
+			if tc.transportErr != nil && !errors.Is(err, tc.transportErr) {
+				t.Fatalf("safe error lost original cancellation identity: %v", err)
+			}
+		})
 	}
 }

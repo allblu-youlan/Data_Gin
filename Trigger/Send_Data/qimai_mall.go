@@ -25,7 +25,14 @@ type QimaiMallOrder struct {
 	OrderNo, RefundNo, OriginalOrderNo string
 	AmountFen                          int64
 	CompletedAt                        *time.Time
+	TransactionSerial                  uint64
 }
+
+type kerryDeliveryFailure struct{ cause error }
+
+func (e *kerryDeliveryFailure) Error() string             { return e.cause.Error() }
+func (e *kerryDeliveryFailure) Unwrap() error             { return e.cause }
+func (e *kerryDeliveryFailure) SafeFailureReason() string { return e.cause.Error() }
 
 // SendQimaiMallOrder returns a nil result for preflight failures. Once a request has
 // been attempted, err indicates that the outcome could not be confirmed. An explicit
@@ -95,9 +102,12 @@ func SendQimaiMallOrder(ctx context.Context, target QimaiMallTarget, order Qimai
 			orderType = "RET"
 		}
 		result, err := shanghaimall.PushKerryWithPrefix(ctx, target.KerryEnvPrefix, shanghaimall.RetailOrder{
-			DocNo: doc, OrderTypeCode: orderType, SaleTime: order.CompletedAt.Format(time.DateTime),
-			Amount: paid, ListAmount: paid,
+			DocNo: "Q" + doc, DocKey: doc, OrderTypeCode: orderType, SaleTime: order.CompletedAt.Format(time.DateTime),
+			Amount: paid, ListAmount: paid, TransactionSerial: order.TransactionSerial,
 		})
+		if err != nil {
+			err = &kerryDeliveryFailure{cause: err}
+		}
 		if result == nil {
 			return nil, err
 		}

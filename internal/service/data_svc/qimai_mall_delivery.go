@@ -154,7 +154,7 @@ func (s *qimaiMallDelivery) deliver(ctx context.Context, row qimaisync.DeliveryR
 		totals.skipped++
 		return s.logs.FinishQimaiAttempt(ctx, attempt)
 	}
-	order := send.QimaiMallOrder{OrderNo: row.OrderNo, OriginalOrderNo: row.OriginalOrderNo, CompletedAt: &row.CompletedAt, AmountFen: row.AmountFen}
+	order := send.QimaiMallOrder{OrderNo: row.OrderNo, OriginalOrderNo: row.OriginalOrderNo, CompletedAt: &row.CompletedAt, AmountFen: row.AmountFen, TransactionSerial: uint64(id)}
 	if row.Kind == qimaisync.RefundDelivery {
 		order.Refund = true
 		order.RefundNo = row.BusinessNo
@@ -178,6 +178,10 @@ func (s *qimaiMallDelivery) deliver(ctx context.Context, row qimaisync.DeliveryR
 	default:
 		attempt.Status = "success"
 		attempt.Success = true
+	}
+	var safeFailure interface{ SafeFailureReason() string }
+	if attempt.ErrorMessage != "" && errors.As(sendErr, &safeFailure) && safeFailure.SafeFailureReason() != "" {
+		attempt.ErrorMessage += "；" + safeFailure.SafeFailureReason()
 	}
 	resultCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()

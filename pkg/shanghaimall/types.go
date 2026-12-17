@@ -20,12 +20,14 @@ const (
 )
 
 type RetailOrder struct {
-	DocNo         string
-	OrderTypeCode string
-	SaleTime      string
-	Amount        float64
-	ListAmount    float64
-	Quantity      int
+	DocNo             string
+	DocKey            string // Optional stable idempotency key, distinct from the mall document number.
+	TransactionSerial uint64 // Required by the prefix-based Kerry API; legacy senders keep their own serial.
+	OrderTypeCode     string
+	SaleTime          string
+	Amount            float64
+	ListAmount        float64
+	Quantity          int
 }
 
 type PushResult struct {

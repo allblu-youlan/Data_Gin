@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -19,16 +20,20 @@ func ValidateKerryPrefix(prefix string) error {
 	return validateKerryConfig(cfg)
 }
 
-// PushKerryWithPrefix sends an order using one store's environment configuration.
+// PushKerryWithPrefix sends an order using one store's environment configuration
+// and a positive, caller-assigned transaction serial.
 // Preflight/login failures return no result. After a sales attempt, an error
 // means the outcome is unknown; a confirmed rejection returns Success=false
 // without an error. Returned payloads and errors exclude login credentials.
 func PushKerryWithPrefix(ctx context.Context, prefix string, order RetailOrder) (*PushResult, error) {
+	if order.TransactionSerial == 0 {
+		return nil, fmt.Errorf("kerry transaction serial is required")
+	}
 	cfg, err := kerryConfigForPrefix(prefix)
 	if err != nil {
 		return nil, err
 	}
-	return pushKerryOrder(ctx, cfg, order, order.DocNo, true)
+	return pushKerryOrder(ctx, cfg, order, strconv.FormatUint(order.TransactionSerial, 10), true)
 }
 
 func kerryConfigForPrefix(prefix string) (kerryConfig, error) {

@@ -51,10 +51,14 @@ func pushKerryOrder(ctx context.Context, cfg kerryConfig, order RetailOrder, txS
 	qty := order.normalizedQuantity()
 	discount := order.ListAmount - order.Amount
 	txDate := saleDate(order.SaleTime)
+	docKey := order.DocKey
+	if docKey == "" {
+		docKey = order.DocNo
+	}
 	body := map[string]interface{}{
 		"apiKey":             apiKey,
 		"completeSalesTrans": true,
-		"docKey":             order.DocNo,
+		"docKey":             docKey,
 		"refundItem":         nil,
 		"refundTender":       nil,
 		"salesItem": []map[string]interface{}{

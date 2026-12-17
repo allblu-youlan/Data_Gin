@@ -95,15 +95,36 @@ func TestPushKerryWithPrefixKeepsFourStoreIdentitiesIsolated(t *testing.T) {
 	}
 }
 
+func TestPushKerryWithPrefixRequiresTransactionSerialBeforeSending(t *testing.T) {
+	setupMallClientTest(t)
+	setKerryProfileEnv(t, "KERRY_NO_SERIAL", "noserial")
+	requests := 0
+	installKerryProfileTransport(t, func(request *http.Request) (*http.Response, error) {
+		requests++
+		if request.URL.Path == "/login" {
+			return kerryProfileResponse(request, 200, `{"content":{"status":"SUCCESS","loginSecretId":"sample-key"}}`), nil
+		}
+		return kerryProfileResponse(request, 200, `{"error":false,"errorCode":0}`), nil
+	})
+	order := kerryProfileOrder()
+	order.TransactionSerial = 0
+	result, err := PushKerryWithPrefix(t.Context(), "KERRY_NO_SERIAL", order)
+	if result != nil || err == nil || requests != 0 {
+		t.Fatalf("missing serial result=%+v error=%v requests=%d, want preflight failure without HTTP", result, err, requests)
+	}
+}
+
 func TestPushKerryWithPrefixSalesAndRefundPayloads(t *testing.T) {
 	setupMallClientTest(t)
 	for _, tc := range []struct {
-		name, docNo, orderType, amount string
-		value, list                    float64
-		qty                            float64
+		name, docNo, docKey, wantKey, orderType, amount, wantSerial string
+		serial                                                      uint64
+		value, list                                                 float64
+		qty                                                         float64
 	}{
-		{name: "sale", docNo: "SALE-42", amount: "12.34", value: 12.34, list: 15, qty: 1},
-		{name: "refund", docNo: "REFUND-42", orderType: "RET", amount: "-12.34", value: -12.34, list: -15, qty: -1},
+		{name: "sale", docNo: "QD00325985056315822080", docKey: "D00325985056315822080", wantKey: "D00325985056315822080", serial: 55413, wantSerial: "55413", amount: "68.00", value: 68, list: 68, qty: 1},
+		{name: "refund", docNo: "QR00325985471786242048", docKey: "R00325985471786242048", wantKey: "R00325985471786242048", serial: 55415, wantSerial: "55415", orderType: "RET", amount: "-68.00", value: -68, list: -68, qty: -1},
+		{name: "default doc key", docNo: "SALE-42", wantKey: "SALE-42", serial: 55418, wantSerial: "55418", amount: "12.34", value: 12.34, list: 15, qty: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setKerryProfileEnv(t, "KERRY_PAYLOAD", "payload")
@@ -120,14 +141,17 @@ func TestPushKerryWithPrefixSalesAndRefundPayloads(t *testing.T) {
 				}
 				return kerryProfileResponse(request, 200, `{"error":false,"errorCode":0}`), nil
 			})
-			order := RetailOrder{DocNo: tc.docNo, SaleTime: "2026-12-17 11:22:33", OrderTypeCode: tc.orderType, Amount: tc.value, ListAmount: tc.list}
+			order := RetailOrder{
+				DocNo: tc.docNo, DocKey: tc.docKey, TransactionSerial: tc.serial,
+				SaleTime: "2026-12-17 11:22:33", OrderTypeCode: tc.orderType, Amount: tc.value, ListAmount: tc.list,
+			}
 			if _, err := PushKerryWithPrefix(t.Context(), "KERRY_PAYLOAD", order); err != nil {
 				t.Fatal(err)
 			}
 			item := sales["salesItem"].([]interface{})[0].(map[string]interface{})
 			tender := sales["salesTender"].([]interface{})[0].(map[string]interface{})
 			header := sales["transHeader"].(map[string]interface{})
-			if item["qty"] != tc.qty || item["netAmount"] != tc.amount || tender["payAmount"] != tc.amount || sales["docKey"] != tc.docNo || header["txSerial"] != tc.docNo || header["txDate"] != "2026-12-17" || header["ledgerDatetime"] != order.SaleTime {
+			if item["qty"] != tc.qty || item["netAmount"] != tc.amount || tender["payAmount"] != tc.amount || sales["docKey"] != tc.wantKey || header["docNo"] != tc.docNo || header["txSerial"] != tc.wantSerial || header["txDate"] != "2026-12-17" || header["ledgerDatetime"] != order.SaleTime {
 				t.Errorf("wrong sale/refund payload: %#v", sales)
 			}
 		})
@@ -342,7 +366,7 @@ func installKerryProfileTransport(t *testing.T, roundTrip kerryRoundTripFunc) {
 }
 
 func kerryProfileOrder() RetailOrder {
-	return RetailOrder{DocNo: "SALE-1", SaleTime: "2026-12-17 11:22:33", Amount: 12.34, ListAmount: 15, Quantity: 2}
+	return RetailOrder{DocNo: "SALE-1", TransactionSerial: 55413, SaleTime: "2026-12-17 11:22:33", Amount: 12.34, ListAmount: 15, Quantity: 2}
 }
 
 type kerryProfileFailedReader struct{}
