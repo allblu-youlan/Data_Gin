@@ -22,7 +22,11 @@ func RequestTimeout() time.Duration {
 }
 
 func defaultClient() *http.Client {
-	timeoutSeconds := envInt("SHANGHAI_MALL_TIMEOUT_SECONDS", config.GetInt("ShanghaiMall.TimeoutSeconds", 10))
+	configuredTimeout := 10
+	if config.Instance() != nil {
+		configuredTimeout = config.GetInt("ShanghaiMall.TimeoutSeconds", configuredTimeout)
+	}
+	timeoutSeconds := envInt("SHANGHAI_MALL_TIMEOUT_SECONDS", configuredTimeout)
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 10
 	}
