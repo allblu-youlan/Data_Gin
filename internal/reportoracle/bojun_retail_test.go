@@ -133,11 +133,13 @@ var registerBojunRetailQueryTestDriver sync.Once
 var activeBojunRetailQueryTestState *bojunRetailQueryTestState
 
 type bojunRetailQueryTestState struct {
-	headerCalls  int
-	itemCalls    int
-	payItemCalls int
-	headerRows   *bojunRetailQueryTestRows
-	itemRows     *bojunRetailQueryTestRows
+	headerQueries []string
+	headerArgs    [][]driver.NamedValue
+	headerCalls   int
+	itemCalls     int
+	payItemCalls  int
+	headerRows    *bojunRetailQueryTestRows
+	itemRows      *bojunRetailQueryTestRows
 }
 
 type bojunRetailQueryTestDriver struct{}
@@ -167,7 +169,9 @@ func (connection *bojunRetailQueryTestConn) QueryContext(
 	}
 	statusTime := time.Date(2026, 6, 16, 13, 27, 18, 0, time.Local)
 	switch {
-	case query == bojunRetailAfterIDSQL || query == bojunRetailStatusTimeRangeSQL:
+	case query == bojunRetailAfterIDSQL || query == bojunRetailStatusTimeRangeSQL || strings.Contains(query, "r.M_RETAIL_ID IN ("):
+		connection.state.headerQueries = append(connection.state.headerQueries, query)
+		connection.state.headerArgs = append(connection.state.headerArgs, append([]driver.NamedValue(nil), arguments...))
 		connection.state.headerCalls++
 		rows := &bojunRetailQueryTestRows{
 			columns: []string{

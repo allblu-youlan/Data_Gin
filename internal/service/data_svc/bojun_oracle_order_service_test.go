@@ -71,6 +71,14 @@ func (connection *fakeBojunOracleConnection) MaxBojunRetailID(context.Context) (
 	return connection.maxID, nil
 }
 
+func (connection *fakeBojunOracleConnection) QueryBojunRetailByIDs(context.Context, []uint64) ([]reportoracle.BojunRetailRow, error) {
+	return nil, nil
+}
+
+func (store *fakeBojunOracleRetailStore) FindPendingHangzhouKerryOrders(context.Context, time.Time, time.Time, uint, uint64, int) ([]model.BojunRetailOrder, error) {
+	return nil, nil
+}
+
 func (connection *fakeBojunOracleConnection) UpdateBojunRetailPushStatus(_ context.Context, retailID uint64, success bool, pushDate int) error {
 	connection.writeBackIDs = append(connection.writeBackIDs, retailID)
 	connection.writeBackOK = append(connection.writeBackOK, success)

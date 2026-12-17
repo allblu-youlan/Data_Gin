@@ -48,6 +48,7 @@ type bojunOracleCredentialDecryptor interface {
 type bojunOracleConnection interface {
 	QueryBojunRetailAfterID(context.Context, uint64, int) ([]reportoracle.BojunRetailRow, error)
 	QueryBojunRetailByStatusTime(context.Context, time.Time, time.Time, uint64, int) ([]reportoracle.BojunRetailRow, error)
+	QueryBojunRetailByIDs(context.Context, []uint64) ([]reportoracle.BojunRetailRow, error)
 	MaxBojunRetailID(context.Context) (uint64, error)
 	UpdateBojunRetailPushStatus(context.Context, uint64, bool, int) error
 	Close() error
@@ -70,6 +71,7 @@ type bojunOracleRetailOrderStore interface {
 	SupplementOracleFieldsIfMissing(context.Context, uint, *model.BojunRetailOrder) (bool, error)
 	UpdateSyncStatus(context.Context, uint, int) error
 	UpdateOracleBusinessFields(context.Context, *model.BojunRetailOrder) error
+	FindPendingHangzhouKerryOrders(context.Context, time.Time, time.Time, uint, uint64, int) ([]model.BojunRetailOrder, error)
 }
 
 type bojunOraclePageOrderStore struct {
@@ -223,6 +225,27 @@ func (service *BojunOracleOrderService) SyncIncremental(ctx context.Context) (re
 		return result, err
 	}
 	watermark := state.LastRetailID
+	var leaseErr error
+	renewLease := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		now := service.now()
+		if !now.Before(leaseRefreshedAt.Add(service.leaseTTL / 3)) {
+			leaseErr = service.stateStore.RenewLease(ctx, bojunOracleDatasourceCode, token, now, service.leaseTTL)
+			if leaseErr != nil {
+				return leaseErr
+			}
+			leaseRefreshedAt = now
+		}
+		return nil
+	}
+	recoveryErr := service.recoverPendingHangzhouKerry(ctx, connection, *datasource, watermark, leaseRefreshedAt, result, pushSkipConfig, renewLease)
+	if leaseErr != nil || ctx.Err() != nil {
+		return result, recoveryErr
+	}
+	// Old pending orders must not pin the independent incremental watermark.
+	defer func() { resultErr = errors.Join(resultErr, recoveryErr) }()
 	scanAfter := watermark
 	var pendingErrors []error
 	for page := 1; page <= service.maxPages; page++ {
@@ -244,14 +267,8 @@ func (service *BojunOracleOrderService) SyncIncremental(ctx context.Context) (re
 			if err := ctx.Err(); err != nil {
 				return result, errors.Join(append(pendingErrors, err)...)
 			}
-			now := service.now()
-			if !now.Before(leaseRefreshedAt.Add(service.leaseTTL / 3)) {
-				if err := service.stateStore.RenewLease(
-					ctx, bojunOracleDatasourceCode, token, now, service.leaseTTL,
-				); err != nil {
-					return result, errors.Join(append(pendingErrors, err)...)
-				}
-				leaseRefreshedAt = now
+			if err := renewLease(); err != nil {
+				return result, errors.Join(append(pendingErrors, err)...)
 			}
 			if err := pageService.processRow(
 				ctx, connection, row, page, true, bojunOracleExistingOrderSync, result, pushSkipConfig,
