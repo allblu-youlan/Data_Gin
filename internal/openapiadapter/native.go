@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 
@@ -39,7 +40,7 @@ func New(handler http.Handler, sources map[string]apidoc.Operation) *Adapter {
 	return &Adapter{handler: handler, sources: sources}
 }
 
-func (a *Adapter) Invoke(ctx context.Context, original *http.Request, contract openapi.Contract) (Result, error) {
+func (a *Adapter) Invoke(ctx context.Context, original *http.Request, contract openapi.Contract, clientIP ...string) (Result, error) {
 	source, exists := a.sources[contract.Config.SourceID]
 	if !exists || a.handler == nil || source.Method != http.MethodPost || !strings.HasPrefix(source.Path, "/api/open/") || strings.ContainsAny(source.Path, ":*?") || strings.HasPrefix(source.Path, "/api/open/custom/") {
 		return Result{}, ErrSource
@@ -63,6 +64,14 @@ func (a *Adapter) Invoke(ctx context.Context, original *http.Request, contract o
 		return Result{}, ErrInvalid
 	}
 	request := original.Clone(ctx)
+	// The outer Gin handler resolves trusted proxy headers once. Use that
+	// validated IP as the internal peer, rather than forwarding caller headers.
+	if len(clientIP) > 0 {
+		if net.ParseIP(clientIP[0]) == nil {
+			return Result{}, ErrInvalid
+		}
+		request.RemoteAddr = net.JoinHostPort(clientIP[0], "0")
+	}
 	request.Method = source.Method
 	request.URL.Path, request.URL.RawPath, request.URL.RawQuery = source.Path, "", ""
 	request.URL.ForceQuery = false

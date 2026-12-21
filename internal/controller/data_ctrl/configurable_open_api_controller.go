@@ -27,10 +27,11 @@ type ConfigurableOpenAPIController struct {
 	service func() *management.Service
 	sources func() map[string]apidoc.Operation
 	native  http.Handler
+	limiter func(string, string) gin.HandlerFunc
 }
 
 func NewConfigurableOpenAPIController(service func() *management.Service, sources func() map[string]apidoc.Operation, native http.Handler) *ConfigurableOpenAPIController {
-	return &ConfigurableOpenAPIController{service: service, sources: sources, native: native}
+	return &ConfigurableOpenAPIController{service: service, sources: sources, native: native, limiter: middleware.LimitOpenAPIUserRoute}
 }
 
 type configurableCommand struct {
@@ -210,11 +211,11 @@ func (x *ConfigurableOpenAPIController) Invoke(c *gin.Context) {
 	}
 	// The module includes the stable interface code: every dynamic route has a
 	// separate quota even though Gin reports the same /:code route template.
-	middleware.LimitOpenAPIUserRoute("custom-"+c.Param("code"), "30-M")(c)
+	x.limiter("custom-"+c.Param("code"), "30-M")(c)
 	if c.IsAborted() {
 		return
 	}
-	result, err := openapiadapter.New(x.native, x.sources()).Invoke(ctx, c.Request, version.Contract)
+	result, err := openapiadapter.New(x.native, x.sources()).Invoke(ctx, c.Request, version.Contract, c.ClientIP())
 	if err != nil {
 		writeConfigurableResult(c, nil, err)
 		return
