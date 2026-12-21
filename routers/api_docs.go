@@ -1,11 +1,14 @@
 package routers
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
+	"time"
 
 	"gin-biz-web-api/internal/apidoc"
 
@@ -13,10 +16,15 @@ import (
 )
 
 func registerAPIDocsRoutes(root *gin.Engine, api *gin.RouterGroup) {
+	registerAPIDocsRoutesWithProvider(root, api, nil)
+}
+
+type configuredDocsProvider func(context.Context) ([]apidoc.Operation, error)
+
+func registerAPIDocsRoutesWithProvider(root *gin.Engine, api *gin.RouterGroup, provider configuredDocsProvider) {
 	// Resolve on the first request, after all business routes are registered.
 	var once sync.Once
-	var payload []byte
-	var etag string
+	var document apidoc.Document
 	var buildErr error
 	api.GET("/v1/api-docs", func(c *gin.Context) {
 		once.Do(func() {
@@ -24,17 +32,37 @@ func registerAPIDocsRoutes(root *gin.Engine, api *gin.RouterGroup) {
 			for _, route := range root.Routes() {
 				routes[route.Method+" "+route.Path] = true
 			}
-			var document apidoc.Document
 			document, buildErr = apidoc.Build(routes)
-			if buildErr == nil {
-				payload, buildErr = json.Marshal(gin.H{"code": 0, "msg": "请求成功", "data": gin.H{"document": document}})
-				etag = fmt.Sprintf(`"%x"`, sha256.Sum256(payload))
-			}
 		})
 		if buildErr != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"code": 100500, "msg": "接口文档暂时不可用", "data": nil})
 			return
 		}
+		current := document
+		current.Groups = append([]apidoc.Group(nil), document.Groups...)
+		if provider != nil {
+			ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+			operations, err := provider(ctx)
+			cancel()
+			if err != nil {
+				c.Header("X-API-Docs-Partial", "true")
+			} else if len(operations) > 0 {
+				children := make([]apidoc.Category, 0, len(operations))
+				for _, operation := range operations {
+					code := strings.TrimPrefix(operation.ID, "custom-")
+					operation.WordURL = "/api/v1/open-api-documents/" + code + "/current.docx"
+					operation.OpenAPIURL = "/api/v1/open-api-documents/" + code + "/current.openapi.json"
+					children = append(children, apidoc.Category{Code: operation.ID, Name: operation.Title, Operations: []apidoc.Operation{operation}})
+				}
+				current.Groups = append(current.Groups, apidoc.Group{Code: "custom", Name: "自定义接口", Description: "由配置发布的开放接口", Children: children})
+			}
+		}
+		payload, err := json.Marshal(gin.H{"code": 0, "msg": "请求成功", "data": gin.H{"document": current}})
+		if err != nil {
+			c.JSON(500, gin.H{"code": 100500, "msg": "接口文档暂时不可用", "data": nil})
+			return
+		}
+		etag := fmt.Sprintf(`"%x"`, sha256.Sum256(payload))
 		c.Header("ETag", etag)
 		c.Header("Cache-Control", "public, max-age=60")
 		if c.GetHeader("If-None-Match") == etag {
