@@ -28,7 +28,7 @@ const operationLabels: Record<string, string> = {
 }
 
 export function apiOperationLabel(operation: ApiOperation): string {
-  if (!knownOperationIds.has(operation.id)) return operation.title
+  if (operation.wordURL || !knownOperationIds.has(operation.id)) return operation.title
   return operationLabels[operation.id] ?? operation.title
     .replace(/^(?:天猫|伯俊)/, '')
     .replace(/^查询|查询$/g, '')
@@ -36,5 +36,6 @@ export function apiOperationLabel(operation: ApiOperation): string {
 }
 
 export function apiOperationTitle(operation: ApiOperation): string {
+  if (operation.wordURL) return operation.title
   return operation.id === 'tmall-sycm' ? '查询商品日数据' : operation.title
 }

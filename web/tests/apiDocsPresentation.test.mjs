@@ -31,6 +31,12 @@ test('uses the approved product-day heading while preserving other original titl
   for (const item of catalog.operations.filter(item => item.id !== 'tmall-sycm')) assert.equal(apiOperationTitle(item), item.title)
 })
 
+test('uses the published managed native title for both the directory label and page heading', () => {
+  const title = '合作方天猫销售日报'
+  const managed = { ...operation('tmall-sycm'), title, wordURL: '/api/v1/open-api-documents/existing-tmall-sycm/current.docx' }
+  assert.deepEqual([apiOperationLabel(managed), apiOperationTitle(managed)], [title, title])
+})
+
 test('keeps every current catalog entry distinguishable without changing source content', () => {
   const before = JSON.stringify(catalog)
   const labels = catalog.operations.map(apiOperationLabel)

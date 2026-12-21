@@ -3,6 +3,9 @@ import { parseDataAuthorizationAccounts } from '../dataAuthorization'
 import type { AffectedDefinition, DefinitionDraft, FieldConfig, OpenApiConfig, OpenApiDefinition, OpenApiGrant, OpenApiSource, OpenApiVersion, SemanticField } from './types'
 
 export type OpenApiClient = (path: string, options: ApiRequestOptions & { showResult?: boolean; silentLoading?: boolean }) => Promise<ClientResponse>
+export function onlineDocumentPath(value: string): string {
+  return /^\/\?view=api-docs#[A-Za-z0-9_-]+$/.test(value) ? value : ''
+}
 
 export async function requestData<T>(client: OpenApiClient, path: string, options: Partial<ApiRequestOptions> = {}): Promise<T> {
   const response = await client(path, { method: 'GET', ...options, showResult: false, silentLoading: true, acceptSafeErrorMessage: true })
@@ -32,10 +35,15 @@ function parseConfig(value: unknown): OpenApiConfig {
 export function parseDefinition(payload: unknown): OpenApiDefinition {
   const value = record(payload)
   const draft = parseConfig(value.draft)
-  return { id: Number(value.id), code: text(value.code), lockVersion: Number(value.lockVersion), draft, publishedVersion: Number(value.publishedVersion) || 0, status: text(value.status), title: text(value.title) || draft.title, invokeURL: text(value.invokeURL), documentURL: text(value.documentURL), wordURL: text(value.wordURL), openapiURL: text(value.openapiURL) }
+  return { origin: value.origin === 'NATIVE' ? 'NATIVE' : 'CUSTOM', sourcePermission: text(value.sourcePermission), id: Number(value.id), code: text(value.code), lockVersion: Number(value.lockVersion), draft, publishedVersion: Number(value.publishedVersion) || 0, status: text(value.status), title: text(value.title) || draft.title, invokeURL: text(value.invokeURL), documentURL: text(value.documentURL), wordURL: text(value.wordURL), openapiURL: text(value.openapiURL) }
 }
 
 const base = '/v1/open-api'
+export async function loadOpenApiWorkspace(client: OpenApiClient, signal?: AbortSignal) {
+  const result = await requestData<{ imported: number; total: number }>(client, `${base}/import-existing`, { method: 'POST', body: {}, signal })
+  const [definitions, sources, semantics] = await Promise.all([getDefinitions(client, signal), getSources(client, signal), getSemantics(client, signal)])
+  return { definitions, sources, semantics, imported: result.imported }
+}
 export async function getSources(client: OpenApiClient, signal?: AbortSignal): Promise<OpenApiSource[]> {
   const data = await requestData<{ items: Record<string, unknown>[] }>(client, `${base}/sources`, { signal })
   return data.items.map((item) => ({ id: text(item.id), title: text(item.title), description: text(item.description), permission: text(item.permission), config: parseConfig(item.config) }))
