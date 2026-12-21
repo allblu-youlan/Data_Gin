@@ -81,7 +81,7 @@ export function OpenApiPage({ client, refreshVersion = 0 }: Props) {
     </Section>}
     {draft ? <DefinitionEditor key={draft.id ?? 'new'} client={client} initial={draft} sources={sources} semantics={semantics} onClose={() => setDraft(null)} onSaved={saved} /> : null}
     {versions ? <VersionDrawer client={client} definition={versions} busy={busy} onClose={() => setVersions(null)} onRollback={(version) => confirm({ definition: versions, action: 'rollback', version })} /> : null}
-    {grants ? <GrantDrawer key={grants.id} client={client} definition={grants} onClose={() => setGrants(null)} onSaved={() => { setGrants(null); showNotice('开放账号授权已保存。') }} /> : null}
+    {grants ? <GrantDrawer key={grants.id} client={client} definition={grants} onClose={() => setGrants(null)} onSaved={() => { setGrants(null); refresh(); showNotice('开放账号授权已保存。') }} /> : null}
     <Dialog open={Boolean(pending)} title={pendingTitle} description={pending?.action === 'status' ? pending.definition.status === 'ACTIVE' ? '停用后，开放账号无法调用此接口；历史版本与授权会保留。' : '启用后，已授权账号可调用当前线上版本。' : '确认后立即更新线上接口和固定文档链接，请核对字段配置。'} closeDisabled={busy} onClose={() => setPending(null)} footer={<><button type="button" disabled={busy} onClick={() => setPending(null)}>取消</button><button type="button" className={styles.primary} disabled={busy} onClick={() => void execute()}>{busy ? '处理中…' : '确认'}</button></>}>
       {pending ? <><p><strong>{pending.definition.draft.title}</strong> <code>{pending.definition.code}</code></p>{pending.action === 'publish' ? <DefinitionPreview config={pending.definition.draft} semantics={semantics} invokeURL={pending.definition.invokeURL} /> : null}</> : null}
       {actionError ? <p className={styles.error} role="alert">{actionError}（如草稿已更新，请取消并刷新列表后重试。）</p> : null}

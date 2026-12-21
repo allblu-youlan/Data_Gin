@@ -4,6 +4,9 @@ export type FieldConfig = {
   description: string
   semanticCode?: string
   enabled: boolean
+  type?: string
+  required?: boolean
+  sourceDescription?: string
   children?: FieldConfig[]
 }
 

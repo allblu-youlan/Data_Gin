@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import { DataTable, Dialog, Drawer, FeedbackState, Section } from '../ui'
 import { publishSemantic, saveSemantic, type OpenApiClient } from './api'
+import { prepareSemanticField } from './fieldMapping'
 import type { AffectedDefinition, SemanticField } from './types'
 import styles from './OpenApi.module.css'
 
@@ -17,12 +18,13 @@ export function SemanticLibrary({ client, semantics, onChanged, onNotice }: Prop
 
   async function save() {
     if (!draft || saving) return
-    if (!/^[a-zA-Z][a-zA-Z0-9_.-]*$/.test(draft.code.trim()) || !draft.name.trim()) { setError('请填写业务字段编码和默认名称；编码使用字母、数字、点、下划线或短横线。'); return }
+    let field: SemanticField
+    try { field = prepareSemanticField(draft) } catch (cause) { setError(cause instanceof Error ? cause.message : '业务字段配置无效。'); return }
     if (isNew && semantics.some((field) => field.code === draft.code.trim())) { setError('业务字段编码已存在，请在列表中编辑。'); return }
     setSaving(true)
     setError('')
     try {
-      const result = await saveSemantic(client, { ...draft, code: draft.code.trim() })
+      const result = await saveSemantic(client, field)
       setImpact({ field: result.field, definitions: result.affectedDefinitions })
       setDraft(null)
       onChanged()
@@ -47,8 +49,8 @@ export function SemanticLibrary({ client, semantics, onChanged, onNotice }: Prop
     </Section>
     {impact ? <Section title="本次影响范围" description={`业务字段 ${impact.field.code} 已更新。已上线接口需要统一发布后生效；尚未发布的接口保留为草稿。`} actions={<button type="button" className={styles.primary} disabled={!impact.definitions.length} onClick={() => { setError(''); setPublishing(impact.field) }}>统一发布关联接口</button>}><div className={styles.impactList}>{impact.definitions.length ? impact.definitions.map((definition) => <span key={definition.id}>{definition.title} <code>{definition.code}</code></span>) : <span className={styles.hint}>没有需要更新的接口。</span>}</div></Section> : null}
     <Drawer open={Boolean(draft)} title={isNew ? '新增业务字段' : '编辑业务字段'} description="保存只更新关联草稿。统一发布后，继承此字段的线上接口及文档将同时更新。" closeDisabled={saving} onClose={() => setDraft(null)} footer={<><button type="button" disabled={saving} onClick={() => setDraft(null)}>取消</button><button type="button" className={styles.primary} disabled={saving} onClick={() => void save()}>{saving ? '保存中…' : '保存业务字段'}</button></>}>
-      {draft ? <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void save() }}><label>业务字段编码<input required disabled={saving || !isNew} value={draft.code} placeholder="例如 order.id" onChange={(event) => setDraft({ ...draft, code: event.currentTarget.value })} /></label><label>默认对外字段名<input required disabled={saving} value={draft.name} placeholder="例如 orderNo" onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })} /></label><label>默认说明<textarea rows={4} disabled={saving} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.currentTarget.value })} /></label>{error ? <p className={styles.error} role="alert">{error}</p> : null}</form> : null}
+      {draft ? <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void save() }}><label>业务字段编码<input required maxLength={64} disabled={saving || !isNew} value={draft.code} placeholder="例如 retail.store.code" onChange={(event) => setDraft({ ...draft, code: event.currentTarget.value })} /><small>支持 retail.store.code 这样的分层业务编码，兼容 retail_store_code；每段以小写字母开头。</small></label><label>默认对外字段名<input required maxLength={64} disabled={saving} value={draft.name} placeholder="例如 storeCode" onChange={(event) => setDraft({ ...draft, name: event.currentTarget.value })} /></label><label>默认说明<textarea required rows={4} disabled={saving} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.currentTarget.value })} /></label>{error ? <p className={styles.error} role="alert">{error}</p> : null}</form> : null}
     </Drawer>
-    <Dialog open={Boolean(publishing)} title="统一发布业务字段变更" description="将原子发布所有受影响的已上线接口。每个接口当前草稿中的其他修改也将一并发布；尚未发布的接口保留草稿。" closeDisabled={saving} onClose={() => setPublishing(null)} footer={<><button type="button" disabled={saving} onClick={() => setPublishing(null)}>取消</button><button type="button" className={styles.primary} disabled={saving} onClick={() => void publish()}>{saving ? '发布中…' : '确认统一发布'}</button></>}><p>业务字段：<strong>{publishing?.name}</strong> <code>{publishing?.code}</code></p>{error ? <p className={styles.error} role="alert">{error}</p> : null}</Dialog>
+    <Dialog open={Boolean(publishing)} title="统一发布业务字段变更" description="基于当前线上配置，原子发布所有引用此业务字段的接口。此次更新该字段的默认名称与说明，独立编辑的草稿继续保留。" closeDisabled={saving} onClose={() => setPublishing(null)} footer={<><button type="button" disabled={saving} onClick={() => setPublishing(null)}>取消</button><button type="button" className={styles.primary} disabled={saving} onClick={() => void publish()}>{saving ? '发布中…' : '确认统一发布'}</button></>}><p>业务字段：<strong>{publishing?.name}</strong> <code>{publishing?.code}</code></p>{error ? <p className={styles.error} role="alert">{error}</p> : null}</Dialog>
   </>
 }

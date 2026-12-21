@@ -15,6 +15,8 @@ export type ApiOperation = {
   title: string
   description: string
   permission: string
+  wordURL?: string
+  openapiURL?: string
   notes?: { title: string; body: string }[]
   parentPermission?: string
   authentication: string
@@ -26,6 +28,48 @@ export type ApiOperation = {
 }
 export type ApiGroup = { code: string; name: string; description?: string; children: { code: string; name: string; operations: ApiOperation[] }[] }
 export type ApiDocument = { title: string; version: string; description?: string; groups: ApiGroup[] }
+export type ApiExportFormat = 'md' | 'docx' | 'openapi'
+export type ApiServerExport = { url: string; filename: string; title: string }
+
+export function resolveApiDocumentURL(path: string, baseURL: string): string {
+  if (!/^\/(?:api\/)?v1\/open-api-documents\/[A-Za-z0-9_-]+\/(?:current|versions\/[1-9]\d*\/document)\.(?:docx|openapi\.json)$/.test(path)) throw new Error('文档下载地址无效，请刷新在线文档后重试。')
+  const base = baseURL.trim().replace(/\/+$/, '')
+  if (/[\\?#]/.test(base) || Array.from(base).some(character => character.charCodeAt(0) <= 32) || base.startsWith('//')) throw new Error('文档下载地址配置无效。')
+  if (base && !base.startsWith('/')) {
+    let parsed: URL
+    try { parsed = new URL(base) } catch { throw new Error('文档下载地址配置无效。') }
+    if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('文档下载地址配置无效。')
+  }
+  const apiPath = path.startsWith('/api/') ? path : `/api${path}`
+  return base.endsWith('/api') ? base + apiPath.slice(4) : base + apiPath
+}
+
+export function apiServerExport(document: ApiDocument, operationId: string | undefined, format: ApiExportFormat, baseURL: string): ApiServerExport | null {
+  if (format === 'md') return null
+  if (!operationId) {
+    if (format === 'openapi') throw new Error('OpenAPI 仅支持导出当前接口。')
+    return null
+  }
+  const operation = document.groups.flatMap(group => group.children.flatMap(child => child.operations)).find(item => item.id === operationId)
+  if (!operation) throw new Error('接口不存在，请刷新在线文档后重试。')
+  const path = format === 'docx' ? operation.wordURL : operation.openapiURL
+  if (!path) {
+    if (format === 'openapi') throw new Error('当前接口暂未提供 OpenAPI 文档。')
+    if (operation.id.startsWith('custom-')) throw new Error('当前接口的线上文档链接尚未提供，请刷新后重试。')
+    return null
+  }
+  return { url: resolveApiDocumentURL(path, baseURL), filename: `${safeApiFilenamePart(operation.title) || '开放接口'}-当前线上版本.${format === 'docx' ? 'docx' : 'openapi.json'}`, title: operation.title }
+}
+
+export async function fetchApiDocumentDownload(target: ApiServerExport): Promise<Blob> {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 20_000)
+  try {
+    const response = await fetch(target.url, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal }).catch(() => { throw new Error(controller.signal.aborted ? '线上文档下载超时，请重试。' : '线上文档下载失败，请检查网络后重试。') })
+    if (!response.ok) throw new Error('线上文档下载失败，请确认接口已启用后重试。')
+    return await response.blob()
+  } finally { clearTimeout(timeout) }
+}
 
 export function formatApiFieldType(type: string): string {
   const value = type.trim()
@@ -115,11 +159,14 @@ function selectedApiGroups(document: ApiDocument, operationId?: string): ApiGrou
   return groups
 }
 
+function safeApiFilenamePart(value: string): string {
+  return value.replace(/[\p{Cc}\\/:*?"<>|]/gu, '-').replace(/\s+/g, '-').replace(/^[.-]+|[.-]+$/g, '')
+}
+
 export function apiMarkdownFilename(document: ApiDocument, operationId?: string): string {
   selectedApiGroups(document, operationId)
-  const safePart = (value: string) => value.replace(/[\p{Cc}\\/:*?"<>|]/gu, '-').replace(/\s+/g, '-').replace(/^[.-]+|[.-]+$/g, '')
-  const title = safePart(document.title) || '开放接口文档'
-  return [title, ...(operationId === undefined ? [] : [safePart(operationId)]), `v${safePart(document.version)}`].join('-') + '.md'
+  const title = safeApiFilenamePart(document.title) || '开放接口文档'
+  return [title, ...(operationId === undefined ? [] : [safeApiFilenamePart(operationId)]), `v${safeApiFilenamePart(document.version)}`].join('-') + '.md'
 }
 
 export function buildApiMarkdown(document: ApiDocument, baseURL: string, operationId?: string): string {

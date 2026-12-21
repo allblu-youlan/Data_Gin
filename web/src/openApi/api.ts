@@ -22,7 +22,7 @@ function parseFields(value: unknown): FieldConfig[] {
   if (!Array.isArray(value)) return []
   return value.map((entry) => {
     const field = record(entry)
-    return { source: text(field.source), name: text(field.name), description: text(field.description), semanticCode: text(field.semanticCode) || undefined, enabled: field.enabled !== false, ...(Array.isArray(field.children) ? { children: parseFields(field.children) } : {}) }
+    return { source: text(field.source), name: text(field.name), description: text(field.description), semanticCode: text(field.semanticCode) || undefined, enabled: field.enabled !== false, ...(typeof field.type === 'string' ? { type: field.type } : {}), ...(typeof field.required === 'boolean' ? { required: field.required } : {}), ...(typeof field.sourceDescription === 'string' ? { sourceDescription: field.sourceDescription } : {}), ...(Array.isArray(field.children) ? { children: parseFields(field.children) } : {}) }
   })
 }
 function parseConfig(value: unknown): OpenApiConfig {

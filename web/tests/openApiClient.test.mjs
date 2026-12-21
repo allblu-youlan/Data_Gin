@@ -20,3 +20,14 @@ test('definition keeps recursive draft field mappings and published document URL
   assert.equal(definition.publishedVersion, 2)
   assert.equal(definition.wordURL, '/open-api/orders/docs.docx')
 })
+
+test('definition preserves optional source types and required flags without inventing metadata for older configs', () => {
+  const definition = parseDefinition({ id: 8, code: 'orders', lockVersion: 3, draft: { sourceId: 'orders', title: '订单查询', requestFields: [{ source: 'store_code', name: '', enabled: true, type: 'string', required: true, sourceDescription: '原始门店编码说明' }], responseFields: [{ source: 'items', name: '', enabled: true, type: 'object[]', required: false }, { source: 'legacy', name: '', enabled: true }] } })
+  assert.equal(definition.draft.requestFields[0].type, 'string')
+  assert.equal(definition.draft.requestFields[0].required, true)
+  assert.equal(definition.draft.requestFields[0].sourceDescription, '原始门店编码说明')
+  assert.equal(definition.draft.responseFields[0].type, 'object[]')
+  assert.equal(definition.draft.responseFields[0].required, false)
+  assert.equal(definition.draft.responseFields[1].type, undefined)
+  assert.equal(definition.draft.responseFields[1].required, undefined)
+})
