@@ -133,6 +133,17 @@ func TestMySQLPublishGrantAndRollbackKeepImmutableSnapshot(t *testing.T) {
 	if err != nil || definition.PublishedVersion != 3 {
 		t.Fatalf("rollback = %#v, %v", definition, err)
 	}
+	rolledAPI, _, err := s.Document(ctx, definition.Code, 0, "openapi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rolledSpec map[string]any
+	if err := json.Unmarshal(rolledAPI, &rolledSpec); err != nil {
+		t.Fatal(err)
+	}
+	if rolledSpec["info"].(map[string]any)["version"] != "3" {
+		t.Fatalf("rollback release = %#v", rolledSpec["info"])
+	}
 	version, err = s.Resolve(ctx, definition.Code, 90001)
 	if err != nil || version.Contract.Operation.ResponseFields[2].Children[0].Name != "orderId" {
 		t.Fatal("rollback recompiled against changed semantics")
@@ -152,8 +163,10 @@ func TestMySQLPublishGrantAndRollbackKeepImmutableSnapshot(t *testing.T) {
 	if _, err := s.Resolve(ctx, definition.Code, 90001); !errors.Is(err, openapimanagement.ErrForbidden) {
 		t.Fatalf("disabled invoke = %v", err)
 	}
-	if _, _, err := s.Document(ctx, definition.Code, 1, "docx"); !errors.Is(err, openapimanagement.ErrNotFound) {
-		t.Fatalf("disabled document = %v", err)
+	for _, number := range []uint64{0, 1} {
+		if data, _, err := s.Document(ctx, definition.Code, number, "docx"); err != nil || len(data) < 500 {
+			t.Fatalf("disabled published document %d = %d bytes, %v", number, len(data), err)
+		}
 	}
 }
 
@@ -270,8 +283,12 @@ func TestMySQLSemanticPublishKeepsIndependentDraftChangesUnpublished(t *testing.
 			config.ResponseFields[0].SemanticCode = ""
 			config.ResponseFields[0].Name = "draftOrder"
 		}
-		if _, err := s.Save(ctx, 1, d.ID, d.LockVersion, config); err != nil {
+		saved, err := s.Save(ctx, 1, d.ID, d.LockVersion, config)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if saved.Title != "订单查询" || saved.Draft.Title != "尚未审核的草稿名称" {
+			t.Fatalf("draft title shown as published: %#v", saved)
 		}
 		ids = append(ids, d.ID)
 	}

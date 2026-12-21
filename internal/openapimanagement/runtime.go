@@ -168,7 +168,7 @@ func (s *Service) Document(ctx context.Context, code string, number uint64, form
 	}
 	tx := s.db.WithContext(ctx)
 	var definition definitionRecord
-	if err := tx.Where("code = ? AND status = ? AND published_version > 0", code, "ACTIVE").First(&definition).Error; err != nil {
+	if err := tx.Where("code = ? AND published_version > 0", code).First(&definition).Error; err != nil {
 		return nil, "", normalizeError(err)
 	}
 	if number == 0 {

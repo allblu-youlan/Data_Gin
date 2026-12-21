@@ -127,9 +127,13 @@ func definitionDTO(record definitionRecord) (Definition, error) {
 	if err != nil {
 		return Definition{}, fmt.Errorf("读取接口草稿: %w", err)
 	}
+	title := config.Title
+	if record.PublishedVersion != 0 {
+		title = record.PublishedTitle
+	}
 	return Definition{
 		ID: record.ID, Code: record.Code, LockVersion: record.LockVersion, Draft: config,
-		PublishedVersion: record.PublishedVersion, Status: record.Status, Title: config.Title,
+		PublishedVersion: record.PublishedVersion, Status: record.Status, Title: title,
 		InvokeURL:   "/api/open/custom/v1/" + record.Code,
 		DocumentURL: "/?view=api-docs#custom-" + record.Code,
 		WordURL:     "/api/v1/open-api-documents/" + record.Code + "/current.docx",
@@ -280,6 +284,7 @@ func (s *Service) Save(ctx context.Context, actor, id uint, lock uint64, config 
 
 // appendVersion writes the generated artifacts before moving the live pointer.
 func appendVersion(tx *gorm.DB, record *definitionRecord, config openapi.Config, contract openapi.Contract, semantics map[string]openapi.SemanticField) error {
+	contract.Operation.ReleaseVersion = record.LatestVersion + 1
 	word, api, err := openapi.BuildDocuments(contract.Operation)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalid, err)
@@ -303,6 +308,7 @@ func appendVersion(tx *gorm.DB, record *definitionRecord, config openapi.Config,
 		return err
 	}
 	record.PublishedVersion = record.LatestVersion
+	record.PublishedTitle = contract.Operation.Title
 	record.LockVersion++
 	return tx.Save(record).Error
 }
@@ -379,14 +385,20 @@ func (s *Service) Rollback(ctx context.Context, actor, id uint, lock, number uin
 		if err := tx.Where("definition_id = ? AND number = ?", id, number).First(&old).Error; err != nil {
 			return normalizeError(err)
 		}
-		record.LatestVersion++
-		old.ID, old.Number, old.CreatedAt = 0, record.LatestVersion, time.Time{}
-		if err := tx.Create(&old).Error; err != nil {
+		var config openapi.Config
+		var contract openapi.Contract
+		semantics := map[string]openapi.SemanticField{}
+		if err := json.Unmarshal(old.RawConfigJSON, &config); err != nil {
 			return err
 		}
-		record.PublishedVersion, record.DraftJSON = old.Number, old.RawConfigJSON
-		record.LockVersion++
-		if err := tx.Save(&record).Error; err != nil {
+		if err := json.Unmarshal(old.ContractJSON, &contract); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(old.SemanticsJSON, &semantics); err != nil {
+			return err
+		}
+		record.DraftJSON = old.RawConfigJSON
+		if err := appendVersion(tx, &record, config, contract, semantics); err != nil {
 			return err
 		}
 		return audit(tx, actor, "rollback", definitionTarget(id))

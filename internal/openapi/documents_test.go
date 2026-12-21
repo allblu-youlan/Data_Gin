@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -156,5 +157,107 @@ func TestBuildDocumentsRequiresPublishedIdentity(t *testing.T) {
 	c := compileSelected(t)
 	if _, _, err := openapi.BuildDocuments(c.Operation); err == nil {
 		t.Fatal("unassigned route identity accepted")
+	}
+}
+
+func TestDocumentationKeepsOptionalParametersOutOfWorkingExamples(t *testing.T) {
+	t.Parallel()
+	source := sourceOperation()
+	source.RequestExample = json.RawMessage(`{"shopId":7}`)
+	contract, err := openapi.Compile(openapi.DefaultConfig(source), source, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var example map[string]any
+	if err := json.Unmarshal(contract.Operation.RequestExample, &example); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(example, map[string]any{"shopId": float64(7)}) {
+		t.Fatalf("optional fake filters injected: %#v", example)
+	}
+	contract.Operation.ID, contract.Operation.Path = "optional", "/api/open/custom/v1/optional"
+	_, api, err := openapi.BuildDocuments(contract.Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(api, &spec); err != nil {
+		t.Fatal(err)
+	}
+	post := spec["paths"].(map[string]any)[contract.Operation.Path].(map[string]any)["post"].(map[string]any)
+	body := post["requestBody"].(map[string]any)["content"].(map[string]any)["application/json"].(map[string]any)
+	if !reflect.DeepEqual(body["example"], map[string]any{"shopId": float64(7)}) {
+		t.Fatalf("optional fields injected into OpenAPI example: %#v", body["example"])
+	}
+}
+
+func TestEmptyPOSTExampleStillSendsJSONBody(t *testing.T) {
+	t.Parallel()
+	operation := apidoc.Operation{ID: "empty", Method: "POST", Path: "/api/open/custom/v1/empty", Title: "空参数查询",
+		RequestExample: json.RawMessage(`{}`), ResponseExample: json.RawMessage(`{}`)}
+	_, data, err := openapi.BuildDocuments(operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(data, &spec); err != nil {
+		t.Fatal(err)
+	}
+	post := spec["paths"].(map[string]any)[operation.Path].(map[string]any)["post"].(map[string]any)
+	if !strings.Contains(post["x-curl-example"].(string), "--data-raw '{}'") {
+		t.Fatalf("curl = %s", post["x-curl-example"])
+	}
+}
+
+func TestDocumentsIdentifyPublishedRelease(t *testing.T) {
+	t.Parallel()
+	operation := compileSelected(t).Operation
+	operation.ID, operation.Path = "release-test", "/api/open/custom/v1/release-test"
+	raw, err := json.Marshal(operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	fields["releaseVersion"] = 7
+	raw, err = json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &operation); err != nil {
+		t.Fatal(err)
+	}
+	word, api, err := openapi.BuildDocuments(operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(api, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if spec["info"].(map[string]any)["version"] != "7" || spec["x-api-release"] != float64(7) {
+		t.Fatalf("release metadata = %#v", spec["info"])
+	}
+	archive, err := zip.NewReader(bytes.NewReader(word), int64(len(word)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range archive.File {
+		if file.Name == "word/document.xml" {
+			r, err := file.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			xmlBytes, err := io.ReadAll(r)
+			r.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Contains(xmlBytes, []byte("发布版本")) {
+				t.Fatal("Word has no release metadata")
+			}
+		}
 	}
 }

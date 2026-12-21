@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -8,6 +10,14 @@ import (
 )
 
 func TestMigrationDatabaseIOTimeout(t *testing.T) {
+	// This test must also work alone, without another test initializing Viper.
+	if config.Instance() == nil {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("{}\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		config.NewConfig("", dir+string(os.PathSeparator))
+	}
 	instance := config.Instance()
 	original := instance.Get("cfg.database.migration_io_timeout_seconds")
 	t.Cleanup(func() {

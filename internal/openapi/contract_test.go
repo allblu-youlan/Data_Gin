@@ -224,3 +224,43 @@ func TestContractRetainsMappingAfterJSONRoundTrip(t *testing.T) {
 		t.Fatalf("request = %#v", request)
 	}
 }
+
+func TestFieldEditorMetadataAlwaysComesFromSourceSchema(t *testing.T) {
+	t.Parallel()
+	config := selectedConfig()
+	config.ResponseFields[0].Children[0].SemanticCode = ""
+	raw, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree map[string]any
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		t.Fatal(err)
+	}
+	requests := tree["requestFields"].([]any)
+	requests[0].(map[string]any)["required"] = false
+	requests[0].(map[string]any)["sourceDescription"] = "伪造说明"
+	requests[1].(map[string]any)["type"] = "string"
+	raw, err = json.Marshal(tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &config); err != nil {
+		t.Fatal(err)
+	}
+	contract, err := openapi.Compile(config, sourceOperation(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err = json.Marshal(contract.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		t.Fatal(err)
+	}
+	requests = tree["requestFields"].([]any)
+	if requests[0].(map[string]any)["required"] != true || requests[1].(map[string]any)["type"] != "object[]" || requests[0].(map[string]any)["sourceDescription"] != "商店ID" {
+		t.Fatalf("metadata = %#v", requests)
+	}
+}

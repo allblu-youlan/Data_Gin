@@ -11,12 +11,15 @@ import (
 )
 
 type FieldConfig struct {
-	Source       string        `json:"source"`
-	Name         string        `json:"name"`
-	Description  string        `json:"description"`
-	SemanticCode string        `json:"semanticCode,omitempty"`
-	Enabled      bool          `json:"enabled"`
-	Children     []FieldConfig `json:"children,omitempty"`
+	SourceDescription string        `json:"sourceDescription,omitempty"`
+	Type              string        `json:"type,omitempty"`
+	Required          bool          `json:"required,omitempty"`
+	Source            string        `json:"source"`
+	Name              string        `json:"name"`
+	Description       string        `json:"description"`
+	SemanticCode      string        `json:"semanticCode,omitempty"`
+	Enabled           bool          `json:"enabled"`
+	Children          []FieldConfig `json:"children,omitempty"`
 }
 
 type Config struct {
@@ -56,6 +59,8 @@ func defaultFields(fields []apidoc.Field) []FieldConfig {
 	for _, field := range fields {
 		result = append(result, FieldConfig{
 			Source: field.Name, Name: field.Name, Enabled: true, Children: defaultFields(field.Children),
+			Type: field.Type, Required: field.Required,
+			SourceDescription: field.Description,
 		})
 	}
 	return result
@@ -172,6 +177,8 @@ func (c fieldCompiler) compile(configs []FieldConfig, fields []apidoc.Field, isR
 		if !ok {
 			return nil, nil, fmt.Errorf("来源字段 %q 不存在", config.Source)
 		}
+		config.Type, config.Required = field.Type, field.Required
+		config.SourceDescription = field.Description
 		if seenSources[config.Source] {
 			return nil, nil, fmt.Errorf("来源字段 %q 重复", config.Source)
 		}
@@ -270,16 +277,23 @@ func exampleObject(original map[string]any, configs []FieldConfig, fields []apid
 		}
 		field := byName[config.Name]
 		value, exists := original[config.Source]
+		if original != nil && !exists && !field.Required && field.Example == nil {
+			continue
+		}
 		if !exists {
 			value = field.Example
 		}
 		if isCredential(config.Source) {
 			value = "<OPEN_API_TOKEN>"
 		}
+		if exists && value == nil && field.Nullable {
+			result[config.Name] = nil
+			continue
+		}
 		if len(field.Children) != 0 {
 			if isArray(field.Type) {
 				items, ok := value.([]any)
-				if !ok || len(items) == 0 {
+				if !ok {
 					items = []any{map[string]any{}}
 				}
 				mapped := make([]any, 0, len(items))

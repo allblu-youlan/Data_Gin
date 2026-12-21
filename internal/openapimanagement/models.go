@@ -8,6 +8,7 @@ type definitionRecord struct {
 	LockVersion      uint64 `gorm:"not null"`
 	DraftJSON        []byte `gorm:"type:longtext;not null"`
 	PublishedVersion uint64 `gorm:"not null"`
+	PublishedTitle   string `gorm:"size:200;not null;default:''"`
 	LatestVersion    uint64 `gorm:"not null"`
 	Status           string `gorm:"size:16;not null;index"`
 	CreatedAt        time.Time
