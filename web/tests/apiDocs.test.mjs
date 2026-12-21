@@ -2,6 +2,57 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { parseApiDocument, filterApiGroups, filterApiFields, buildCurl, buildApiDocsLink, getApiSourceFields, formatApiFieldType, formatApiFieldDescription, formatApiExample, buildApiMarkdown, apiMarkdownFilename } from '../.test-dist/apiDocs.js'
+import { apiServerExport, fetchApiDocumentDownload, resolveApiDocumentURL } from '../.test-dist/apiDocs.js'
+import { createServer } from 'node:http'
+
+const customDoc = { title: '开放接口文档', version: '1', groups: [{ code: 'custom', name: '自定义接口', children: [{ code: 'orders', name: '订单查询', operations: [{ id: 'custom-orders', title: '合作方订单查询', wordURL: '/api/v1/open-api-documents/orders/current.docx', openapiURL: '/api/v1/open-api-documents/orders/current.openapi.json' }] }] }] }
+
+test('server document URL applies the configured API base exactly once', () => {
+  const path = '/api/v1/open-api-documents/orders/current.docx'
+  assert.equal(resolveApiDocumentURL(path, ''), path)
+  assert.equal(resolveApiDocumentURL(path, 'https://api.example.test/'), 'https://api.example.test'+path)
+  assert.equal(resolveApiDocumentURL(path, 'https://api.example.test/api/'), 'https://api.example.test'+path)
+  assert.equal(resolveApiDocumentURL(path, '/gateway/api'), '/gateway'+path)
+  assert.equal(resolveApiDocumentURL('/v1/open-api-documents/orders/current.openapi.json', 'https://api.example.test/api'), 'https://api.example.test/api/v1/open-api-documents/orders/current.openapi.json')
+})
+
+test('historical document links preserve the immutable version and use the same API base policy', () => {
+  assert.equal(resolveApiDocumentURL('/api/v1/open-api-documents/orders/versions/3/document.docx', 'https://api.example.test/api/'), 'https://api.example.test/api/v1/open-api-documents/orders/versions/3/document.docx')
+  assert.equal(resolveApiDocumentURL('/v1/open-api-documents/orders/versions/12/document.openapi.json', '/gateway/api'), '/gateway/api/v1/open-api-documents/orders/versions/12/document.openapi.json')
+  assert.throws(() => resolveApiDocumentURL('/api/v1/open-api-documents/orders/versions/../document.docx', ''), /下载地址/)
+})
+
+test('server exports reject external URLs, active schemes and non-document application routes', () => {
+  for (const path of ['javascript:alert(1)', 'data:text/plain,hello', 'https://evil.example/current.docx', '//evil.example/current.docx', '/api/v1/open-api-documents/orders/current.docx?token=secret', '/api/v1/open-api-documents/orders/current.docx#fragment', '/api/v1/open-api-documents/../orders/current.docx', '/api/v1/open-api-documents/orders/current.docx/other', '/api/v1/users', '/api\\v1\\open-api-documents\\orders\\current.docx']) assert.throws(() => resolveApiDocumentURL(path, ''), /下载地址/)
+})
+
+test('custom current Word and OpenAPI use fixed server files with interface display names', () => {
+  assert.deepEqual(apiServerExport(customDoc, 'custom-orders', 'docx', 'https://api.example.test/api'), { url: 'https://api.example.test/api/v1/open-api-documents/orders/current.docx', filename: '合作方订单查询-当前线上版本.docx', title: '合作方订单查询' })
+  assert.equal(apiServerExport(customDoc, 'custom-orders', 'openapi', '').filename, '合作方订单查询-当前线上版本.openapi.json')
+  assert.equal(apiServerExport(customDoc, undefined, 'docx', ''), null)
+  assert.equal(apiServerExport(customDoc, 'custom-orders', 'md', ''), null)
+  const native = { ...customDoc, groups: [{ ...customDoc.groups[0], children: [{ code: 'native', name: '基础接口', operations: [{ id: 'native-orders', title: '原有订单查询' }] }] }] }
+  assert.equal(apiServerExport(native, 'native-orders', 'docx', ''), null)
+  assert.throws(() => apiServerExport(native, 'native-orders', 'openapi', ''), /OpenAPI/)
+  assert.throws(() => apiServerExport({ ...native, groups: [{ ...customDoc.groups[0], children: [{ code: 'orders', name: '订单', operations: [{ id: 'custom-orders', title: '订单' }] }] }] }, 'custom-orders', 'docx', ''), /刷新/)
+})
+
+test('exporting again from an older online page downloads the latest public server bytes', async () => {
+  let version = 1
+  const requests = []
+  const server = createServer((request, response) => { requests.push({ url: request.url, headers: request.headers }); response.end(`Word 当前版本 ${version}`) })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const target = apiServerExport(customDoc, 'custom-orders', 'docx', `http://127.0.0.1:${server.address().port}/api`)
+    assert.equal(await (await fetchApiDocumentDownload(target)).text(), 'Word 当前版本 1')
+    version = 2
+    assert.equal(await (await fetchApiDocumentDownload(target)).text(), 'Word 当前版本 2')
+    assert.equal(requests.length, 2)
+    assert.equal(requests[0].url, '/api/v1/open-api-documents/orders/current.docx')
+    assert.equal(requests[0].headers['cache-control'], 'no-cache')
+    for (const request of requests) { assert.equal(request.headers.token, undefined); assert.equal(request.headers.authorization, undefined); assert.equal(request.headers.cookie, undefined) }
+  } finally { await new Promise(resolve => server.close(resolve)) }
+})
 
 test('shows public JSON types without database widths or named object schemas', () => {
   const cases = [

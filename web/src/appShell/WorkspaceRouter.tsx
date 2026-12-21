@@ -11,6 +11,7 @@ import { reportCenterSection, type NavKey } from './navigation'
 import { canViewNavigationItem } from './navigationPermissions'
 
 const AccessManagementPage = lazy(() => import('../AccessManagementPage').then((module) => ({ default: module.AccessManagementPage })))
+const OpenApiPage = lazy(() => import('../openApi/OpenApiPage').then((module) => ({ default: module.OpenApiPage })))
 const BojunBackfillPage = lazy(() => import('../backfillPages/BojunBackfillPage').then((module) => ({ default: module.BojunBackfillPage })))
 const YouzanDistributionPage = lazy(() => import('../backfillPages/YouzanDistributionPage').then((module) => ({ default: module.YouzanDistributionPage })))
 const BusinessOverviewPage = lazy(() => import('../businessOverviewPages/BusinessOverviewPage').then((module) => ({ default: module.BusinessOverviewPage })))
@@ -141,6 +142,7 @@ function WorkspacePage(props: WorkspaceRouterProps) {
   if (activeNav === 'table_board') return <TableBoardPage client={client} />
   if (reportSection) return <ReportCenter refreshVersion={refreshVersion} client={client} permissions={permissions} section={reportSection} />
   if (activeNav === 'access_management') return <AccessManagementPage client={client} permissions={permissions} />
+  if (activeNav === 'open_api') return <OpenApiPage client={client} refreshVersion={refreshVersion} />
   if (activeNav === 'sources') return <SourcesPage client={client} onFetchSource={onFetchSource} onTestSource={onTestSource} refreshVersion={refreshVersion} />
   if (activeNav === 'methods') return <MethodsPage client={client} permissions={permissions} refreshVersion={refreshVersion} />
   if (activeNav === 'receive') return <RawRecordsPage refreshVersion={refreshVersion} title="接口接收记录" origin="receive" client={client} onFetchSource={onFetchSource} />

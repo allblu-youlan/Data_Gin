@@ -28,8 +28,9 @@ func RegisterAPIRoutes(r *gin.Engine) {
 
 	var api *gin.RouterGroup
 	api = r.Group("/api")
+	configuredService, configuredSources := configurableProviders(r)
 	registerHealthRoutes(r, api)
-	registerAPIDocsRoutes(r, api)
+	registerAPIDocsRoutesWithProvider(r, api, configuredDocs(configuredService))
 
 	// Health and documentation stay available without the business database.
 	api.Use(middleware.RequireDatabaseAvailability())
@@ -52,6 +53,7 @@ func RegisterAPIRoutes(r *gin.Engine) {
 	registerDataAssets(api)
 	registerAccessRoutes(api)
 	registerTableEmailRoutes(api)
+	registerConfigurableOpenAPIRoutes(r, api, configuredService, configuredSources)
 
 }
 

@@ -36,6 +36,9 @@ type Error struct {
 }
 
 type Operation struct {
+	ReleaseVersion      uint64          `json:"releaseVersion,omitempty"`
+	WordURL             string          `json:"wordURL,omitempty"`
+	OpenAPIURL          string          `json:"openapiURL,omitempty"`
 	ID                  string          `json:"id"`
 	Method              string          `json:"method"`
 	Path                string          `json:"path"`

@@ -169,6 +169,9 @@ func applySupplementalSchemaMigrations(db *gorm.DB) error {
 	if err := applyModulePermissions(db); err != nil {
 		return err
 	}
+	if err := applyConfigurableOpenAPIMigration(db); err != nil {
+		return err
+	}
 	const version = "2026-11-26-table-boards-v1"
 	applied, err := schemaMigrationApplied(db, version)
 	if err != nil || applied {

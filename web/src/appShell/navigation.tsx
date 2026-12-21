@@ -40,6 +40,7 @@ export type NavKey =
   | 'mall_weather'
   | 'passenger_flow'
   | 'access_management'
+  | 'open_api'
   | 'sources'
   | 'receive'
   | 'pull_records'
@@ -164,6 +165,7 @@ export const navGroups: NavGroup[] = [
     label: '系统管理',
     items: [
       { key: 'access_management', label: '账号与权限', description: '控制台账号、角色与审计', icon: <Users aria-hidden="true" /> },
+      { key: 'open_api', label: '开放接口配置', description: '字段、文档、版本与账号授权', icon: <Settings2 aria-hidden="true" /> },
     ],
   },
 ]

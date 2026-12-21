@@ -1,9 +1,11 @@
 package routers
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"gin-biz-web-api/internal/apidoc"
@@ -13,6 +15,27 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+func TestAPIDocsTracksConfiguredNameFieldsAndDocumentRevision(t *testing.T) {
+	router := gin.New()
+	title := "门店库存"
+	registerAPIDocsRoutesWithProvider(router, router.Group("/api"), func(context.Context) ([]apidoc.Operation, error) {
+		return []apidoc.Operation{{ID: "custom-stock", Title: title, Method: "POST", Path: "/api/open/custom/v1/stock", ResponseFields: []apidoc.Field{{Name: "storeCode", Type: "string"}}}}, nil
+	})
+	first := httptest.NewRecorder()
+	router.ServeHTTP(first, httptest.NewRequest("GET", "/api/v1/api-docs", nil))
+	if first.Code != 200 || !strings.Contains(first.Body.String(), "门店库存") {
+		t.Fatalf("first docs: %d %s", first.Code, first.Body)
+	}
+	title = "门店实时库存查询"
+	request := httptest.NewRequest("GET", "/api/v1/api-docs", nil)
+	request.Header.Set("If-None-Match", first.Header().Get("ETag"))
+	updated := httptest.NewRecorder()
+	router.ServeHTTP(updated, request)
+	if updated.Code != 200 || !strings.Contains(updated.Body.String(), title) || updated.Header().Get("ETag") == first.Header().Get("ETag") {
+		t.Fatalf("stale configured docs: %d %s", updated.Code, updated.Body)
+	}
+}
 
 func TestAPIDocsPublicWithoutDatabaseAndCacheable(t *testing.T) {
 	gin.SetMode(gin.TestMode)
