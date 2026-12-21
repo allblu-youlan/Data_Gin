@@ -36,6 +36,7 @@ export type NavKey =
   | 'store_info'
   | 'mall_weather'
   | 'access_management'
+  | 'open_api'
   | 'sources'
   | 'receive'
   | 'pull_records'
@@ -99,7 +100,7 @@ export const navGroups: NavGroup[] = [
       { key: 'youzan_distribution', label: '有赞分销', description: '每日拉取与手动补拉', icon: <Download aria-hidden="true" /> },
     ],
   },
-  { label: '数据服务', items: [{ key: 'mall_weather', label: '商场天气', description: '实况、趋势与预警', icon: <CloudSun aria-hidden="true" /> }] },
+  { label: '数据服务', items: [{ key: 'mall_weather', label: '商场天气', description: '实况、趋势与预警', icon: <CloudSun aria-hidden="true" /> }, { key: 'open_api', label: '开放接口配置', description: '字段、文档、版本与账号授权', icon: <Settings2 aria-hidden="true" /> }] },
   {
     label: '报表中心',
     items: [
@@ -166,7 +167,7 @@ export const navGroups: NavGroup[] = [
 const navItems = navGroups.flatMap((group) => group.items)
 const navKeys = navItems.map((item) => item.key)
 const compactWorkspaceKeys = new Set<NavKey>([
-  'access_management', 'sources', 'receive', 'pull_records', 'backfill', 'youzan_distribution', 'rules', 'processed',
+  'access_management', 'open_api', 'sources', 'receive', 'pull_records', 'backfill', 'youzan_distribution', 'rules', 'processed',
   'methods', 'destinations', 'tasks', 'push_policy', 'overview', 'etl_monitor', 'runs', 'delivery_logs', 'step_runs', 'business_overview', 'sales_summary', 'store_info',
   'mall_weather', 'report_catalog', 'report_configuration', 'report_query', 'report_exports', 'excel_jobs',
   'excel_schemes', 'excel_write', 'excel_export', 'excel_oracle_import', 'excel_procedure', 'excel_workflow',
