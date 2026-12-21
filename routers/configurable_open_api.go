@@ -56,6 +56,7 @@ func registerConfigurableOpenAPIRoutes(root *gin.Engine, api *gin.RouterGroup, s
 	admin := api.Group("/v1/open-api")
 	admin.Use(middleware.AuthInternalBearerJWT(), middleware.RequirePermission(model.PermissionSystemAccountManage), middleware.ContextTimeout(30*time.Second))
 	admin.GET("/sources", c.Sources)
+	admin.POST("/import-existing", c.ImportExisting)
 	admin.GET("/definitions", c.List)
 	admin.POST("/definitions", c.Create)
 	admin.GET("/definitions/:id", c.Get)
@@ -75,6 +76,24 @@ func registerConfigurableOpenAPIRoutes(root *gin.Engine, api *gin.RouterGroup, s
 	docs := root.Group("/api/v1/open-api-documents")
 	docs.GET("/:code/:file", c.Document)
 	docs.GET("/:code/versions/:version/:file", c.Document)
+}
+
+func configurableLegacyMiddleware(service func() *openapimanagement.Service, sources func() map[string]apidoc.Operation) gin.HandlerFunc {
+	var once sync.Once
+	var handler gin.HandlerFunc
+	return func(c *gin.Context) {
+		once.Do(func() {
+			routes := map[string]string{}
+			canonical := sources()
+			for id, op := range canonical {
+				routes[op.Method+" "+op.Path] = id
+			}
+			handler = data_ctrl.NewConfigurableLegacyMiddleware(routes, canonical, func(ctx context.Context, id string) (openapimanagement.Version, error) {
+				return service().Legacy(ctx, id)
+			})
+		})
+		handler(c)
+	}
 }
 
 func configuredDocs(service func() *openapimanagement.Service) configuredDocsProvider {

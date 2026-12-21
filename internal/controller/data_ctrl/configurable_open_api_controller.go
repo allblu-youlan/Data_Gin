@@ -119,6 +119,12 @@ func (x *ConfigurableOpenAPIController) Sources(c *gin.Context) {
 	writeConfigurableResult(c, gin.H{"items": items}, nil)
 }
 
+func (x *ConfigurableOpenAPIController) ImportExisting(c *gin.Context) {
+	x.command(c, func(ctx context.Context, _ uint, _ *configurableCommand) (any, error) {
+		return x.service().ImportExisting(ctx, auth.CurrentUserID(c))
+	})
+}
+
 func (x *ConfigurableOpenAPIController) List(c *gin.Context) {
 	items, err := x.service().List(c.Request.Context())
 	writeConfigurableResult(c, gin.H{"items": items}, err)

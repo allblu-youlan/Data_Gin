@@ -63,7 +63,7 @@ func (a *Adapter) Invoke(ctx context.Context, original *http.Request, contract o
 	if err != nil {
 		return Result{}, ErrInvalid
 	}
-	request := original.Clone(ctx)
+	request := original.Clone(WithNativeInvocation(ctx))
 	// The outer Gin handler resolves trusted proxy headers once. Use that
 	// validated IP as the internal peer, rather than forwarding caller headers.
 	if len(clientIP) > 0 {

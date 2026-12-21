@@ -37,6 +37,50 @@ func TestAPIDocsTracksConfiguredNameFieldsAndDocumentRevision(t *testing.T) {
 	}
 }
 
+func TestAPIDocsManagedNativeReplacesOriginalAndKeepsStableLinks(t *testing.T) {
+	router := gin.New()
+	router.POST("/api/open/bojun/stores/query", func(*gin.Context) {})
+	op := registeredConfigurableSources(router)["bojun-stores"]
+	op.Title = "门店资料"
+	op.WordURL = "/api/v1/open-api-documents/existing-bojun-stores/current.docx"
+	enabled := true
+	registerAPIDocsRoutesWithProvider(router, router.Group("/api"), func(context.Context) ([]apidoc.Operation, error) {
+		if enabled {
+			return []apidoc.Operation{op}, nil
+		}
+		return nil, nil
+	})
+	read := func() apidoc.Document {
+		t.Helper()
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/api-docs", nil))
+		var p struct {
+			Data struct {
+				Document apidoc.Document `json:"document"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.Data.Document
+	}
+	doc := read()
+	var ops []apidoc.Operation
+	for _, g := range doc.Groups {
+		for _, c := range g.Children {
+			ops = append(ops, c.Operations...)
+		}
+	}
+	if len(ops) != 1 || ops[0].ID != "bojun-stores" || ops[0].Title != "门店资料" || ops[0].WordURL != op.WordURL {
+		t.Fatalf("native contract duplicated or links changed: %+v", ops)
+	}
+	enabled = false
+	doc = read()
+	if doc.Groups[0].Children[0].Operations[0].Title == "门店资料" {
+		t.Fatal("published document mutated the static source cache")
+	}
+}
+
 func TestAPIDocsPublicWithoutDatabaseAndCacheable(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()

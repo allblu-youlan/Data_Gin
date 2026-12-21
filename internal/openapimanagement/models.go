@@ -3,14 +3,20 @@ package openapimanagement
 import "time"
 
 type definitionRecord struct {
-	ID               uint   `gorm:"primaryKey"`
-	Code             string `gorm:"size:64;not null;uniqueIndex"`
-	LockVersion      uint64 `gorm:"not null"`
-	DraftJSON        []byte `gorm:"type:longtext;not null"`
-	PublishedVersion uint64 `gorm:"not null"`
-	PublishedTitle   string `gorm:"size:200;not null;default:''"`
-	LatestVersion    uint64 `gorm:"not null"`
-	Status           string `gorm:"size:16;not null;index"`
+	Origin           string  `gorm:"size:16;not null;default:'CUSTOM';index"`
+	SourceID         string  `gorm:"size:96;not null;default:''"`
+	SourcePermission string  `gorm:"size:128;not null;default:''"`
+	NativeSourceID   *string `gorm:"size:96;uniqueIndex"`
+	NativePath       string  `gorm:"size:255;not null;default:''"`
+	LegacyManaged    bool    `gorm:"not null;default:false"`
+	ID               uint    `gorm:"primaryKey"`
+	Code             string  `gorm:"size:64;not null;uniqueIndex"`
+	LockVersion      uint64  `gorm:"not null"`
+	DraftJSON        []byte  `gorm:"type:longtext;not null"`
+	PublishedVersion uint64  `gorm:"not null"`
+	PublishedTitle   string  `gorm:"size:200;not null;default:''"`
+	LatestVersion    uint64  `gorm:"not null"`
+	Status           string  `gorm:"size:16;not null;index"`
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }

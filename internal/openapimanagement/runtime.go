@@ -59,6 +59,9 @@ func (s *Service) ReplaceGrants(ctx context.Context, actor, id uint, accountIDs 
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&definition, id).Error; err != nil {
 			return normalizeError(err)
 		}
+		if definition.Origin == "NATIVE" {
+			return fmt.Errorf("%w: 现有接口沿用原账号权限，请在数据授权中管理", ErrInvalid)
+		}
 		if len(unique) != 0 {
 			var count int64
 			if err := tx.Table("users").Where("id IN ? AND account_type = ? AND status = ?", unique, "OPEN_API", "ACTIVE").Count(&count).Error; err != nil {
@@ -102,7 +105,7 @@ func (s *Service) Resolve(ctx context.Context, code string, account uint) (Versi
 	if err := tx.Where("code = ?", code).First(&definition).Error; err != nil {
 		return Version{}, normalizeError(err)
 	}
-	if definition.Status != "ACTIVE" || definition.PublishedVersion == 0 {
+	if definition.Origin == "NATIVE" || definition.Status != "ACTIVE" || definition.PublishedVersion == 0 {
 		return Version{}, ErrForbidden
 	}
 	var count int64

@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const configurableOpenAPIMigrationVersion = "2026-12-21-configurable-open-api-v1"
+const configurableOpenAPIMigrationVersion = openapimanagement.SchemaVersion
 
 // ApplySchemaMigrations already holds the shared migration lock. The marker is
 // written only after every table is ready, so interrupted DDL is retryable.

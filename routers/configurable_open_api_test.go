@@ -14,7 +14,7 @@ func TestConfigurableManagementAlwaysRequiresConsoleCredentials(t *testing.T) {
 	api := router.Group("/api")
 	service, sources := configurableProviders(router)
 	registerConfigurableOpenAPIRoutes(router, api, service, sources)
-	for _, route := range []struct{ method, path string }{{"GET", "sources"}, {"GET", "definitions"}, {"POST", "definitions"}, {"PUT", "definitions/1"}, {"POST", "definitions/1/publish"}, {"POST", "definitions/1/rollback"}, {"PUT", "definitions/1/status"}, {"GET", "definitions/1/grants"}, {"PUT", "definitions/1/grants"}, {"GET", "semantics"}, {"PUT", "semantics/store.code"}, {"POST", "semantics/store.code/publish"}} {
+	for _, route := range []struct{ method, path string }{{"GET", "sources"}, {"POST", "import-existing"}, {"GET", "definitions"}, {"POST", "definitions"}, {"PUT", "definitions/1"}, {"POST", "definitions/1/publish"}, {"POST", "definitions/1/rollback"}, {"PUT", "definitions/1/status"}, {"GET", "definitions/1/grants"}, {"PUT", "definitions/1/grants"}, {"GET", "semantics"}, {"PUT", "semantics/store.code"}, {"POST", "semantics/store.code/publish"}} {
 		request := httptest.NewRequest(route.method, "/api/v1/open-api/"+route.path, strings.NewReader(`{}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("token", "open-token-cannot-manage")

@@ -68,6 +68,7 @@ func TestConfiguredHTTPPublishRenameDocumentAndNativePermissions(t *testing.T) {
 	sources := map[string]apidoc.Operation{"fixture": source}
 	service := management.NewService(db, sources)
 	router := gin.New()
+	router.Use(NewConfigurableLegacyMiddleware(map[string]string{"POST " + source.Path: source.ID}, sources, service.Legacy))
 	router.POST(source.Path, func(c *gin.Context) {
 		if c.GetHeader("token") != "native-authorized" {
 			c.JSON(403, gin.H{"code": 100403, "msg": "原生数据权限拒绝", "data": nil})
@@ -88,6 +89,7 @@ func TestConfiguredHTTPPublishRenameDocumentAndNativePermissions(t *testing.T) {
 		return func(*gin.Context) {}
 	}
 	group := router.Group("/manage", func(c *gin.Context) { c.Set(constant.CurrentUserID, "1"); c.Next() })
+	group.POST("/import-existing", controller.ImportExisting)
 	group.POST("/definitions", controller.Create)
 	group.PUT("/definitions/:id", controller.Save)
 	group.POST("/definitions/:id/publish", controller.Publish)
@@ -178,5 +180,50 @@ func TestConfiguredHTTPPublishRenameDocumentAndNativePermissions(t *testing.T) {
 	ok = request("POST", d.InvokeURL, gin.H{"shopCode": "S001"}, "native-authorized")
 	if ok.Code != 200 || !strings.Contains(ok.Body.String(), `"storeCode":"S001"`) {
 		t.Fatalf("published alias stale: %d %s", ok.Code, ok.Body)
+	}
+
+	imported := request("POST", "/manage/import-existing", gin.H{}, "")
+	if imported.Code != 200 || !strings.Contains(imported.Body.String(), `"imported":1`) {
+		t.Fatalf("import native endpoint: %d %s", imported.Code, imported.Body)
+	}
+	items, err := service.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var native management.Definition
+	for _, item := range items {
+		if item.Origin == "NATIVE" {
+			native = item
+		}
+	}
+	if native.ID == 0 || native.InvokeURL != source.Path {
+		t.Fatalf("native configuration was not loaded: %+v", native)
+	}
+	ok = request("POST", source.Path, gin.H{"code": "S001"}, "native-authorized")
+	if ok.Code != 200 || !strings.Contains(ok.Body.String(), `"secret":"private"`) {
+		t.Fatalf("import altered native response: %d %s", ok.Code, ok.Body)
+	}
+	nativeConfig := native.Draft
+	nativeConfig.Title = "现有门店查询新名称"
+	nativeConfig.RequestFields[0].Name = "store"
+	nativeConfig.ResponseFields[0].Name = "nativeCode"
+	nativeConfig.ResponseFields[1].Enabled = false
+	native = definitionFrom(request("PUT", fmt.Sprintf("/manage/definitions/%d", native.ID), gin.H{"lockVersion": native.LockVersion, "config": nativeConfig}, ""))
+	native = definitionFrom(request("POST", fmt.Sprintf("/manage/definitions/%d/publish", native.ID), gin.H{"lockVersion": native.LockVersion}, ""))
+	ok = request("POST", source.Path, gin.H{"store": "S001"}, "native-authorized")
+	if ok.Code != 200 || !strings.Contains(ok.Body.String(), `"nativeCode":"S001"`) || strings.Contains(ok.Body.String(), "secret") {
+		t.Fatalf("original path did not apply published fields: %d %s", ok.Code, ok.Body)
+	}
+	denied = request("POST", source.Path, gin.H{"store": "S001"}, "native-denied")
+	if denied.Code != 403 || !strings.Contains(denied.Body.String(), "原生数据权限拒绝") {
+		t.Fatalf("native configuration bypassed existing permissions: %d %s", denied.Code, denied.Body)
+	}
+	ok = request("POST", d.InvokeURL, gin.H{"shopCode": "S001"}, "native-authorized")
+	if ok.Code != 200 || !strings.Contains(ok.Body.String(), `"storeCode":"S001"`) || strings.Contains(ok.Body.String(), "nativeCode") {
+		t.Fatalf("native transformation applied twice to custom endpoint: %d %s", ok.Code, ok.Body)
+	}
+	api = request("GET", native.OpenAPIURL, nil, "")
+	if api.Code != 200 || !strings.Contains(api.Body.String(), source.Path) || !strings.Contains(api.Body.String(), nativeConfig.Title) || !strings.Contains(api.Body.String(), "nativeCode") {
+		t.Fatalf("native documents disagree with original endpoint: %d %s", api.Code, api.Body)
 	}
 }

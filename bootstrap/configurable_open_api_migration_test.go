@@ -61,6 +61,26 @@ func TestConfigurableAPIMigrationPreservesDataWhenRepeated(t *testing.T) {
 	if _, err := s.SaveSemantic(t.Context(), 1, "retail.store.code", "storeCode", "门店编码", 0); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Table("open_api_definitions").Create(map[string]any{
+		"code": "existing-custom", "lock_version": 1, "draft_json": `{"sourceId":"stores","title":"已有自定义接口"}`,
+		"published_version": 0, "latest_version": 0, "status": "DRAFT",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	// Recreate the previously shipped schema while retaining saved settings.
+	if err := db.Exec("ALTER TABLE open_api_definitions DROP COLUMN origin, DROP COLUMN source_id, DROP COLUMN source_permission, DROP COLUMN native_source_id, DROP COLUMN native_path, DROP COLUMN legacy_managed").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Where("version = ?", configurableOpenAPIMigrationVersion).Delete(&schemaMigrationRecord{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := applyConfigurableOpenAPIMigration(db); err != nil {
+		t.Fatal(err)
+	}
+	definitions, err := s.List(t.Context())
+	if err != nil || len(definitions) != 1 || definitions[0].Origin != "CUSTOM" || definitions[0].Draft.Title != "已有自定义接口" || definitions[0].InvokeURL != "/api/open/custom/v1/existing-custom" {
+		t.Fatalf("upgrade changed existing custom API: %#v %v", definitions, err)
+	}
 	if err := applyConfigurableOpenAPIMigration(db); err != nil {
 		t.Fatal(err)
 	}

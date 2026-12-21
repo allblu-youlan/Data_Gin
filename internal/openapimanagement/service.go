@@ -29,6 +29,8 @@ var (
 )
 
 type Definition struct {
+	Origin           string         `json:"origin"`
+	SourcePermission string         `json:"sourcePermission"`
 	ID               uint           `json:"id"`
 	Code             string         `json:"code"`
 	LockVersion      uint64         `json:"lockVersion"`
@@ -131,14 +133,23 @@ func definitionDTO(record definitionRecord) (Definition, error) {
 	if record.PublishedVersion != 0 {
 		title = record.PublishedTitle
 	}
-	return Definition{
+	dto := Definition{
+		Origin: record.Origin, SourcePermission: record.SourcePermission,
 		ID: record.ID, Code: record.Code, LockVersion: record.LockVersion, Draft: config,
 		PublishedVersion: record.PublishedVersion, Status: record.Status, Title: title,
 		InvokeURL:   "/api/open/custom/v1/" + record.Code,
 		DocumentURL: "/?view=api-docs#custom-" + record.Code,
 		WordURL:     "/api/v1/open-api-documents/" + record.Code + "/current.docx",
 		OpenAPIURL:  "/api/v1/open-api-documents/" + record.Code + "/current.openapi.json",
-	}, nil
+	}
+	if dto.Origin == "" {
+		dto.Origin = "CUSTOM"
+	}
+	if record.Origin == "NATIVE" {
+		dto.InvokeURL = record.NativePath
+		dto.DocumentURL = "/?view=api-docs#" + record.SourceID
+	}
+	return dto, nil
 }
 
 func (s *Service) List(ctx context.Context) ([]Definition, error) {
@@ -237,7 +248,7 @@ func (s *Service) Create(ctx context.Context, actor uint, code string, config op
 		if err != nil {
 			return err
 		}
-		record = definitionRecord{Code: code, LockVersion: 1, DraftJSON: raw, Status: "DRAFT"}
+		record = definitionRecord{Origin: "CUSTOM", SourceID: config.SourceID, SourcePermission: s.sources[config.SourceID].Permission, Code: code, LockVersion: 1, DraftJSON: raw, Status: "DRAFT"}
 		if err := tx.Create(&record).Error; err != nil {
 			return err
 		}
@@ -263,6 +274,9 @@ func (s *Service) Save(ctx context.Context, actor, id uint, lock uint64, config 
 		if err != nil {
 			return err
 		}
+		if record.Origin == "NATIVE" && config.SourceID != record.SourceID {
+			return fmt.Errorf("%w: 现有接口的基础来源不可更换", ErrInvalid)
+		}
 		if _, err := s.compile(config, record.Code, semantics); err != nil {
 			return err
 		}
@@ -271,6 +285,8 @@ func (s *Service) Save(ctx context.Context, actor, id uint, lock uint64, config 
 			return err
 		}
 		record.LockVersion++
+		record.SourceID = config.SourceID
+		record.SourcePermission = s.sources[config.SourceID].Permission
 		if err := tx.Save(&record).Error; err != nil {
 			return err
 		}
@@ -284,6 +300,7 @@ func (s *Service) Save(ctx context.Context, actor, id uint, lock uint64, config 
 
 // appendVersion writes the generated artifacts before moving the live pointer.
 func appendVersion(tx *gorm.DB, record *definitionRecord, config openapi.Config, contract openapi.Contract, semantics map[string]openapi.SemanticField) error {
+	bindPublication(record, &contract)
 	contract.Operation.ReleaseVersion = record.LatestVersion + 1
 	word, api, err := openapi.BuildDocuments(contract.Operation)
 	if err != nil {
@@ -333,6 +350,9 @@ func (s *Service) Publish(ctx context.Context, actor, id uint, lock uint64) (Def
 			return err
 		}
 		record.Status = "ACTIVE"
+		if record.Origin == "NATIVE" {
+			record.LegacyManaged = true
+		}
 		if err := appendVersion(tx, &record, config, contract, semantics); err != nil {
 			return err
 		}
@@ -398,6 +418,9 @@ func (s *Service) Rollback(ctx context.Context, actor, id uint, lock, number uin
 			return err
 		}
 		record.DraftJSON = old.RawConfigJSON
+		if record.Origin == "NATIVE" {
+			record.LegacyManaged = true
+		}
 		if err := appendVersion(tx, &record, config, contract, semantics); err != nil {
 			return err
 		}

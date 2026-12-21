@@ -38,6 +38,7 @@ func RegisterAPIRoutes(r *gin.Engine) {
 	// 全局限流中间件
 	// 作为参考 Github API 每小时最多 60 个请求（根据 IP）
 	api.Use(middleware.LimitIP("200000-H"))
+	api.Use(configurableLegacyMiddleware(configuredService, configuredSources))
 
 	// 授权相关
 	apiAuth(api)
