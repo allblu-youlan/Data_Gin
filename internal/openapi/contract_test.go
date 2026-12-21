@@ -189,3 +189,38 @@ func TestDefaultConfigIncludesAllDocumentedBusinessFields(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMappedScalarsCannotLeakUnexpectedObjects(t *testing.T) {
+	t.Parallel()
+	c := compileSelected(t)
+	if _, err := c.MapRequest(map[string]any{"storeId": map[string]any{"hidden": "value"}}); err == nil {
+		t.Fatal("object accepted for scalar request field")
+	}
+	if _, err := c.MapResponse(map[string]any{
+		"code": 0, "msg": "成功", "data": map[string]any{
+			"items": []any{map[string]any{"orderNo": map[string]any{"secret": "hidden"}}},
+		},
+	}); err == nil {
+		t.Fatal("unexpected object leaked through scalar response field")
+	}
+}
+
+func TestContractRetainsMappingAfterJSONRoundTrip(t *testing.T) {
+	t.Parallel()
+	c := compileSelected(t)
+	encoded, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restored openapi.Contract
+	if err := json.Unmarshal(encoded, &restored); err != nil {
+		t.Fatal(err)
+	}
+	request, err := restored.MapRequest(map[string]any{"storeId": 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(request, map[string]any{"shopId": 7}) {
+		t.Fatalf("request = %#v", request)
+	}
+}

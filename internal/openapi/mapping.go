@@ -1,7 +1,9 @@
 package openapi
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	"gin-biz-web-api/internal/apidoc"
 )
@@ -79,10 +81,60 @@ func mapFields(input map[string]any, configs []FieldConfig, fields []apidoc.Fiel
 				return nil, fmt.Errorf("%s: %w", inputName, err)
 			}
 			value = mapped
+		} else if err := validateLeaf(value, field.Type); err != nil {
+			return nil, fmt.Errorf("%s: %w", inputName, err)
 		}
 		result[outputName] = value
 	}
 	return result, nil
+}
+
+func validateLeaf(value any, typeName string) error {
+	typeName = strings.TrimSpace(typeName)
+	if isArray(typeName) {
+		items, ok := value.([]any)
+		if !ok {
+			return fmt.Errorf("必须为数组")
+		}
+		itemType := strings.TrimSuffix(typeName, "[]")
+		if strings.HasPrefix(typeName, "array<") {
+			itemType = strings.TrimSuffix(strings.TrimPrefix(typeName, "array<"), ">")
+		}
+		for index, item := range items {
+			if err := validateLeaf(item, itemType); err != nil {
+				return fmt.Errorf("第 %d 项: %w", index+1, err)
+			}
+		}
+		return nil
+	}
+	if strings.Contains(typeName, " / ") {
+		for _, variant := range strings.Split(typeName, " / ") {
+			if validateLeaf(value, variant) == nil {
+				return nil
+			}
+		}
+		return fmt.Errorf("字段类型必须为 %s", typeName)
+	}
+	var isValid bool
+	switch typeName {
+	case "null":
+		isValid = value == nil
+	case "integer", "integer(int64)", "number":
+		switch value.(type) {
+		case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64, json.Number:
+			isValid = true
+		}
+	case "boolean":
+		_, isValid = value.(bool)
+	case "object":
+		_, isValid = value.(map[string]any)
+	default:
+		_, isValid = value.(string)
+	}
+	if !isValid {
+		return fmt.Errorf("字段类型必须为 %s", typeName)
+	}
+	return nil
 }
 
 func mapComposite(value any, config FieldConfig, field apidoc.Field, isRequest bool) (any, error) {
