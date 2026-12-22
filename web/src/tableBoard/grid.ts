@@ -4,7 +4,7 @@ import type { BoardCell, BoardLayout, BoardSection, RowGroup } from './types'
 export const maxSections = 20
 export const maxRows = 100
 export const maxColumns = 32
-export const maxCells = 10000
+export const maxCells = 40000
 export const maxTextLength = 2000
 export const blankCell = (): BoardCell => ({ kind: 'text', text: '' })
 

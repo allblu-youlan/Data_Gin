@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Button, Drawer } from '../ui'
 import type { ReportCenterClient } from '../reportCenter/api'
 import { useReportDatasources } from '../reportCenter/useReportDatasources'
-import { boardBindings, currentConnectionChoices, importedLayout, parseBoardConfig, readBoardConfigFile, tableIdentity, type ImportedConfig } from './importConfig'
+import { boardBindings, currentConnectionChoices, importedLayout, maxImportSizeLabel, parseBoardConfig, readBoardConfigFile, tableIdentity, type ImportedConfig } from './importConfig'
 import type { BoardLayout } from './types'
 import styles from './BoardCanvas.module.css'
 
@@ -63,7 +63,7 @@ export function ImportBoardConfig({client,current,onApply,onClose}:Props) {
       <label>配置 JSON<textarea rows={9} value={text} aria-describedby="board-import-format" onChange={e=>{
         fileVersion.current++;setReading(false);setText(e.target.value);setPreview(null);setError('')
       }}/></label>
-      <small id="board-import-format">选择本地文件，或粘贴包含 layout 和可选 name 的 JSON。最大 2 MiB。</small>
+      <small id="board-import-format">选择本地文件，或粘贴包含 layout 和可选 name 的 JSON。最大 {maxImportSizeLabel}。</small>
       <Button disabled={reading || !text.trim()} onClick={inspect}>{reading ? '正在读取文件…' : '预览配置'}</Button>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {preview && <div className={styles.preview}>

@@ -36,7 +36,7 @@ test('同表多连接不自动选；不同物理表的格覆盖独立绑定',()=
   assert.equal(mapped.sections[0].cells[1][1].overrides.datasourceId,9)
 })
 test('拒绝超限或无法安全显示的配置',()=>{
-  assert.throws(()=>parseBoardConfig('界'.repeat(Math.ceil(maxImportBytes/3))),/2 MiB/)
+  assert.throws(()=>parseBoardConfig('界'.repeat(Math.ceil(maxImportBytes/3))),/8 MiB/)
   assert.throws(()=>parseBoardConfig('null'),/layout/)
   const config={layout:example(0)}
   config.layout.sections[0].cells[1][2]={kind:'custom'}
@@ -62,9 +62,22 @@ test('本地 JSON 文件和粘贴文本共用预览，超过上限时不读取�
   const text=await readBoardConfigFile(new Blob([content]))
   assert.deepEqual(parseBoardConfig(text),parseBoardConfig(content))
   let reads=0
-  await assert.rejects(readBoardConfigFile({size:maxImportBytes+1,text:async()=>{reads++;return ''}}),/2 MiB/)
+  await assert.rejects(readBoardConfigFile({size:maxImportBytes+1,text:async()=>{reads++;return ''}}),/8 MiB/)
   assert.equal(reads,0)
   await assert.rejects(readBoardConfigFile({size:100,text:async()=>{throw new Error('IO')}}),/无法读取配置文件/)
+})
+
+test('完整多区块配置支持四万格及超过旧2MiB的内容，仍拒绝超额',()=>{
+  const {layout}=newBoard()
+  layout.sections=Array.from({length:13},(_,i)=>({
+    id:'part'+i,title:'区块'+i,
+    cells:Array.from({length:i===12?50:100},()=>Array.from({length:32},()=>({kind:'text',text:'渠道说明'.repeat(5)}))),
+  }))
+  const config=JSON.stringify({layout})
+  assert.ok(new TextEncoder().encode(config).length>2*1024*1024)
+  assert.equal(parseBoardConfig(config).layout.sections.length,13)
+  layout.sections[12].cells.push(Array.from({length:32},()=>({kind:'text',text:''})))
+  assert.throws(()=>parseBoardConfig(JSON.stringify({layout})),/40000/)
 })
 
 test('导入时按服务端白名单及类型校验单格覆盖',()=>{
