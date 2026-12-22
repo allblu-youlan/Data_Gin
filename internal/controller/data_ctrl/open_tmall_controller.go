@@ -104,6 +104,7 @@ func (controller *OpenTmallController) query(c *gin.Context, dataset reportoracl
 }
 
 func (controller *OpenTmallController) executeQuery(c *gin.Context, dataset reportoracle.TmallDataset, request requestbody.OpenTmallQueryRequest) {
+	defer logOpenQuery(c, "tmall")()
 	result, err := controller.service.Query(c.Request.Context(), auth.CurrentUserID(c), dataset, request)
 	if err != nil {
 		writeOpenTmallError(c, err)

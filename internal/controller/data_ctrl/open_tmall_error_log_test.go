@@ -12,6 +12,7 @@ import (
 	"gin-biz-web-api/internal/service/data_svc"
 	"gin-biz-web-api/pkg/logger"
 
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
@@ -78,6 +79,10 @@ func TestOpenTmallControllerLogsPrivateCauseWithSafeResponse(t *testing.T) {
 				t.Fatalf("expected one common error log, got %+v", entries)
 			}
 			fields := entries[0].ContextMap()
+			requestID := recorder.Header().Get("X-Request-ID")
+			if _, parseErr := uuid.Parse(requestID); parseErr != nil || fields["request_id"] != requestID {
+				t.Errorf("response and failure log must share a request ID: header=%q fields=%v", requestID, fields)
+			}
 			cause, _ := fields["error_cause"].(string)
 			if !strings.Contains(cause, test.wantCause) {
 				t.Errorf("private cause=%q, want %q", cause, test.wantCause)

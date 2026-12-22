@@ -2,6 +2,7 @@ package reportoracle
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"sort"
 	"strconv"
@@ -137,15 +138,33 @@ func (adapter *Adapter) QueryTmall(ctx context.Context, dataset TmallDataset, qu
 	table := tmallTables[dataset]
 	statement, arguments := buildTmallQuery(table, query)
 	arguments = append(arguments, godror.NumberAsString())
+	started := time.Now()
+	poolBefore := adapter.db.Stats()
 	rows, err := adapter.db.QueryContext(ctx, statement, arguments...)
 	if err != nil {
-		return nil, fmt.Errorf("query tmall %s: %w", dataset, err)
+		return nil, adapter.tmallQueryError(ctx, dataset, "query", started, poolBefore, err)
 	}
 	result, err := readOpenQueryRows[TmallRow](rows, query.PageSize+1)
 	if err != nil {
-		return nil, fmt.Errorf("read tmall %s: %w", dataset, err)
+		return nil, adapter.tmallQueryError(ctx, dataset, "read", started, poolBefore, err)
 	}
 	return result, nil
+}
+
+func (adapter *Adapter) tmallQueryError(ctx context.Context, dataset TmallDataset, phase string, started time.Time, poolBefore sql.DBStats, err error) error {
+	poolAfter := adapter.db.Stats()
+	remaining := "none"
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining = strconv.FormatInt(time.Until(deadline).Milliseconds(), 10)
+	}
+	// Elapsed covers execution and, for read failures, row consumption. Pool
+	// deltas include all concurrent users of this Oracle pool, not just this call.
+	return fmt.Errorf("%s tmall %s: %w; phase=%s elapsed_ms=%d deadline_remaining_ms=%s "+
+		"oracle_pool_metrics_scope=pool_global oracle_pool_max_open=%d oracle_pool_open=%d oracle_pool_in_use=%d oracle_pool_idle=%d "+
+		"oracle_pool_wait_count_delta=%d oracle_pool_wait_duration_delta_ms=%d",
+		phase, dataset, err, phase, time.Since(started).Milliseconds(), remaining,
+		poolAfter.MaxOpenConnections, poolAfter.OpenConnections, poolAfter.InUse, poolAfter.Idle,
+		poolAfter.WaitCount-poolBefore.WaitCount, (poolAfter.WaitDuration - poolBefore.WaitDuration).Milliseconds())
 }
 
 func buildTmallQuery(table tmallTable, query TmallQuery) (string, []any) {

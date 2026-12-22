@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"gin-biz-web-api/internal/reportoracle"
@@ -96,9 +97,10 @@ func (service *OpenTmallQueryService) Query(ctx context.Context, actor uint, dat
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, openTmallQueryTimeout)
 	defer cancel()
+	started := time.Now()
 	rows, err := service.query(queryCtx, dataset, query)
 	if err != nil {
-		return nil, fmt.Errorf("%w: query: %w", ErrOpenTmallUnavailable, err)
+		return nil, openTmallQueryFailure(queryCtx, dataset, query, started, err)
 	}
 	pagination.HasMore = len(rows) > pagination.PageSize
 	if pagination.HasMore {
@@ -111,4 +113,22 @@ func (service *OpenTmallQueryService) Query(ctx context.Context, actor uint, dat
 		delete(row, "ITEM_NO")
 	}
 	return &OpenTmallQueryDTO{Items: rows, Pagination: pagination}, nil
+}
+
+// Only normalized query shape is diagnostic. Filter values can contain order
+// identifiers or other business data and must not be copied into error mail.
+func openTmallQueryFailure(ctx context.Context, dataset reportoracle.TmallDataset, query reportoracle.TmallQuery, started time.Time, err error) error {
+	names := make([]string, 0, len(query.Filters))
+	for name := range query.Filters {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	start, end := query.StartDate, query.EndDate
+	if query.TimeField != "" {
+		start, end = query.StartTime, query.EndTime
+	}
+	return fmt.Errorf("%w: query: %w (dataset=%s time_field=%q start=%q end=%q batch_no=%q page=%d page_size=%d offset=%d filter_fields=%v service_elapsed_ms=%d query_budget_ms=%d query_context_error=%v)",
+		ErrOpenTmallUnavailable, err, dataset, query.TimeField, start, end, query.BatchNo,
+		query.Offset/query.PageSize+1, query.PageSize, query.Offset, names,
+		time.Since(started).Milliseconds(), openTmallQueryTimeout.Milliseconds(), ctx.Err())
 }
