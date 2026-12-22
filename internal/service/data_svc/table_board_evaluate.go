@@ -75,10 +75,14 @@ func evaluateBoard(ctx context.Context, actor uint, layout tableboard.Layout, as
 				}
 				r := aggregateRequest{metric: m, period: c.Period, reportDate: layout.ReportDate, yearOffset: c.YearOffset, filters: c.Filters}
 				group := ""
-				if len(c.Filters) == 1 && c.Filters[0].Op == "EQ" {
-					r.groupField = c.Filters[0].Field
-					group = c.Filters[0].Value
-					r.filters = nil
+				// ForCell has validated every cell filter against the metric dimensions.
+				// Group the first equality and keep all other conditions in the job key and SQL.
+				for i, f := range c.Filters {
+					if f.Op == "EQ" {
+						r.groupField, group = f.Field, f.Value
+						r.filters = slices.Concat(c.Filters[:i], c.Filters[i+1:])
+						break
+					}
 				}
 				key := reportdataset.Hash([]any{m, r.period, r.yearOffset, r.filters, r.groupField})
 				job := jobs[key]
