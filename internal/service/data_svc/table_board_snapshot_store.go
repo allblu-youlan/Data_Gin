@@ -1,10 +1,13 @@
 package data_svc
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"gin-biz-web-api/internal/reportdataset"
 	"gin-biz-web-api/internal/tableboard"
 	"gin-biz-web-api/model"
+	"gin-biz-web-api/pkg/compressutil"
 	"gin-biz-web-api/pkg/database"
 	projectredis "gin-biz-web-api/pkg/redis"
 
@@ -22,6 +26,8 @@ import (
 
 const BoardSnapshotTTL = 30 * time.Minute
 const boardSnapshotIOTimeout = 10 * time.Second
+const boardSnapshotCompressThreshold = 256 << 10
+const maxDecodedSnapshotBytes = 128 << 20
 
 var ErrBoardSnapshotExpired = errors.New("计算快照已过期，请刷新看板")
 var ErrBoardSnapshotUnavailable = errors.New("计算快照缓存暂不可用")
@@ -137,6 +143,39 @@ func boardCalculationKey(owner, board uint, id string) string {
 	return projectredis.GenNamespace(fmt.Sprintf("table-board:calculation:%d:%d:%s", owner, board, id))
 }
 
+// Leave small values and values larger than the decoder budget in the existing JSON format.
+func compressBoardSnapshot(raw []byte) ([]byte, error) {
+	if len(raw) < boardSnapshotCompressThreshold || len(raw) > maxDecodedSnapshotBytes {
+		return raw, nil
+	}
+	compressed, err := compressutil.Gzip(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(compressed) < len(raw) {
+		return compressed, nil
+	}
+	return raw, nil
+}
+
+func decodeBoardSnapshot(payload []byte, limit int64, stored *storedBoardCalculation) error {
+	if bytes.HasPrefix(payload, []byte{0x1f, 0x8b}) {
+		reader, err := gzip.NewReader(bytes.NewReader(payload))
+		if err != nil {
+			return err
+		}
+		defer reader.Close()
+		payload, err = io.ReadAll(io.LimitReader(reader, limit+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(payload)) > limit {
+			return errors.New("看板压缩快照超过解码上限")
+		}
+	}
+	return json.Unmarshal(payload, stored)
+}
+
 func StoreBoardCalculation(ctx context.Context, owner, board uint, stamp string, calculation BoardCalculation) error {
 	return storeBoardCalculation(ctx, boardSnapshotClient(projectredis.Instance()), owner, board, stamp, calculation)
 }
@@ -152,6 +191,10 @@ func storeBoardCalculation(ctx context.Context, client boardSnapshotRedisClient,
 		return boardSnapshotOperationError(ctx, operationCtx, "set", board, calculation.CalculationID, 0, started, errors.New("redis client is not initialized"))
 	}
 	raw, err := json.Marshal(storedBoardCalculation{BoardCalculation: calculation, Export: calculation.Export, AccessStamp: stamp, Owner: owner, BoardID: board})
+	if err != nil {
+		return err
+	}
+	raw, err = compressBoardSnapshot(raw)
 	if err != nil {
 		return err
 	}
@@ -189,7 +232,7 @@ func loadBoardCalculation(ctx context.Context, client boardSnapshotRedisClient, 
 		return BoardCalculation{}, "", boardSnapshotOperationError(ctx, operationCtx, "get", board, id, 0, started, err)
 	}
 	var stored storedBoardCalculation
-	if err = json.Unmarshal(raw, &stored); err != nil {
+	if err = decodeBoardSnapshot(raw, maxDecodedSnapshotBytes, &stored); err != nil {
 		return BoardCalculation{}, "", err
 	}
 	if stored.Owner != owner || stored.BoardID != board || stored.CalculationID != id || time.Since(stored.AsOf) > BoardSnapshotTTL {
