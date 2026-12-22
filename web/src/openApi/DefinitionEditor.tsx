@@ -4,6 +4,7 @@ import { Drawer } from '../ui'
 import { prepareDraft, visibleFieldRows } from './fieldMapping'
 import { FieldTreeEditor } from './FieldTreeEditor'
 import { DefinitionPreview } from './DefinitionPreview'
+import { LongTextEditor } from './LongTextEditor'
 import { saveDefinition, type OpenApiClient } from './api'
 import type { DefinitionDraft, OpenApiDefinition, OpenApiSource, SemanticField } from './types'
 import styles from './OpenApi.module.css'
@@ -29,7 +30,7 @@ export function DefinitionEditor({ client, initial, sources, semantics, onClose,
         {draft.origin !== 'NATIVE' ? <><label>接口标识<input required maxLength={64} value={draft.code} disabled={saving || Boolean(draft.id)} placeholder="例如 orders-query（创建后固定）" onChange={(event) => setDraft({ ...draft, code: event.currentTarget.value })} /></label>
         <label>基础接口<select value={draft.config.sourceId} disabled={saving || Boolean(draft.id)} onChange={(event) => { const next = sources.find((item) => item.id === event.currentTarget.value); if (next) setDraft({ ...draft, config: structuredClone(next.config) }) }}><option value="" disabled>请选择基础接口</option>{sources.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label></> : null}
         <label>显示名称<input required maxLength={200} aria-label="接口显示名称" disabled={saving} value={draft.config.title} onChange={(event) => setDraft({ ...draft, config: { ...draft.config, title: event.currentTarget.value } })} /></label>
-        <label>接口说明<input disabled={saving} value={draft.config.description} placeholder="填写对外接口说明" onChange={(event) => setDraft({ ...draft, config: { ...draft.config, description: event.currentTarget.value } })} /></label>
+        <div className={styles.descriptionField}><span>接口说明</span><LongTextEditor label="接口说明" disabled={saving} value={draft.config.description} placeholder="填写对外接口说明" onChange={(description) => setDraft({ ...draft, config: { ...draft.config, description } })} /></div>
       </div>
       <Tabs.Root defaultValue="response" className={styles.fieldTabs}>
         <Tabs.List className={styles.fieldTabList} aria-label="配置字段类型"><Tabs.Trigger value="request" className={styles.fieldTab}>请求字段 <span>{visibleFieldRows(draft.config.requestFields, []).length}</span></Tabs.Trigger><Tabs.Trigger value="response" className={styles.fieldTab}>响应字段 <span>{visibleFieldRows(draft.config.responseFields, []).length}</span></Tabs.Trigger></Tabs.List>

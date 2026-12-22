@@ -36,6 +36,7 @@ export function resolveAccessibleNavigationItem<T extends string>(
 function navPermission(key: string) {
   const permissions: Record<string, string> = {
     open_api: 'system.account.manage',
+    open_api_fields: 'system.account.manage',
     asset_systems: 'asset.read', asset_catalog: 'asset.read', asset_tags: 'asset.read',
     etl_monitor: 'data.read', business_overview: 'business_overview.read', sales_summary: 'business_overview.read', store_info: 'mall.read', mall_weather: 'weather.read', passenger_flow: 'data.read', sources: 'source.read', receive: 'data.read', pull_records: 'data.read',
     backfill: 'data.manage', youzan_distribution: 'data.manage', rules: 'pipeline.read', processed: 'data.read', methods: 'pipeline.read',

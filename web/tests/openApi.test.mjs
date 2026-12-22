@@ -82,3 +82,40 @@ test('field table search finds semantic names through collapsed parents without 
   assert.equal(fields[0].children.length, 2)
   assert.deepEqual(visibleFieldRows(fields, [], 'unmatched', semantics), [])
 })
+
+test('interface filters combine keyword, origin and status without changing definitions', async () => {
+  const { filterDefinitions } = await import('../.test-dist/openApi/fieldMapping.js')
+  const definitions = [
+    { id: 1, title: '天猫实时订单', code: 'existing-orders', invokeURL: '/api/open/tmall/orders/realtime/query', origin: 'NATIVE', status: 'ACTIVE', draft: { title: '订单新名称', description: '净支付金额', sourceId: 'tmall-orders' } },
+    { id: 2, title: '合作方订单', code: 'partner-orders', invokeURL: '/api/open/custom/v1/orders', origin: 'CUSTOM', status: 'DRAFT', draft: { title: '合作方订单', description: '', sourceId: 'tmall-orders' } },
+    { id: 3, title: '门店', code: 'stores', invokeURL: '/api/open/stores', origin: 'NATIVE', status: 'DISABLED', draft: { title: '门店', description: '', sourceId: 'stores' } },
+  ]
+  const before = JSON.stringify(definitions)
+  assert.deepEqual(filterDefinitions(definitions, ' REALTIME ', 'NATIVE', 'ACTIVE').map(item => item.id), [1])
+  assert.deepEqual(filterDefinitions(definitions, '新名称', '', '').map(item => item.id), [1])
+  assert.deepEqual(filterDefinitions(definitions, '净支付', '', '').map(item => item.id), [1])
+  assert.deepEqual(filterDefinitions(definitions, '订单', 'CUSTOM', 'ACTIVE'), [])
+  assert.deepEqual(filterDefinitions(definitions, '', '', 'DISABLED').map(item => item.id), [3])
+  assert.equal(filterDefinitions(definitions, '', '', '').length, 3)
+  assert.equal(JSON.stringify(definitions), before)
+})
+
+test('business field search covers code, default name and full multiline description', async () => {
+  const { filterSemanticFields } = await import('../.test-dist/openApi/fieldMapping.js')
+  const fields = [...semantics, { code: 'payment.net', name: 'netPayment', description: '第一行\n减退款后的净实付', lockVersion: 1 }]
+  assert.equal(filterSemanticFields(fields, ' PAYMENT.NET ')[0].name, 'netPayment')
+  assert.equal(filterSemanticFields(fields, 'orderNo')[0].code, 'order.id')
+  assert.equal(filterSemanticFields(fields, '减退款')[0].code, 'payment.net')
+  assert.deepEqual(filterSemanticFields(fields, 'missing'), [])
+})
+
+test('field visibility filters keep ancestors and use effective availability beneath a disabled parent', () => {
+  const fields = [{ source: 'items', name: 'items', enabled: true, description: '', children: [
+    { source: 'ID', name: 'id', enabled: false, description: '默认不返回' },
+    { source: 'CREATED', name: 'created', enabled: true, description: '订单创建时间' },
+    { source: 'details', name: 'details', enabled: false, description: '', children: [{ source: 'amount', name: 'amount', enabled: true, description: '实付' }] },
+  ] }]
+  assert.deepEqual(visibleFieldRows(fields, ['0'], '', [], 'disabled').map(row => row.field.source), ['items', 'ID', 'details', 'amount'])
+  assert.deepEqual(visibleFieldRows(fields, [], '', [], 'enabled').map(row => row.field.source), ['items', 'CREATED'])
+  assert.deepEqual(visibleFieldRows(fields, [], '实付', [], 'disabled').map(row => row.path), [[0], [0, 2], [0, 2, 0]])
+})

@@ -41,6 +41,7 @@ export type NavKey =
   | 'passenger_flow'
   | 'access_management'
   | 'open_api'
+  | 'open_api_fields'
   | 'sources'
   | 'receive'
   | 'pull_records'
@@ -162,10 +163,16 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: '开放平台',
+    items: [
+      { key: 'open_api', label: '接口列表', description: '现有与自定义开放接口', icon: <Settings2 aria-hidden="true" /> },
+      { key: 'open_api_fields', label: '业务字段库', description: '统一字段名称与说明', icon: <BookOpen aria-hidden="true" /> },
+    ],
+  },
+  {
     label: '系统管理',
     items: [
       { key: 'access_management', label: '账号与权限', description: '控制台账号、角色与审计', icon: <Users aria-hidden="true" /> },
-      { key: 'open_api', label: '开放接口配置', description: '字段、文档、版本与账号授权', icon: <Settings2 aria-hidden="true" /> },
     ],
   },
 ]
@@ -176,8 +183,9 @@ export function navGroupFor(key: NavKey) {
   return navGroups.find((group) => group.items.some((item) => item.key === key))
 }
 
-export function navFromHash(hash = window.location.hash): NavKey {
-  const value = hash.replace(/^#\/?/, '') as NavKey
+export function navFromHash(hash = window.location.hash, pathname = typeof window === 'undefined' ? '' : window.location.pathname): NavKey {
+  const requested = hash.replace(/^#\/?/, '')
+  const value = (requested === 'open-api-config' || !requested && pathname.replace(/\/$/, '') === '/open-api-config' ? 'open_api' : requested) as NavKey
   return navItems.some((item) => item.key === value) ? value : 'overview'
 }
 

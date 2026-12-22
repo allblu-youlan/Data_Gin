@@ -1,25 +1,42 @@
-import type { DefinitionDraft, FieldConfig, SemanticField } from './types'
+import type { DefinitionDraft, FieldConfig, OpenApiDefinition, SemanticField } from './types'
 
 export type FieldRow = { field: FieldConfig; path: number[]; depth: number; parentEnabled: boolean; expanded: boolean }
-export function visibleFieldRows(fields: FieldConfig[], collapsed: string[], query = '', semantics: SemanticField[] = []): FieldRow[] {
+export type FieldVisibility = 'all' | 'enabled' | 'disabled'
+export function visibleFieldRows(fields: FieldConfig[], collapsed: string[], query = '', semantics: SemanticField[] = [], visibility: FieldVisibility = 'all'): FieldRow[] {
   const term = query.trim().toLocaleLowerCase()
   const rows: FieldRow[] = []
+  const filtering = Boolean(term) || visibility !== 'all'
   const matches = (field: FieldConfig): boolean => {
     const effective = effectiveField(field, semantics)
     return `${field.source} ${effective.name} ${effective.description} ${field.semanticCode ?? ''}`.toLocaleLowerCase().includes(term)
   }
-  const descendantMatches = (field: FieldConfig): boolean => matches(field) || Boolean(field.children?.some(descendantMatches))
+  const descendantMatches = (field: FieldConfig, parentEnabled: boolean, inheritedMatch: boolean): boolean => {
+    const textMatches = inheritedMatch || matches(field)
+    const enabled = parentEnabled && field.enabled
+    const stateMatches = visibility === 'all' || enabled === (visibility === 'enabled')
+    return textMatches && stateMatches || Boolean(field.children?.some((child) => descendantMatches(child, enabled, inheritedMatch || Boolean(term) && matches(field))))
+  }
   function visit(items: FieldConfig[], parent: number[] = [], parentEnabled = true, inheritedMatch = false) {
     items.forEach((field, index) => {
-      if (term && !inheritedMatch && !descendantMatches(field)) return
+      if (filtering && !descendantMatches(field, parentEnabled, inheritedMatch)) return
       const path = [...parent, index]
-      const expanded = Boolean(field.children?.length) && (Boolean(term) || !collapsed.includes(path.join('.')))
+      const expanded = Boolean(field.children?.length) && (filtering || !collapsed.includes(path.join('.')))
       rows.push({ field, path, depth: parent.length, parentEnabled, expanded })
       if (expanded) visit(field.children ?? [], path, parentEnabled && field.enabled, inheritedMatch || Boolean(term) && matches(field))
     })
   }
   visit(fields)
   return rows
+}
+
+export function filterDefinitions(definitions: OpenApiDefinition[], query: string, origin: string, status: string): OpenApiDefinition[] {
+  const term = query.trim().toLocaleLowerCase()
+  return definitions.filter((item) => (!origin || item.origin === origin) && (!status || item.status === status) && (!term || `${item.title} ${item.code} ${item.invokeURL} ${item.sourcePermission} ${item.draft.title} ${item.draft.description} ${item.draft.sourceId}`.toLocaleLowerCase().includes(term)))
+}
+
+export function filterSemanticFields(fields: SemanticField[], query: string): SemanticField[] {
+  const term = query.trim().toLocaleLowerCase()
+  return fields.filter((field) => !term || `${field.code} ${field.name} ${field.description}`.toLocaleLowerCase().includes(term))
 }
 
 export function effectiveField(field: FieldConfig, semantics: SemanticField[]) {

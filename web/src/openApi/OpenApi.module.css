@@ -103,3 +103,19 @@
 .previewBlock pre { margin: var(--space-2) 0 0; padding: var(--space-3); max-height: 260px; overflow: auto; background: var(--color-surface-subtle); border: 1px solid var(--color-border); border-radius: var(--radius-control); font-family: var(--font-mono); font-size: 12px; }
 @media (max-width: 767px) { .twoColumns, .definitionBasics { grid-template-columns: 1fr; } .fieldToolbar > input { flex-basis: 100%; max-width: none; width: 100%; } }
 @media (max-width: 479px) { .search { align-items: stretch; flex-direction: column; } }
+.listFilters { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; padding-block: var(--space-2); }
+.listFilters input { flex: 1 1 220px; max-width: 320px; min-width: 160px; }
+.listFilters input, .listFilters select, .fieldToolbar select { min-height: 32px; height: 32px; padding-block: var(--space-1); font-size: 12px; }
+.longTextControl { display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+.longTextControl textarea { flex: 1; min-width: 0; min-height: 72px; resize: vertical; line-height: 1.6; padding-block: var(--space-2); }
+.longTextControl[data-compact] textarea { min-height: 32px; height: 32px; padding-block: var(--space-1); font-size: 12px; }
+.longTextControl button { flex-shrink: 0; }
+.descriptionField, .expandedTextLabel { display: grid; min-width: 0; gap: var(--space-1); font-size: 12px; }
+.longTextDialog { width: min(880px, calc(100vw - 32px)); }
+.expandedTextLabel textarea { width: 100%; min-height: min(340px, 45dvh); resize: vertical; line-height: 1.8; }
+.inheritedText { margin-bottom: var(--space-4); color: var(--color-text-secondary); font-size: 12px; }
+.inheritedText p { max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
+.libraryDescription { max-width: 480px; }
+.libraryDescription > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 767px) { .listFilters { flex-basis: 100%; } .listFilters input { flex-basis: 100%; max-width: none; width: 100%; } }
+.listFilters select, .fieldToolbar select { flex: 0 0 auto; width: auto; min-width: 112px; }
