@@ -90,6 +90,25 @@ func (p *expressionParser) parse(minimum int) (*expressionNode, error) {
 	}
 	return left, nil
 }
+func (p *expressionParser) fallbackLiteral() (string, error) {
+	if p.token == `""` || p.token == `"-"` {
+		value := strings.Trim(p.token, `"`)
+		p.next()
+		return value, nil
+	}
+	var sign string
+	if p.token == "+" || p.token == "-" {
+		sign = p.token
+		p.next()
+	}
+	value := sign + p.token
+	if len(p.token) > 100 || !decimalLiteral.MatchString(value) {
+		return "", errors.New("IFERROR 的备用值须为数字、空文本或减号")
+	}
+	p.next()
+	return value, nil
+}
+
 func (p *expressionParser) atom() (*expressionNode, error) {
 	token := p.token
 	switch token {
@@ -133,11 +152,13 @@ func (p *expressionParser) atom() (*expressionNode, error) {
 			}
 			n.children = append(n.children, arg)
 			if token == "IFERROR" {
-				if !p.take(",") || (p.token != `""` && p.token != `"-"`) {
-					return nil, errors.New("IFERROR 的备用值须为空文本或减号")
+				if !p.take(",") {
+					return nil, errors.New("IFERROR 缺少备用值")
 				}
-				n.text = strings.Trim(p.token, `"`)
-				p.next()
+				n.text, e = p.fallbackLiteral()
+				if e != nil {
+					return nil, e
+				}
 				break
 			}
 			if !p.take(",") {
@@ -299,7 +320,7 @@ func (n *expressionNode) eval(get func(Position) operand) operand {
 	a := n.children[0].eval(get)
 	if n.op == "IFERROR" {
 		if a.err != nil {
-			return operand{text: n.text}
+			return readOperand(ExpressionValue{Status: "ok", Value: n.text})
 		}
 		return a
 	}

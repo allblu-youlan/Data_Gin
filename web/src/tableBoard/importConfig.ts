@@ -7,10 +7,11 @@ import type { BoardFilter, BoardLayout, BoardSource, Mapping, Metric } from './t
 type RecordValue = Record<string,unknown>
 type Binding = Pick<Mapping,'owner'|'tableName'|'datasourceId'>
 export type ImportedConfig = {name?:string;layout:BoardLayout}
-export const maxImportBytes = 2 * 1024 * 1024
+export const maxImportBytes = 8 * 1024 * 1024
+export const maxImportSizeLabel = `${maxImportBytes / 1024 / 1024} MiB`
 
 export async function readBoardConfigFile(file: Pick<File,'size'|'text'>): Promise<string> {
-  if (file.size > maxImportBytes) throw new Error('配置文件超过 2 MiB。')
+  if (file.size > maxImportBytes) throw new Error(`配置文件超过 ${maxImportSizeLabel}。`)
   try { return await file.text() }
   catch { throw new Error('无法读取配置文件，请重新选择或粘贴 JSON 文本。') }
 }
@@ -47,7 +48,7 @@ function checkBinding(v:RecordValue) {
 }
 
 export function parseBoardConfig(text:string):ImportedConfig {
-  check(new TextEncoder().encode(text).length<=maxImportBytes,'配置超过 2 MiB。')
+  check(new TextEncoder().encode(text).length<=maxImportBytes,`配置超过 ${maxImportSizeLabel}。`)
   let input:unknown
   try { input=JSON.parse(text.replace(/^\uFEFF/,'')) } catch { throw new Error('JSON 格式无效。') }
   check(object(input) && object(input.layout),'配置需要包含 layout 对象。')
@@ -112,7 +113,7 @@ export function parseBoardConfig(text:string):ImportedConfig {
     const width=s.cells[0].length
     check(width>0 && width<=maxColumns,'区块列数无效。')
     count+=s.cells.length*width
-    check(count<=maxCells,'整板超过 10000 格。')
+    check(count<=maxCells,`整板超过 ${maxCells} 格。`)
     for(const row of s.cells) {
       check(Array.isArray(row) && row.length===width,'同一区块每一行的列数须一致。')
       for(const c of row) {

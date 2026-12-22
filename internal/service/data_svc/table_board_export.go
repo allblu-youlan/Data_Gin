@@ -31,12 +31,12 @@ type BoardExport struct {
 var boardExportColor = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
 
 func (input BoardExport) Validate() error {
-	if len(input.Sections) < 1 || len(input.Sections) > 20 || !boardExportColor.MatchString(input.Foreground) || !boardExportColor.MatchString(input.Background) {
+	if len(input.Sections) < 1 || len(input.Sections) > tableboard.MaxSections || !boardExportColor.MatchString(input.Foreground) || !boardExportColor.MatchString(input.Background) {
 		return fmt.Errorf("区块数或看板配色无效")
 	}
 	count := 0
 	for _, section := range input.Sections {
-		if len(section.Rows) < 1 || len(section.Rows) > 100 || utf8.RuneCountInString(section.Title) > 100 {
+		if len(section.Rows) < 1 || len(section.Rows) > tableboard.MaxRows || utf8.RuneCountInString(section.Title) > 100 {
 			return fmt.Errorf("区块名称或行数超出限制")
 		}
 		if err := tableboard.ValidateHiddenRows(section.HiddenRows, len(section.Rows)); err != nil {
@@ -50,7 +50,7 @@ func (input BoardExport) Validate() error {
 		}
 		for _, row := range section.Rows {
 			count += len(row)
-			if len(row) < 1 || len(row) > 32 || count > 10000 {
+			if len(row) < 1 || len(row) > tableboard.MaxColumns || count > tableboard.MaxCells {
 				return fmt.Errorf("看板单元格数量超出限制")
 			}
 			for _, v := range row {

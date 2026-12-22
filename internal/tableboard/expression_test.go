@@ -33,7 +33,7 @@ func TestExpressionPlan(t *testing.T) {
 	}
 }
 func TestExpressionRejectsInvalidReferencesAndUnsupportedSyntax(t *testing.T) {
-	for _, f := range []string{"=A1+1", "=B1*2", "=C1", "=SUM(B1:A1)", "=exec(B1)", "=SUM(B1);x", "=OTHER!B1", "=IFERROR(1/0,12)", "=A0", strings.Repeat("1", 2049)} {
+	for _, f := range []string{"=A1+1", "=B1*2", "=C1", "=SUM(B1:A1)", "=exec(B1)", "=SUM(B1);x", "=OTHER!B1", "=IFERROR(1/0,B1)", "=IFERROR(1/0,1+2)", "=IFERROR(1/0,-)", "=A0", strings.Repeat("1", 2049)} {
 		s := Section{Cells: [][]Cell{{{Kind: "expression", Expression: f}, {Kind: "expression", Expression: "=A1"}}}}
 		if _, e := CompileExpressions(s); e == nil {
 			t.Fatal("accepted", f)
@@ -58,6 +58,40 @@ func TestCrossCellIFErrorCatchesArithmeticButPreservesSourceFailure(t *testing.T
 		cells = run(source)
 		if cells[Position{0, 0}] != source || cells[Position{0, 1}] != source {
 			t.Fatal(cells)
+		}
+	}
+}
+
+func TestIFErrorNumericFallback(t *testing.T) {
+	formulas := []string{"=IFERROR(1/A1,0)", "=IFERROR(1/A1,-9007199254740993.125)", "=SUM(C1,0.125)", "=IFERROR(A1,+.25)"}
+	row := []Cell{{Kind: "field"}}
+	for _, f := range formulas {
+		row = append(row, Cell{Kind: "expression", Expression: f})
+	}
+	plan, err := CompileExpressions(Section{Cells: [][]Cell{row}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		value string
+		want  []string
+	}{
+		{"0", []string{"0", "-9007199254740993.125", "-9007199254740993", "0"}},
+		{"2", []string{"0.5", "0.5", "0.625", "2"}},
+	} {
+		result := plan.Evaluate(func(Position) ExpressionValue { return ExpressionValue{Status: "ok", Value: tc.value} })
+		for i, w := range tc.want {
+			if got := result[Position{0, i + 1}]; got != (ExpressionValue{Status: "ok", Value: w}) {
+				t.Fatalf("%s with %s = %+v, want %s", formulas[i], tc.value, got, w)
+			}
+		}
+	}
+	for _, source := range []ExpressionValue{{Status: "error", Message: "无权访问"}, {Status: "null", Message: "数据为空"}} {
+		result := plan.Evaluate(func(Position) ExpressionValue { return source })
+		for _, got := range result {
+			if got != source {
+				t.Fatalf("source %+v became %+v", source, got)
+			}
 		}
 	}
 }

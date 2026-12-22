@@ -201,3 +201,82 @@ func TestBoardBatchPlannerRetainsFiveHundredGroupLimit(t *testing.T) {
 		t.Fatalf("queries=%d cells=%d", calls.Load(), len(results))
 	}
 }
+
+func TestBoardMultifilterGroupRetainsOtherConditions(t *testing.T) {
+	m := boardTestMetric()
+	m.Dimensions = []string{"STORE", "SEASON"}
+	layout := tableboard.Layout{Metrics: []tableboard.Metric{m}, Parameters: []tableboard.Parameter{{ID: "year", Label: "season", Field: "SEASON", MetricID: m.ID, Value: "one"}}}
+	s := tableboard.Section{ID: "sales"}
+	for _, season := range []string{"one", "two"} {
+		var row []tableboard.Cell
+		for _, store := range []string{"A", "B", ""} {
+			storeFilter := tableboard.Filter{Field: "STORE", Op: "EQ", Value: store}
+			if store == "" {
+				storeFilter.Op = "IS_NULL"
+			}
+			seasonFilter := tableboard.Filter{Field: "SEASON", Op: "EQ", Value: season}
+			if season == "one" {
+				seasonFilter.Value = ""
+				seasonFilter.ParameterID = "year"
+			}
+			row = append(row, tableboard.Cell{Kind: "formula", MetricID: m.ID, Period: tableboard.PeriodFilterOnly, Filters: []tableboard.Filter{storeFilter, seasonFilter}})
+		}
+		s.Cells = append(s.Cells, row)
+	}
+	layout.Sections = []tableboard.Section{s}
+	for _, batchEnabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("batch=%v", batchEnabled), func(t *testing.T) {
+			all := map[[2]string]string{{"A", "one"}: "1", {"B", "one"}: "2", {"", "one"}: "3", {"A", "two"}: "4", {"B", "two"}: "5", {"", "two"}: "6"}
+			var singles, batches int
+			read := func(r aggregateRequest) (map[string]BoardCellResult, error) {
+				if len(r.filters) != 1 || len(r.groupValues) != 2 {
+					return nil, fmt.Errorf("incorrect predicate or group count")
+				}
+				f := r.filters[0]
+				out := map[string]BoardCellResult{}
+				for _, group := range r.groupValues {
+					var k [2]string
+					switch {
+					case r.groupField == "STORE" && f.Field == "SEASON" && f.Op == "EQ":
+						k = [2]string{group, f.Value}
+					case r.groupField == "SEASON" && f.Field == "STORE" && f.Op == "IS_NULL":
+						k = [2]string{"", group}
+					default:
+						return nil, fmt.Errorf("incorrect field/predicate %s %+v", r.groupField, f)
+					}
+					n := all[k]
+					out[group] = BoardCellResult{Status: "ok", Value: &n, Matched: 1}
+				}
+				return out, nil
+			}
+			run := func(_ context.Context, _ uint, r aggregateRequest, _ time.Time) (map[string]BoardCellResult, error) {
+				singles++
+				return read(r)
+			}
+			var batch boardBatchRunner
+			if batchEnabled {
+				batch = func(_ context.Context, _ uint, rs []aggregateRequest, _ time.Time) ([]map[string]BoardCellResult, error) {
+					batches++
+					out := make([]map[string]BoardCellResult, len(rs))
+					for i, r := range rs {
+						var err error
+						out[i], err = read(r)
+						if err != nil {
+							return nil, err
+						}
+					}
+					return out, nil
+				}
+			}
+			cells := evaluateBoard(t.Context(), 1, layout, time.Now(), run, nil, batch)
+			for i, c := range cells {
+				if c.Status != "ok" || c.Value == nil || *c.Value != strconv.Itoa(i+1) {
+					t.Fatalf("cell %s = %+v", c.Address, c)
+				}
+			}
+			if batchEnabled && (singles != 1 || batches != 1) || !batchEnabled && (singles != 3 || batches != 0) {
+				t.Fatalf("singles=%d batches=%d", singles, batches)
+			}
+		})
+	}
+}

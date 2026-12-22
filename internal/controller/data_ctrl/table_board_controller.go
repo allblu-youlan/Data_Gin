@@ -59,8 +59,8 @@ func UpdateTableBoard(c *gin.Context) {
 
 func saveTableBoard(c *gin.Context, id uint, status int) {
 	var input tableboard.Input
-	if err := decodeLimitedJSON(c, &input, 2<<20); err != nil {
-		responses.New(c).ToSafeErrorResponse(errcode.BadRequest, "看板配置格式无效或大小超过 2 MiB")
+	if err := decodeLimitedJSON(c, &input, tableboard.MaxConfigBytes); err != nil {
+		responses.New(c).ToSafeErrorResponse(errcode.BadRequest, "看板配置格式无效或大小超过 8 MiB")
 		return
 	}
 	if err := input.Validate(id == 0); err != nil {

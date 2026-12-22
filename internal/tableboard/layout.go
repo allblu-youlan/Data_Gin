@@ -13,6 +13,14 @@ import (
 	"gin-biz-web-api/internal/reportdataset"
 )
 
+const (
+	MaxSections    = 20
+	MaxRows        = 100
+	MaxColumns     = 32
+	MaxCells       = 40_000
+	MaxConfigBytes = 8 << 20
+)
+
 type Layout struct {
 	Parameters []Parameter `json:"parameters,omitempty"`
 	ReportDate string      `json:"reportDate,omitempty"`
@@ -123,7 +131,7 @@ func (l Layout) Validate() error {
 	if !color.MatchString(l.Foreground) || !color.MatchString(l.Background) {
 		return errors.New("颜色需要使用六位十六进制色值")
 	}
-	if len(l.Sections) < 1 || len(l.Sections) > 20 || l.Sources == nil || len(l.Sources) > 16 {
+	if len(l.Sections) < 1 || len(l.Sections) > MaxSections || l.Sources == nil || len(l.Sources) > 16 {
 		return errors.New("看板需要 1 至 20 个区块和最多 16 个数据源")
 	}
 	sources := make(map[string]Source, len(l.Sources))
@@ -176,8 +184,8 @@ func (l Layout) Validate() error {
 			}
 		}
 	}
-	if total > 10000 {
-		return errors.New("每个看板最多容纳 10000 个单元格")
+	if total > MaxCells {
+		return fmt.Errorf("每个看板最多容纳 %d 个单元格", MaxCells)
 	}
 	return nil
 }
@@ -226,7 +234,7 @@ func (s Section) validateRowGroups() error {
 }
 
 func (s Section) validateGrid(sources map[string]Source, metrics map[string]Metric, bindings Bindings) error {
-	if len(s.Cells) < 1 || len(s.Cells) > 100 || len(s.Cells[0]) < 1 || len(s.Cells[0]) > 32 {
+	if len(s.Cells) < 1 || len(s.Cells) > MaxRows || len(s.Cells[0]) < 1 || len(s.Cells[0]) > MaxColumns {
 		return errors.New("区块需要 1 至 100 行、1 至 32 列")
 	}
 	if err := ValidateHiddenRows(s.HiddenRows, len(s.Cells)); err != nil {
