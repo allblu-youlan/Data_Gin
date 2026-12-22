@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"gin-biz-web-api/internal/openapiadapter"
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/internal/requestbody"
 	"gin-biz-web-api/model"
@@ -111,6 +112,13 @@ func (service *OpenTmallQueryService) Query(ctx context.Context, actor uint, dat
 	}
 	for _, row := range rows {
 		delete(row, "ITEM_NO")
+		if dataset == reportoracle.TmallOrders && !openapiadapter.IsSourceResponse(ctx) {
+			for name := range row {
+				if reportoracle.TmallOrderDefaultHidden(name) {
+					delete(row, name)
+				}
+			}
+		}
 	}
 	return &OpenTmallQueryDTO{Items: rows, Pagination: pagination}, nil
 }

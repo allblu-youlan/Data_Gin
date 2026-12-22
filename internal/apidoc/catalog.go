@@ -14,14 +14,15 @@ import (
 var catalogJSON []byte
 
 type Field struct {
-	Name        string  `json:"name"`
-	Type        string  `json:"type"`
-	Required    bool    `json:"required"`
-	Description string  `json:"description"`
-	Nullable    bool    `json:"nullable,omitempty"`
-	Location    string  `json:"location,omitempty"`
-	Example     any     `json:"example,omitempty"`
-	Children    []Field `json:"children,omitempty"`
+	DefaultHidden bool    `json:"defaultHidden,omitempty"`
+	Name          string  `json:"name"`
+	Type          string  `json:"type"`
+	Required      bool    `json:"required"`
+	Description   string  `json:"description"`
+	Nullable      bool    `json:"nullable,omitempty"`
+	Location      string  `json:"location,omitempty"`
+	Example       any     `json:"example,omitempty"`
+	Children      []Field `json:"children,omitempty"`
 }
 
 type Note struct {

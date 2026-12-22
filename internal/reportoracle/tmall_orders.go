@@ -28,3 +28,15 @@ func normalizeTmallOrdersTime(query TmallQuery) (TmallQuery, error) {
 	}
 	return query, nil
 }
+
+// TmallOrderDefaultHidden marks auxiliary source fields that are available to
+// published configurations but omitted from the native default response.
+func TmallOrderDefaultHidden(name string) bool {
+	switch name {
+	case "ID", "ETL_PLATFORM_JSON_ID", "MAINORDER_CREATED", "MAINORDER_MODIFIED",
+		"SYCM_DIVIDE_ORDER_FEE", "CREATED_ADS", "MODIFIED_ADS", "DWD_TM_ORDERS_ID", "DWD_TM_ORDERS_ITEM_ID":
+		return true
+	default:
+		return false
+	}
+}

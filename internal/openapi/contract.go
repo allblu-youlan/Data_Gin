@@ -59,7 +59,7 @@ func defaultFields(fields []apidoc.Field) []FieldConfig {
 	result := make([]FieldConfig, 0, len(fields))
 	for _, field := range fields {
 		result = append(result, FieldConfig{
-			Source: field.Name, Name: field.Name, Enabled: true, Children: defaultFields(field.Children),
+			Source: field.Name, Name: field.Name, Enabled: !field.DefaultHidden, Children: defaultFields(field.Children),
 			Type: field.Type, Required: field.Required,
 			SourceDescription: field.Description,
 		})
@@ -212,6 +212,7 @@ func (c fieldCompiler) compile(configs []FieldConfig, fields []apidoc.Field, isR
 		}
 		seenNames[config.Name] = true
 		field.Name = config.Name
+		field.DefaultHidden = false
 		localDescription := strings.TrimSpace(config.Description)
 		if config.SemanticCode != "" {
 			field.Description = strings.TrimSpace(semantic.Description)

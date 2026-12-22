@@ -81,7 +81,7 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 			columns := reportoracle.TmallColumns(test.dataset)
 			responseCount := 0
 			for _, column := range columns {
-				if column.Name != "ITEM_NO" {
+				if column.Name != "ITEM_NO" && !(test.dataset == reportoracle.TmallOrders && reportoracle.TmallOrderDefaultHidden(column.Name)) {
 					responseCount++
 				}
 			}
@@ -103,7 +103,7 @@ func TestTmallDocumentationMatchesQueryColumns(t *testing.T) {
 				if column.DataType == "NUMBER" {
 					wantType = "number"
 				}
-				if column.Name == "ITEM_NO" {
+				if column.Name == "ITEM_NO" || (test.dataset == reportoracle.TmallOrders && reportoracle.TmallOrderDefaultHidden(column.Name)) {
 					if field != nil || exists || required[column.Name] || exampleExists {
 						t.Errorf("hidden field %s is exposed", column.Name)
 					}

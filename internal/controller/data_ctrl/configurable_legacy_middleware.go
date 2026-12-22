@@ -55,6 +55,7 @@ func NewConfigurableLegacyMiddleware(
 			return
 		}
 		contract := version.Contract
+		c.Request = c.Request.WithContext(openapiadapter.WithSourceResponse(c.Request.Context()))
 		requestIdentity := legacyFieldsIdentity(contract.Config.RequestFields, legacyRequestFields(source.RequestFields), legacyRequestFields(contract.Operation.RequestFields))
 		responseIdentity := legacyFieldsIdentity(contract.Config.ResponseFields, legacyDataFields(source.ResponseFields), legacyDataFields(contract.Operation.ResponseFields))
 		if !requestIdentity {

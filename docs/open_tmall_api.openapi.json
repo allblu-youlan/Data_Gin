@@ -694,7 +694,7 @@
         ],
         "summary": "天猫订单商品明细表-实时维度查询",
         "operationId": "queryTmallOrdersRealtime",
-        "description": "只读查询 YL_DBS.DWD_TF_TM_ORDERS，返回指定18个字段，不返回ID、ETL_PLATFORM_JSON_ID、columns。需要独立权限tmall.orders.read。默认created，可选modified；startTime包含、endTime不含，最多31天。每页默认50、最大100，最多1000页；10秒超时，不执行COUNT。复用认证前IP限流300次/分钟及认证后用户路由限流30次/分钟。仅接收application/json请求体，拒绝URL查询参数、未知字段与多个JSON值。时间筛选的NULL值不匹配，输出字段按各自类型填充空值。",
+        "description": "查询 YL_DBS.ADS_TM_ORDERS_ITEM_SF 订单商品明细；仅按订单创建时间 CREATED 或修改时间 MODIFIED 查询，默认返回27个业务字段。 默认不返回：ID、ETL_PLATFORM_JSON_ID、MAINORDER_CREATED、MAINORDER_MODIFIED、SYCM_DIVIDE_ORDER_FEE、CREATED_ADS、MODIFIED_ADS、DWD_TM_ORDERS_ID、DWD_TM_ORDERS_ITEM_ID。9个隐藏字段可在接口配置中启用，原权限、分页和限流规则保持。",
         "x-required-permission": "tmall.orders.read",
         "requestBody": {
           "required": true,
@@ -759,7 +759,19 @@
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }
-        }
+        },
+        "x-default-hidden-fields": [
+          "ID",
+          "ETL_PLATFORM_JSON_ID",
+          "MAINORDER_CREATED",
+          "MAINORDER_MODIFIED",
+          "SYCM_DIVIDE_ORDER_FEE",
+          "CREATED_ADS",
+          "MODIFIED_ADS",
+          "DWD_TM_ORDERS_ID",
+          "DWD_TM_ORDERS_ITEM_ID"
+        ],
+        "x-configurable-source-table": "YL_DBS.ADS_TM_ORDERS_ITEM_SF"
       }
     },
     "/open/tmall/sycm/overview/hourly/query": {
@@ -7607,51 +7619,58 @@
           "TID": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 32,
-            "description": "主订单编号；去除首尾空白后等值匹配。"
+            "maxLength": 128,
+            "description": "主订单编号；去除首尾空白后等值匹配。",
+            "x-max-utf8-bytes": 512
           },
           "STATUS": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64,
-            "description": "订单状态；去除首尾空白后等值匹配。"
+            "maxLength": 50,
+            "description": "主订单状态；去除首尾空白后等值匹配。",
+            "x-max-utf8-bytes": 200
           },
           "OID": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 80,
-            "description": "子订单编号；去除首尾空白后等值匹配。"
+            "maxLength": 128,
+            "description": "子订单编号；去除首尾空白后等值匹配。",
+            "x-max-utf8-bytes": 512
           },
           "OUTER_SKU_ID": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "商家编码；去除首尾空白后等值匹配。"
+            "maxLength": 128,
+            "description": "商品编码；去除首尾空白后等值匹配。",
+            "x-max-utf8-bytes": 512
           },
           "NUM_IID": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 18,
+            "maxLength": 128,
             "description": "商品ID；去除首尾空白后等值匹配。",
-            "pattern": "^[0-9]{1,18}$"
+            "x-max-utf8-bytes": 512
           },
           "ITEM_STATUS": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64,
-            "description": "订单明细状态；去除首尾空白后等值匹配。"
+            "maxLength": 100,
+            "description": "子订单状态；去除首尾空白后等值匹配。",
+            "x-max-utf8-bytes": 400
           },
           "IS_COMBINE": {
             "type": "string",
             "minLength": 1,
             "maxLength": 20,
-            "description": "是否组合装商品拆分；去除首尾空白后等值匹配。"
+            "description": "是否组合装；去除首尾空白后等值匹配。",
+            "x-max-utf8-bytes": 20
           },
           "SKU_8": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "前八位货号；去除首尾空白后等值匹配。"
+            "maxLength": 80,
+            "description": "前八位货号；去除首尾空白后等值匹配。",
+            "x-max-utf8-bytes": 80
           }
         }
       },
@@ -7661,22 +7680,31 @@
         "required": [
           "TID",
           "CREATED",
+          "MODIFIED",
           "PAY_TIME",
           "STATUS",
-          "OID",
           "TITLE",
-          "PRICE",
-          "NUM",
+          "OID",
           "OUTER_SKU_ID",
+          "ORIGINAL_OUTER_SKU_ID",
           "TOTAL_FEE",
           "NUM_IID",
           "ITEM_STATUS",
+          "NUM",
+          "DISCOUNT_FEE",
+          "PRICE",
+          "OUTER_IID",
+          "PAYMENT",
+          "DIVIDE_ORDER_FEE",
           "IS_COMBINE",
+          "PRICE_PRE",
           "SKU_8",
-          "CREATED_DWD",
-          "MODIFIED_DWD",
-          "MODIFIED",
-          "PAYMENT"
+          "ITEM_POST_FEE",
+          "SYCM_PAYMENT",
+          "RECEIVER_STATE",
+          "RECEIVER_CITY",
+          "RECEIVER_DISTRICT",
+          "RECEIVER_TOWN"
         ],
         "properties": {
           "TID": {
@@ -7684,128 +7712,242 @@
             "nullable": false,
             "description": "主订单编号",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 32
+            "x-oracle-data-length": 512,
+            "x-oracle-char-length": 128,
+            "example": "9007199254740993123"
           },
           "CREATED": {
             "type": "string",
             "nullable": false,
-            "description": "订单创建时间，YYYY-MM-DD HH:mm:ss；数据库本地时间。",
+            "description": "订单创建时间（分区键）",
             "x-oracle-data-type": "DATE",
-            "x-oracle-data-length": 7
+            "x-oracle-data-length": 7,
+            "example": "2026-11-06 09:00:00"
+          },
+          "MODIFIED": {
+            "type": "string",
+            "nullable": false,
+            "description": "订单修改时间",
+            "x-oracle-data-type": "DATE",
+            "x-oracle-data-length": 7,
+            "example": "2026-11-06 10:00:00"
           },
           "PAY_TIME": {
             "type": "string",
             "nullable": false,
-            "description": "订单付款时间，YYYY-MM-DD HH:mm:ss；数据库本地时间。",
+            "description": "订单付款时间",
             "x-oracle-data-type": "DATE",
-            "x-oracle-data-length": 7
+            "x-oracle-data-length": 7,
+            "example": "2026-11-06 09:05:00"
           },
           "STATUS": {
             "type": "string",
             "nullable": false,
-            "description": "订单状态",
+            "description": "主订单状态",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 64
-          },
-          "OID": {
-            "type": "string",
-            "nullable": false,
-            "description": "子订单编号",
-            "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 80
+            "x-oracle-data-length": 200,
+            "x-oracle-char-length": 50,
+            "example": "TRADE_FINISHED"
           },
           "TITLE": {
             "type": "string",
             "nullable": false,
             "description": "商品标题",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 512
+            "x-oracle-data-length": 400,
+            "x-oracle-char-length": 100,
+            "example": "示例童装"
           },
-          "PRICE": {
-            "type": "number",
+          "OID": {
+            "type": "string",
             "nullable": false,
-            "description": "商品价格",
-            "x-oracle-data-type": "NUMBER",
-            "x-oracle-data-length": 22
-          },
-          "NUM": {
-            "type": "number",
-            "nullable": false,
-            "description": "购买数量",
-            "x-oracle-data-type": "NUMBER",
-            "x-oracle-data-length": 22
+            "description": "子订单编号",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 512,
+            "x-oracle-char-length": 128,
+            "example": "9007199254740993124"
           },
           "OUTER_SKU_ID": {
             "type": "string",
             "nullable": false,
-            "description": "商家编码",
+            "description": "商品编码",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 200,
-            "example": "00123"
+            "x-oracle-data-length": 512,
+            "x-oracle-char-length": 128,
+            "example": "C44H3049A-100"
+          },
+          "ORIGINAL_OUTER_SKU_ID": {
+            "type": "string",
+            "nullable": false,
+            "description": "拆分前的商品编码",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 80,
+            "example": ""
           },
           "TOTAL_FEE": {
             "type": "number",
             "nullable": false,
-            "description": "买家应付货款",
-            "x-oracle-data-type": "NUMBER",
-            "x-oracle-data-length": 22
-          },
-          "NUM_IID": {
-            "type": "number",
-            "nullable": false,
-            "description": "商品ID",
+            "description": "分摊主表的邮费/子单总额",
             "x-oracle-data-type": "NUMBER",
             "x-oracle-data-length": 22,
-            "example": 9007199254740993
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 198.00
+          },
+          "NUM_IID": {
+            "type": "string",
+            "nullable": false,
+            "description": "商品ID",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 512,
+            "x-oracle-char-length": 128,
+            "example": "009007199254740993"
           },
           "ITEM_STATUS": {
             "type": "string",
             "nullable": false,
-            "description": "订单明细状态",
+            "description": "子订单状态",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 64
+            "x-oracle-data-length": 400,
+            "x-oracle-char-length": 100,
+            "example": "TRADE_FINISHED"
+          },
+          "NUM": {
+            "type": "number",
+            "nullable": false,
+            "description": "子订单数量",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 0,
+            "example": 2
+          },
+          "DISCOUNT_FEE": {
+            "type": "number",
+            "nullable": false,
+            "description": "子订单系统优惠金额",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 0
+          },
+          "PRICE": {
+            "type": "number",
+            "nullable": false,
+            "description": "子订单商品价格",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 99.00
+          },
+          "OUTER_IID": {
+            "type": "string",
+            "nullable": false,
+            "description": "商家外部编码",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 512,
+            "x-oracle-char-length": 128,
+            "example": ""
+          },
+          "PAYMENT": {
+            "type": "number",
+            "nullable": false,
+            "description": "子订单实付金额（减去退款金额）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 188.12345678
+          },
+          "DIVIDE_ORDER_FEE": {
+            "type": "number",
+            "nullable": false,
+            "description": "子订单实付金额（与平台实付金额差运费）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 0
           },
           "IS_COMBINE": {
             "type": "string",
             "nullable": false,
-            "description": "是否组合装商品拆分",
+            "description": "是否组合装",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 20
+            "x-oracle-data-length": 20,
+            "example": ""
+          },
+          "PRICE_PRE": {
+            "type": "number",
+            "nullable": false,
+            "description": "组合装所占百分比",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 0
           },
           "SKU_8": {
             "type": "string",
             "nullable": false,
             "description": "前八位货号",
             "x-oracle-data-type": "VARCHAR2",
-            "x-oracle-data-length": 200
+            "x-oracle-data-length": 80,
+            "example": "C44H3049"
           },
-          "CREATED_DWD": {
-            "type": "string",
-            "nullable": false,
-            "description": "表创建时间，YYYY-MM-DD HH:mm:ss；数据库本地时间。",
-            "x-oracle-data-type": "DATE",
-            "x-oracle-data-length": 7
-          },
-          "MODIFIED_DWD": {
-            "type": "string",
-            "nullable": false,
-            "description": "表修改时间，YYYY-MM-DD HH:mm:ss；数据库本地时间。",
-            "x-oracle-data-type": "DATE",
-            "x-oracle-data-length": 7
-          },
-          "MODIFIED": {
-            "type": "string",
-            "nullable": false,
-            "description": "订单修改时间，YYYY-MM-DD HH:mm:ss；数据库本地时间。",
-            "x-oracle-data-type": "DATE",
-            "x-oracle-data-length": 7
-          },
-          "PAYMENT": {
+          "ITEM_POST_FEE": {
             "type": "number",
             "nullable": false,
-            "description": "买家实付金额",
+            "description": "子订单分摊运费",
             "x-oracle-data-type": "NUMBER",
-            "x-oracle-data-length": 22
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 3.00000001
+          },
+          "SYCM_PAYMENT": {
+            "type": "number",
+            "nullable": false,
+            "description": "生意参谋支付金额（补差价/购物金金额为0,子订单支付金额+子订单分摊运费，缺无地址送礼订单）",
+            "x-oracle-data-type": "NUMBER",
+            "x-oracle-data-length": 22,
+            "x-oracle-precision": 20,
+            "x-oracle-scale": 8,
+            "example": 123.12345678
+          },
+          "RECEIVER_STATE": {
+            "type": "string",
+            "nullable": false,
+            "description": "收货人的所在省份",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 100,
+            "example": "浙江省"
+          },
+          "RECEIVER_CITY": {
+            "type": "string",
+            "nullable": false,
+            "description": "收货人的所在城市",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 100,
+            "example": "杭州市"
+          },
+          "RECEIVER_DISTRICT": {
+            "type": "string",
+            "nullable": false,
+            "description": "收货人的所在地区",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 100,
+            "example": ""
+          },
+          "RECEIVER_TOWN": {
+            "type": "string",
+            "nullable": false,
+            "description": "收货人街道地址",
+            "x-oracle-data-type": "VARCHAR2",
+            "x-oracle-data-length": 200,
+            "example": ""
           }
         }
       },
@@ -7836,7 +7978,7 @@
               "modified"
             ],
             "default": "created",
-            "description": "默认订单创建时间；modified按订单修改时间筛选，可用于增量拉取。"
+            "description": "仅订单创建时间created（默认）或修改时间modified，不支持入库、主单或付款时间。"
           },
           "filters": {
             "$ref": "#/components/schemas/OrdersFilters"

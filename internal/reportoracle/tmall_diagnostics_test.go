@@ -117,7 +117,14 @@ func TestTmallFailureDiagnosticsDistinguishPoolWaitFromDriverTimeout(t *testing.
 
 func TestTmallDiagnosticsLeaveSuccessfulResultsUnchanged(t *testing.T) {
 	values := make([]driver.Value, len(TmallColumns(TmallOrders)))
-	values[0], values[len(values)-1] = "00123", "123456789.12345678"
+	for i, column := range TmallColumns(TmallOrders) {
+		switch column.Name {
+		case "TID":
+			values[i] = "00123"
+		case "PAYMENT":
+			values[i] = "123456789.12345678"
+		}
+	}
 	rows := tmallTestRows(TmallOrders, values)
 	adapter := newBojunQueryTestAdapter(t, func(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
 		return rows, nil

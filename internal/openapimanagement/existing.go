@@ -64,7 +64,11 @@ func (s *Service) ImportExisting(ctx context.Context, actor uint) (ImportResult,
 			}
 			// The baseline document is the original contract, including its native
 			// examples and notes. Merely importing it never activates projection.
-			contract.Operation = source
+			if source.ID != "tmall-orders-realtime" {
+				contract.Operation = source
+			} else {
+				contract.Operation.Notes = source.Notes
+			}
 			raw, err := json.Marshal(config)
 			if err != nil {
 				return err

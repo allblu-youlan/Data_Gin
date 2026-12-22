@@ -417,6 +417,17 @@ func (s *Service) Rollback(ctx context.Context, actor, id uint, lock, number uin
 		if err := json.Unmarshal(old.SemanticsJSON, &semantics); err != nil {
 			return err
 		}
+		if config.SourceID == tmallOrdersSourceID {
+			config = upgradeTmallConfig(config, openapi.DefaultConfig(s.sources[config.SourceID]), false)
+			contract, err = s.compile(config, record.Code, semantics)
+			if err != nil {
+				return err
+			}
+			old.RawConfigJSON, err = json.Marshal(config)
+			if err != nil {
+				return err
+			}
+		}
 		record.DraftJSON = old.RawConfigJSON
 		if record.Origin == "NATIVE" {
 			record.LegacyManaged = true

@@ -116,11 +116,6 @@ func NormalizeTmallQuery(dataset TmallDataset, query TmallQuery) (TmallQuery, er
 		if maxLength == 0 || value == "" || len(value) > maxLength || (maxCharacters > 0 && utf8.RuneCountInString(value) > maxCharacters) {
 			return TmallQuery{}, fmt.Errorf("invalid tmall dimension filter %q", name)
 		}
-		if dataset == TmallOrders && name == "NUM_IID" {
-			if _, err := strconv.ParseUint(value, 10, 64); err != nil || len(value) > 18 {
-				return TmallQuery{}, fmt.Errorf("invalid numeric product ID")
-			}
-		}
 		filters[name] = value
 	}
 	query.Filters = filters

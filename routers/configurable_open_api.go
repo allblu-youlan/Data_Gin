@@ -30,7 +30,7 @@ func registeredConfigurableSources(root *gin.Engine) map[string]apidoc.Operation
 		for _, category := range group.Children {
 			for _, operation := range category.Operations {
 				if operation.Method == http.MethodPost && strings.HasPrefix(operation.Path, "/api/open/") && !strings.ContainsAny(operation.Path, ":*?") && !strings.HasPrefix(operation.Path, "/api/open/custom/") {
-					result[operation.ID] = operation
+					result[operation.ID] = apidoc.ConfigurableSource(operation)
 				}
 			}
 		}

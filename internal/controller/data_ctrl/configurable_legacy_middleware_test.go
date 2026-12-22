@@ -60,6 +60,41 @@ func legacyRouter(lookup func(context.Context, string) (management.Version, erro
 	return router
 }
 
+func TestLegacyOptionalFieldsRequirePublishedSelectionAndKeepExactValues(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(strconv.FormatBool(enabled), func(t *testing.T) {
+			source := legacySource()
+			source.ResponseFields[2].Children[0].Children = append(source.ResponseFields[2].Children[0].Children,
+				apidoc.Field{Name: "internalId", Type: "number", Required: true, DefaultHidden: true})
+			config := openapi.DefaultConfig(source)
+			config.ResponseFields[0].Children[2].Enabled = enabled
+			config.ResponseFields[0].Children[2].Name = "rowId"
+			contract, err := openapi.Compile(config, source, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			router := gin.New()
+			router.Use(data_ctrl.NewConfigurableLegacyMiddleware(map[string]string{"POST " + source.Path: source.ID}, map[string]apidoc.Operation{source.ID: source}, func(context.Context, string) (management.Version, error) {
+				return management.Version{Contract: contract}, nil
+			}))
+			router.POST(source.Path, func(c *gin.Context) {
+				if !openapiadapter.IsSourceResponse(c.Request.Context()) {
+					t.Fatal("published mapper did not request the source fields")
+				}
+				c.Data(200, "application/json", []byte(`{"code":0,"msg":"ok","data":{"items":[{"id":7,"name":"n","internalId":90071992547409931234}]}}`))
+			})
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest("POST", source.Path, strings.NewReader(`{"store":7}`)))
+			if response.Code != 200 || strings.Contains(response.Body.String(), "internalId") {
+				t.Fatalf("projection failed: %d %s", response.Code, response.Body)
+			}
+			if enabled != strings.Contains(response.Body.String(), `"rowId":90071992547409931234`) {
+				t.Fatalf("optional source field disclosure: %s", response.Body)
+			}
+		})
+	}
+}
+
 func TestLegacyTitleOnlyChangesPreserveNativeBytesAndUndocumentedFields(t *testing.T) {
 	contract := legacyContract(t, func(c *openapi.Config) { c.Title = "修改说明后的原生查询" })
 	requestBody := " {\n\"store\":7, \"nativeOnly\":true} "
