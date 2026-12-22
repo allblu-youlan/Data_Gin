@@ -36,7 +36,7 @@ func PreviewTableBoard(c *gin.Context) {
 		Cell       tableboard.Cell        `json:"cell"`
 		ReportDate string                 `json:"reportDate"`
 	}
-	if err := decodeLimitedJSON(c, &input, 2<<20); err != nil {
+	if err := decodeLimitedJSON(c, &input, tableboard.MaxConfigBytes); err != nil {
 		responses.New(c).ToSafeErrorResponse(errcode.BadRequest, "预览配置无效")
 		return
 	}
@@ -63,7 +63,7 @@ func TableBoardDimensionValues(c *gin.Context) {
 		Field      string                 `json:"field"`
 		Search     string                 `json:"search"`
 	}
-	if err := decodeLimitedJSON(c, &input, 2<<20); err != nil {
+	if err := decodeLimitedJSON(c, &input, tableboard.MaxConfigBytes); err != nil {
 		responses.New(c).ToSafeErrorResponse(errcode.BadRequest, "维度配置无效")
 		return
 	}
