@@ -43,6 +43,8 @@ func TestQimaiMallTargetsAppendConfiguredKerryStores(t *testing.T) {
 	cfg.Set("cfg.henglong.sync.store_code", "H-STORE")
 	cfg.Set("cfg.henglong.sync.mall_item_code", "H-ITEM")
 	cfg.Set("cfg.xian.sync.shop_code", "legacy-xian")
+	cfg.Set("cfg.xian.sync.status", "70")
+	cfg.Set("cfg.henglong.sync.status", "70")
 	for _, entry := range []struct{ prefix, shop string }{
 		{"QIMAI_KERRY_YEXUAN_1F", "qmai-1f"},
 		{"QIMAI_KERRY_YEXUAN_2F", "qmai-2f"},
@@ -54,13 +56,18 @@ func TestQimaiMallTargetsAppendConfiguredKerryStores(t *testing.T) {
 	if err != nil || len(targets) != 5 {
 		t.Fatalf("targets = %+v, err = %v; want two existing and three Kerry stores", targets, err)
 	}
+	for _, target := range targets {
+		if target.SaleStatus != "50" || target.RefundStatus != "30" {
+			t.Errorf("%s: sale status = %q, refund status = %q; want 50 and 30", target.Code, target.SaleStatus, target.RefundStatus)
+		}
+	}
 	for i, want := range []struct{ code, name, shop, prefix string }{
 		{"qimai_hangzhou_kerry_yexuan_1f", "企迈-杭州嘉里城野选1楼", "qmai-1f", "QIMAI_KERRY_YEXUAN_1F"},
 		{"qimai_hangzhou_kerry_yexuan_2f", "企迈-杭州嘉里城野选2楼", "qmai-2f", "QIMAI_KERRY_YEXUAN_2F"},
 		{"qimai_hangzhou_kerry_xiaoye_tea", "企迈-杭州嘉里城小野茶坊", "qmai-tea", "QIMAI_KERRY_XIAOYE_TEA"},
 	} {
 		got := targets[i+2]
-		if got.Code != want.code || got.Name != want.name || got.ShopCode != want.shop || got.Protocol != "kerry" || got.SaleStatus != "70" || got.RefundStatus != "30" {
+		if got.Code != want.code || got.Name != want.name || got.ShopCode != want.shop || got.Protocol != "kerry" {
 			t.Errorf("Kerry target %d = %+v", i, got)
 		}
 		encoded, err := json.Marshal(got)
@@ -78,9 +85,9 @@ func TestQimaiMallTargetsExplicitJSONKeepsReplacementSemantics(t *testing.T) {
 	setupQimaiTargetTestConfig(t)
 	setQimaiTargetKerryEnvironment(t, "QIMAI_KERRY_YEXUAN_1F", "default-shop")
 	setQimaiTargetKerryEnvironment(t, "TEST_EXPLICIT_KERRY", "unused")
-	t.Setenv("QIMAI_DELIVERY_TARGETS_JSON", `[{"code":"custom_kerry","protocol":"kerry","shop_code":"json-shop","kerry_env_prefix":"TEST_EXPLICIT_KERRY"}]`)
+	t.Setenv("QIMAI_DELIVERY_TARGETS_JSON", `[{"code":"custom_kerry","protocol":"kerry","shop_code":"json-shop","sale_status":"80","kerry_env_prefix":"TEST_EXPLICIT_KERRY"}]`)
 	targets, err := QimaiMallTargets()
-	if err != nil || len(targets) != 1 || targets[0].Code != "custom_kerry" || targets[0].ShopCode != "json-shop" {
+	if err != nil || len(targets) != 1 || targets[0].Code != "custom_kerry" || targets[0].ShopCode != "json-shop" || targets[0].SaleStatus != "80" {
 		t.Fatalf("explicit target replacement = %+v, err = %v", targets, err)
 	}
 }
