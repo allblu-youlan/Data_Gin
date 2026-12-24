@@ -48,10 +48,10 @@ func QimaiMallTargets() ([]QimaiMallTarget, error) {
 	} else {
 		if settings.Instance() != nil {
 			h := QimaiMallTarget{Code: TargetQimaiHangzhouHenglong, Name: "企迈-杭州恒隆", Protocol: "henglong",
-				ShopCode: settings.GetString("cfg.henglong.sync.shop_code"), SaleStatus: settings.GetString("cfg.henglong.sync.status"),
+				ShopCode:  settings.GetString("cfg.henglong.sync.shop_code"),
 				StoreCode: settings.GetString("cfg.henglong.sync.store_code"), MallItemCode: settings.GetString("cfg.henglong.sync.mall_item_code")}
 			x := QimaiMallTarget{Code: TargetQimaiXian, Name: "企迈-西岸野选", Protocol: "xian",
-				ShopCode: settings.GetString("cfg.xian.sync.shop_code"), SaleStatus: settings.GetString("cfg.xian.sync.status")}
+				ShopCode: settings.GetString("cfg.xian.sync.shop_code")}
 			for _, t := range []QimaiMallTarget{h, x} {
 				if t.ShopCode != "" {
 					targets = append(targets, t)
@@ -87,7 +87,8 @@ func QimaiMallTargets() ([]QimaiMallTarget, error) {
 			t.Name = t.Code
 		}
 		if t.SaleStatus == "" {
-			t.SaleStatus = "70"
+			// ORDER_STATUS_CODE in the polled sales table: 50 = completed, 70 = closed.
+			t.SaleStatus = "50"
 		}
 		if t.RefundStatus == "" {
 			t.RefundStatus = "30"
