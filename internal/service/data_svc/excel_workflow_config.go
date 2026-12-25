@@ -14,14 +14,15 @@ import (
 const excelOperationWorkflow = "excel_workflow"
 
 type ExcelWorkflowStep struct {
-	Operation    string          `json:"operation"`
-	SchemeID     uint            `json:"schemeId"`
-	ID           string          `json:"id,omitempty"`
-	Source       string          `json:"source,omitempty"`
-	SourceStepID string          `json:"sourceStepId,omitempty"`
-	SourceFiles  []string        `json:"sourceFiles,omitempty"`
-	Name         string          `json:"name,omitempty"`
-	Config       json.RawMessage `json:"config,omitempty"`
+	Operation     string          `json:"operation"`
+	SchemeID      uint            `json:"schemeId"`
+	ID            string          `json:"id,omitempty"`
+	Source        string          `json:"source,omitempty"`
+	SourceStepID  string          `json:"sourceStepId,omitempty"`
+	SourceFiles   []string        `json:"sourceFiles,omitempty"`
+	ReferenceFile string          `json:"referenceFile,omitempty"`
+	Name          string          `json:"name,omitempty"`
+	Config        json.RawMessage `json:"config,omitempty"`
 }
 
 type ExcelWorkflowConfig struct {
@@ -51,6 +52,7 @@ func validateExcelWorkflow(input ExcelWorkflowConfig) (ExcelWorkflowConfig, erro
 	for i := range input.Steps {
 		step := &input.Steps[i]
 		step.SourceFiles = nil
+		step.ReferenceFile = ""
 		switch step.Operation {
 		case excelOperationExportMatch, excelOperationImportUpdate, "oracle_import", "oracle_procedure", excelOperationOracleExport:
 		default:

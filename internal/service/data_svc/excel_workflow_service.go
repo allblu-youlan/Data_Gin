@@ -16,33 +16,17 @@ import (
 	"github.com/hibiken/asynq"
 )
 
-func (s *ExcelMatchJobService) CreateWorkflowJob(ctx context.Context, input ExcelWorkflowConfig, uploadID string) (*model.ExcelMatchJob, error) {
-	var ids []string
-	if uploadID != "" {
-		ids = []string{uploadID}
-	}
-	return s.CreateWorkflowJobFromUploads(ctx, input, ids)
-}
-
-func (s *ExcelMatchJobService) CreateWorkflowJobFromUploads(ctx context.Context, input ExcelWorkflowConfig, uploadIDs []string) (*model.ExcelMatchJob, error) {
+func (s *ExcelMatchJobService) CreateWorkflowJobFromUploads(ctx context.Context, input ExcelWorkflowConfig, uploadIDs []string, uploads map[string][]string, referenceUploads map[string]string) (*model.ExcelMatchJob, error) {
 	config, err := s.resolveWorkflow(ctx, input)
 	if err != nil {
 		return nil, err
 	}
-	return s.createResolvedWorkflowJob(ctx, config, uploadIDs)
-}
-
-func (s *ExcelMatchJobService) CreateWorkflowJobFromStepUploads(ctx context.Context, input ExcelWorkflowConfig, uploads map[string][]string) (*model.ExcelMatchJob, error) {
-	config, err := s.resolveWorkflow(ctx, input)
-	if err != nil {
-		return nil, err
-	}
-	return s.createResolvedWorkflowJobWithStepUploads(ctx, config, nil, uploads)
+	return s.createResolvedWorkflowJob(ctx, config, uploadIDs, uploads, referenceUploads)
 }
 
 // The standalone match page uses the same multi-file worker as the workbench.
 // Its configuration has already been normalized and does not need a saved ID.
-func (s *ExcelMatchJobService) CreateMatchJobFromUploads(ctx context.Context, uploadIDs []string, rawConfig string) (*model.ExcelMatchJob, error) {
+func (s *ExcelMatchJobService) CreateMatchJobFromUploads(ctx context.Context, uploadIDs []string, rawConfig, referenceUploadID string) (*model.ExcelMatchJob, error) {
 	var config ExcelMatchConfig
 	if err := json.Unmarshal([]byte(rawConfig), &config); err != nil {
 		return nil, err
@@ -61,20 +45,30 @@ func (s *ExcelMatchJobService) CreateMatchJobFromUploads(ctx context.Context, up
 	if err != nil {
 		return nil, err
 	}
-	workflow := ExcelWorkflowConfig{Operation: excelOperationWorkflow, Steps: []ExcelWorkflowStep{{Operation: excelOperationExportMatch, Source: "upload", Name: "批量 Excel 匹配", Config: encoded}}}
-	return s.createResolvedWorkflowJob(ctx, workflow, uploadIDs)
+	workflow := ExcelWorkflowConfig{Operation: excelOperationWorkflow, Steps: []ExcelWorkflowStep{{ID: "match", Operation: excelOperationExportMatch, Source: "upload", Name: "批量 Excel 匹配", Config: encoded}}}
+	var references map[string]string
+	if referenceUploadID != "" {
+		references = map[string]string{"match": referenceUploadID}
+	}
+	return s.createResolvedWorkflowJob(ctx, workflow, uploadIDs, nil, references)
 }
 
-func (s *ExcelMatchJobService) createResolvedWorkflowJob(ctx context.Context, config ExcelWorkflowConfig, uploadIDs []string) (*model.ExcelMatchJob, error) {
-	return s.createResolvedWorkflowJobWithStepUploads(ctx, config, uploadIDs, nil)
-}
-
-func (s *ExcelMatchJobService) createResolvedWorkflowJobWithStepUploads(ctx context.Context, config ExcelWorkflowConfig, uploadIDs []string, uploads map[string][]string) (*model.ExcelMatchJob, error) {
+func (s *ExcelMatchJobService) createResolvedWorkflowJob(ctx context.Context, config ExcelWorkflowConfig, uploadIDs []string, uploads map[string][]string, referenceUploads map[string]string) (*model.ExcelMatchJob, error) {
 	if global.QueueJobClient == nil {
 		return nil, errors.New("异步任务客户端未初始化")
 	}
 	config, sources, err := prepareExcelWorkflowUploads(config, uploadIDs, uploads, func(id string) (excelJobSource, error) {
 		meta, path, err := s.requireCompletedUpload(id)
+		if err != nil {
+			return excelJobSource{}, err
+		}
+		return excelJobSource{fileName: meta.FileName, save: func(dst string) error { return copyFile(path, dst) }}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	references, err := prepareExcelWorkflowReferences(&config, referenceUploads, func(id string) (excelJobSource, error) {
+		meta, path, err := s.requireCompletedReferenceUpload(id)
 		if err != nil {
 			return excelJobSource{}, err
 		}
@@ -102,6 +96,13 @@ func (s *ExcelMatchJobService) createResolvedWorkflowJobWithStepUploads(ctx cont
 	if err = os.MkdirAll(workDir, 0700); err == nil {
 		for index, source := range sources {
 			if err = source.save(filepath.Join(workDir, config.SourceFiles[index])); err != nil {
+				break
+			}
+		}
+	}
+	if err == nil {
+		for _, reference := range references {
+			if err = reference.source.save(filepath.Join(workDir, reference.name)); err != nil {
 				break
 			}
 		}
@@ -146,6 +147,9 @@ func (s *ExcelMatchJobService) createResolvedWorkflowJobWithStepUploads(ctx cont
 				names = append(names, fileDescriptions[name])
 			}
 			message += "：" + strings.Join(names, "、")
+		}
+		if step.ReferenceFile != "" {
+			message += "，另使用参考文件进行跨文件匹配"
 		}
 		s.logJob(ctx, record.ID, "info", message, nil)
 	}

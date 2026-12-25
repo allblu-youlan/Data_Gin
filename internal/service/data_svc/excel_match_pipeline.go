@@ -81,7 +81,7 @@ func prepareExcelMatchPipeline(headers []string, config ExcelMatchConfig) (excel
 			}
 		}
 		_, outputExists := layout.columnIndexes[step.OutputColumnName]
-		if outputExists && step.MatchMode != excelMatchModeConditionalWrite {
+		if outputExists && !step.canOverwriteColumn() {
 			return layout, fmt.Errorf("第 %d 个匹配步骤输出列已存在: %s", index+1, step.OutputColumnName)
 		}
 		layout.stepInputIndexes[index] = inputIndex
@@ -89,7 +89,7 @@ func prepareExcelMatchPipeline(headers []string, config ExcelMatchConfig) (excel
 			layout.columnIndexes[step.OutputColumnName] = len(layout.headers)
 			layout.headers = append(layout.headers, step.OutputColumnName)
 		}
-		if step.MatchMode == excelMatchModeConditionalWrite {
+		if step.canOverwriteColumn() {
 			delete(originalColumns, step.OutputColumnName)
 		}
 	}
@@ -122,12 +122,19 @@ func runExcelMatchSteps(ctx context.Context, config ExcelMatchConfig, lookup Exc
 		if !step.isEnabled() {
 			continue
 		}
-		if step.MatchMode == excelMatchModeConditionalWrite {
+		var applyLocalStep func(int, ExcelMatchStep, excelMatchPipelineLayout, *excelMatchPipelineRow) ExcelMatchPreviewStepResult
+		switch step.MatchMode {
+		case excelMatchModeConditionalWrite:
+			applyLocalStep = applyExcelConditionalWrite
+		case excelMatchModeCopyColumn:
+			applyLocalStep = applyExcelCopyColumn
+		}
+		if applyLocalStep != nil {
 			for _, row := range rows {
 				if err := ctx.Err(); err != nil {
 					return err
 				}
-				result := applyExcelConditionalWrite(stepIndex, step, layout, row)
+				result := applyLocalStep(stepIndex, step, layout, row)
 				row.stepResults = append(row.stepResults, result)
 			}
 			continue
@@ -182,12 +189,16 @@ func runExcelMatchSteps(ctx context.Context, config ExcelMatchConfig, lookup Exc
 				return fmt.Errorf("执行第 %d 个匹配步骤失败: %w", stepIndex+1, err)
 			}
 		}
+		outputIndex := layout.columnIndexes[step.OutputColumnName]
+		unmatchedReason := "数据库无匹配记录"
+		if step.MatchMode == excelMatchModeExcelLookup {
+			unmatchedReason = "参考文件无匹配记录"
+		}
 		for rowIndex, row := range rows {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
 			result := ExcelMatchPreviewStepResult{StepIndex: stepIndex + 1, StepName: step.Name, Status: "skipped", Reason: "未命中本步骤筛选"}
-			value := ""
 			if eligibleRows[rowIndex] {
 				if inputIndex < len(row.values) {
 					result.MatchKey = strings.TrimSpace(row.values[inputIndex])
@@ -196,21 +207,41 @@ func runExcelMatchSteps(ctx context.Context, config ExcelMatchConfig, lookup Exc
 					result.Status = "unmatched"
 					result.Reason = "匹配键为空"
 				} else if matched, ok := matches[result.MatchKey]; ok {
-					value = matched
 					result.MatchedValue = matched
 					result.Status = "matched"
 					result.Reason = "已匹配"
 				} else {
 					result.Status = "unmatched"
-					result.Reason = "数据库无匹配记录"
+					result.Reason = unmatchedReason
 				}
 			}
-			row.values = append(row.values, value)
+			if outputIndex >= len(row.values) {
+				row.values = append(row.values, make([]string, outputIndex+1-len(row.values))...)
+			}
+			if result.Status == "matched" {
+				row.values[outputIndex] = result.MatchedValue
+			}
 			row.stepResults = append(row.stepResults, result)
 		}
 	}
 	fillExcelEmptyCells(layout.emptyCellFills, rows)
 	return nil
+}
+
+func applyExcelCopyColumn(stepIndex int, step ExcelMatchStep, layout excelMatchPipelineLayout, row *excelMatchPipelineRow) ExcelMatchPreviewStepResult {
+	result := ExcelMatchPreviewStepResult{StepIndex: stepIndex + 1, StepName: step.Name, Status: "skipped", Reason: "未命中本步骤筛选"}
+	outputIndex := layout.columnIndexes[step.OutputColumnName]
+	if outputIndex >= len(row.values) {
+		row.values = append(row.values, make([]string, outputIndex+1-len(row.values))...)
+	}
+	if !excelRowMatchesFilters(row.values, layout.columnIndexes, step.Filters) {
+		return result
+	}
+	row.participated = true
+	value := row.values[layout.stepInputIndexes[stepIndex]]
+	row.values[outputIndex] = value
+	result.MatchedValue, result.Status, result.Reason = value, "matched", "已复制"
+	return result
 }
 
 func applyExcelConditionalWrite(

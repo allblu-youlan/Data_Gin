@@ -188,6 +188,7 @@ func apiData(api *gin.RouterGroup) {
 		excelMatchJobGroup.POST("/uploads", middleware.RequirePermission(model.PermissionExcelExecute), excelMatchJobCtrl.CreateUploadSession)
 		excelMatchJobGroup.POST("/uploads/:upload_id/chunks", middleware.RequirePermission(model.PermissionExcelExecute), excelMatchJobCtrl.UploadChunk)
 		excelMatchJobGroup.POST("/uploads/:upload_id/complete", middleware.RequirePermission(model.PermissionExcelExecute), excelMatchJobCtrl.CompleteUpload)
+		excelMatchJobGroup.GET("/uploads/:upload_id/headers", middleware.RequirePermission(model.PermissionExcelExecute), excelMatchJobCtrl.ListUploadHeaders)
 		excelMatchJobGroup.GET("/schemes", middleware.RequirePermission(model.PermissionExcelRead), excelMatchJobCtrl.ListSchemes)
 		excelMatchJobGroup.POST("/schemes", middleware.RequirePermission(model.PermissionExcelManage), excelMatchJobCtrl.SaveScheme)
 		registerPOSTWriteRoute(excelMatchJobGroup, http.MethodDelete, "/schemes/:scheme_id", middleware.RequirePermission(model.PermissionExcelManage), excelMatchJobCtrl.DeleteScheme)

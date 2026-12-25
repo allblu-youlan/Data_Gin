@@ -36,6 +36,8 @@ const (
 	excelMatchModeField            = "field"
 	excelMatchModeOrderItemSKU     = "order_item_sku"
 	excelMatchModeConditionalWrite = "conditional_write"
+	excelMatchModeExcelLookup      = "excel_lookup"
+	excelMatchModeCopyColumn       = "copy_column"
 
 	excelMatchStatusPending = "pending"
 	excelMatchStatusSuccess = "success"
@@ -190,25 +192,32 @@ type ExcelImportWriteMapping struct {
 }
 
 type ExcelMatchStep struct {
-	Name             string             `json:"name"`
-	Enabled          *bool              `json:"enabled,omitempty"`
-	Filters          []ExcelMatchFilter `json:"filters,omitempty"`
-	MatchMode        string             `json:"matchMode,omitempty"`
-	TableName        string             `json:"tableName"`
-	MatchExcelColumn string             `json:"matchExcelColumn"`
-	SpecExcelColumn  string             `json:"specExcelColumn,omitempty"`
-	PriceExcelColumn string             `json:"priceExcelColumn,omitempty"`
-	QtyExcelColumn   string             `json:"qtyExcelColumn,omitempty"`
-	DBMatchField     string             `json:"dbMatchField"`
-	DBValueField     string             `json:"dbValueField"`
-	OutputColumnName string             `json:"outputColumnName"`
-	ConditionOp      string             `json:"conditionOp,omitempty"`
-	ContainsValue    string             `json:"containsValue,omitempty"`
-	WriteValue       string             `json:"writeValue,omitempty"`
+	Name                 string             `json:"name"`
+	Enabled              *bool              `json:"enabled,omitempty"`
+	Filters              []ExcelMatchFilter `json:"filters,omitempty"`
+	MatchMode            string             `json:"matchMode,omitempty"`
+	TableName            string             `json:"tableName"`
+	MatchExcelColumn     string             `json:"matchExcelColumn"`
+	SpecExcelColumn      string             `json:"specExcelColumn,omitempty"`
+	PriceExcelColumn     string             `json:"priceExcelColumn,omitempty"`
+	QtyExcelColumn       string             `json:"qtyExcelColumn,omitempty"`
+	DBMatchField         string             `json:"dbMatchField"`
+	DBValueField         string             `json:"dbValueField"`
+	ReferenceSheetName   string             `json:"referenceSheetName,omitempty"`
+	ReferenceMatchColumn string             `json:"referenceMatchColumn,omitempty"`
+	ReferenceValueColumn string             `json:"referenceValueColumn,omitempty"`
+	OutputColumnName     string             `json:"outputColumnName"`
+	ConditionOp          string             `json:"conditionOp,omitempty"`
+	ContainsValue        string             `json:"containsValue,omitempty"`
+	WriteValue           string             `json:"writeValue,omitempty"`
 }
 
 func (step ExcelMatchStep) isEnabled() bool {
 	return step.Enabled == nil || *step.Enabled
+}
+
+func (step ExcelMatchStep) canOverwriteColumn() bool {
+	return step.MatchMode == excelMatchModeConditionalWrite || step.MatchMode == excelMatchModeExcelLookup
 }
 
 type ExcelMatchConfig struct {
@@ -343,12 +352,18 @@ func (u bojunExcelImportUpdater) BatchUpdateFieldsByKeys(
 	return u.dao.BatchUpdateBojunFieldsByKeysWithMode(ctx, matchField, valuesByField, clearMatchedDocNo)
 }
 
+// The reference filename belongs to the queued job snapshot, not a saved scheme.
+type excelMatchJobConfig struct {
+	ExcelMatchConfig
+	ReferenceFile string `json:"referenceFile,omitempty"`
+}
+
 type excelJobSource struct {
 	fileName string
 	save     func(dst string) error
 }
 
-func (s *ExcelMatchJobService) CreateJob(ctx context.Context, fileHeader *multipart.FileHeader, rawConfig string) (*model.ExcelMatchJob, error) {
+func (s *ExcelMatchJobService) CreateJob(ctx context.Context, fileHeader *multipart.FileHeader, rawConfig, referenceUploadID string) (*model.ExcelMatchJob, error) {
 	if fileHeader == nil {
 		return nil, errors.New("上传文件不能为空")
 	}
@@ -360,10 +375,10 @@ func (s *ExcelMatchJobService) CreateJob(ctx context.Context, fileHeader *multip
 		save: func(dst string) error {
 			return saveUploadedExcel(fileHeader, dst)
 		},
-	}, rawConfig)
+	}, rawConfig, referenceUploadID)
 }
 
-func (s *ExcelMatchJobService) CreateJobFromUpload(ctx context.Context, uploadID, rawConfig string) (*model.ExcelMatchJob, error) {
+func (s *ExcelMatchJobService) CreateJobFromUpload(ctx context.Context, uploadID, rawConfig, referenceUploadID string) (*model.ExcelMatchJob, error) {
 	meta, sourcePath, err := s.requireCompletedUpload(uploadID)
 	if err != nil {
 		return nil, err
@@ -373,10 +388,10 @@ func (s *ExcelMatchJobService) CreateJobFromUpload(ctx context.Context, uploadID
 		save: func(dst string) error {
 			return copyFile(sourcePath, dst)
 		},
-	}, rawConfig)
+	}, rawConfig, referenceUploadID)
 }
 
-func (s *ExcelMatchJobService) createJobFromSource(ctx context.Context, source excelJobSource, rawConfig string) (*model.ExcelMatchJob, error) {
+func (s *ExcelMatchJobService) createJobFromSource(ctx context.Context, source excelJobSource, rawConfig, referenceUploadID string) (*model.ExcelMatchJob, error) {
 	var config ExcelMatchConfig
 	if err := json.Unmarshal([]byte(rawConfig), &config); err != nil {
 		return nil, fmt.Errorf("解析匹配配置失败: %w", err)
@@ -390,7 +405,15 @@ func (s *ExcelMatchJobService) createJobFromSource(ctx context.Context, source e
 			return nil, err
 		}
 	}
-	configBytes, err := json.Marshal(normalizedConfig)
+	referencePath, err := s.excelMatchReferencePath(normalizedConfig, referenceUploadID)
+	if err != nil {
+		return nil, err
+	}
+	jobConfig := excelMatchJobConfig{ExcelMatchConfig: normalizedConfig}
+	if referencePath != "" {
+		jobConfig.ReferenceFile = "reference" + filepath.Ext(referencePath)
+	}
+	configBytes, err := json.Marshal(jobConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +442,11 @@ func (s *ExcelMatchJobService) createJobFromSource(ctx context.Context, source e
 		s.logJob(ctx, matchJob.ID, "error", "创建任务临时目录失败", map[string]interface{}{"error": err.Error()})
 		return nil, err
 	}
-	if err := source.save(sourcePath); err != nil {
+	err = source.save(sourcePath)
+	if err == nil && referencePath != "" {
+		err = copyFile(referencePath, filepath.Join(workDir, jobConfig.ReferenceFile))
+	}
+	if err != nil {
 		_ = s.jobDAO.MarkFailed(ctx, matchJob.ID, err.Error(), expiresAt)
 		_ = os.RemoveAll(workDir)
 		s.logJob(ctx, matchJob.ID, "error", "保存上传Excel失败", map[string]interface{}{"error": err.Error()})
@@ -579,8 +606,10 @@ func (s *ExcelMatchJobService) DeleteScheme(ctx context.Context, id uint) error 
 }
 
 func (s *ExcelMatchJobService) CreateUploadSession(ctx context.Context, fileName string, totalChunks int) (*ExcelUploadSession, error) {
-	if strings.ToLower(filepath.Ext(fileName)) != ".xlsx" {
-		return nil, errors.New("仅支持 .xlsx 文件")
+	switch strings.ToLower(filepath.Ext(fileName)) {
+	case ".xlsx", ".csv":
+	default:
+		return nil, errors.New("仅支持 .xlsx 或 .csv 文件")
 	}
 	if totalChunks <= 0 || totalChunks > maxExcelUploadChunks {
 		return nil, fmt.Errorf("分片数量必须在 1 到 %d 之间", maxExcelUploadChunks)
@@ -663,7 +692,7 @@ func (s *ExcelMatchJobService) CompleteUpload(ctx context.Context, uploadID stri
 	if totalChunks != meta.TotalChunks {
 		return nil, errors.New("分片总数与上传会话不一致")
 	}
-	if err := assembleExcelUpload(uploadID, meta.TotalChunks); err != nil {
+	if err := assembleExcelUpload(uploadID, meta.TotalChunks, excelMergedUploadName(meta.FileName)); err != nil {
 		return nil, err
 	}
 	meta.Complete = true
@@ -675,78 +704,82 @@ func (s *ExcelMatchJobService) CompleteUpload(ctx context.Context, uploadID stri
 	return excelUploadSessionFromMeta(meta), nil
 }
 
-func (s *ExcelMatchJobService) Preview(ctx context.Context, fileHeader *multipart.FileHeader, rawConfig string) (*ExcelMatchPreviewResult, error) {
+func (s *ExcelMatchJobService) previewMatchConfig(ctx context.Context, rawConfig string) (ExcelMatchConfig, error) {
+	var config ExcelMatchConfig
+	if err := json.Unmarshal([]byte(rawConfig), &config); err != nil {
+		return config, fmt.Errorf("解析匹配配置失败: %w", err)
+	}
+	config.Operation = excelOperationExportMatch
+	normalized, err := normalizeExcelMatchExecutionConfig(config)
+	if err != nil {
+		return normalized, err
+	}
+	return normalized, validateExcelExportSteps(ctx, normalized, s.jobDAO)
+}
+
+func (s *ExcelMatchJobService) Preview(ctx context.Context, fileHeader *multipart.FileHeader, rawConfig, referenceUploadID string) (*ExcelMatchPreviewResult, error) {
 	if fileHeader == nil {
 		return nil, errors.New("上传文件不能为空")
 	}
 	if strings.ToLower(filepath.Ext(fileHeader.Filename)) != ".xlsx" {
-		return nil, errors.New("仅支持 .xlsx 文件")
+		return nil, errors.New("主文件仅支持 .xlsx 文件")
 	}
-	var config ExcelMatchConfig
-	if err := json.Unmarshal([]byte(rawConfig), &config); err != nil {
-		return nil, fmt.Errorf("解析匹配配置失败: %w", err)
-	}
-	config.Operation = excelOperationExportMatch
-	normalizedConfig, err := normalizeExcelMatchExecutionConfig(config)
+	config, err := s.previewMatchConfig(ctx, rawConfig)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateExcelExportSteps(ctx, normalizedConfig, s.jobDAO); err != nil {
+	referencePath, err := s.excelMatchReferencePath(config, referenceUploadID)
+	if err != nil {
 		return nil, err
 	}
-
 	src, err := fileHeader.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
 
-	lookup := databaseExcelMatchLookup{dao: s.jobDAO}
-	var result *ExcelMatchPreviewResult
 	previewID, err := newExcelUploadID()
 	if err != nil {
 		return nil, err
 	}
 	tempDir := filepath.Join(excelPreviewRootDir(), previewID, excelizeTempDirName)
 	defer func() { _ = os.RemoveAll(filepath.Dir(tempDir)) }()
-	err = withExcelizeTempDir(tempDir, func() error {
-		input, err := excelize.OpenReader(src)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = input.Close() }()
-		result, err = processExcelMatchPreview(ctx, input, normalizedConfig, lookup, defaultExcelPreviewRows, defaultExcelPreviewItems)
-		return err
+	return s.previewMatchWorkbook(ctx, config, referencePath, tempDir, func() (*excelize.File, error) {
+		return excelize.OpenReader(src)
 	})
-	return result, err
 }
 
-func (s *ExcelMatchJobService) PreviewUploaded(ctx context.Context, uploadID, rawConfig string) (*ExcelMatchPreviewResult, error) {
+func (s *ExcelMatchJobService) PreviewUploaded(ctx context.Context, uploadID, rawConfig, referenceUploadID string) (*ExcelMatchPreviewResult, error) {
 	_, sourcePath, err := s.requireCompletedUpload(uploadID)
 	if err != nil {
 		return nil, err
 	}
-	var config ExcelMatchConfig
-	if err := json.Unmarshal([]byte(rawConfig), &config); err != nil {
-		return nil, fmt.Errorf("解析匹配配置失败: %w", err)
-	}
-	config.Operation = excelOperationExportMatch
-	normalizedConfig, err := normalizeExcelMatchExecutionConfig(config)
+	config, err := s.previewMatchConfig(ctx, rawConfig)
 	if err != nil {
 		return nil, err
 	}
-	if err := validateExcelExportSteps(ctx, normalizedConfig, s.jobDAO); err != nil {
+	referencePath, err := s.excelMatchReferencePath(config, referenceUploadID)
+	if err != nil {
 		return nil, err
 	}
-	lookup := databaseExcelMatchLookup{dao: s.jobDAO}
+	return s.previewMatchWorkbook(ctx, config, referencePath, excelizeTempDirForPath(sourcePath), func() (*excelize.File, error) {
+		return excelize.OpenFile(sourcePath)
+	})
+}
+
+func (s *ExcelMatchJobService) previewMatchWorkbook(ctx context.Context, config ExcelMatchConfig, referencePath, tempDir string, open func() (*excelize.File, error)) (*ExcelMatchPreviewResult, error) {
 	var result *ExcelMatchPreviewResult
-	err = withExcelizeTempDir(excelizeTempDirForPath(sourcePath), func() error {
-		input, err := excelize.OpenFile(sourcePath)
+	err := withExcelizeTempDir(tempDir, func() error {
+		lookup, err := newExcelReferenceLookup(ctx, config, referencePath, databaseExcelMatchLookup{dao: s.jobDAO})
+		if err != nil {
+			return err
+		}
+		input, err := open()
 		if err != nil {
 			return err
 		}
 		defer func() { _ = input.Close() }()
-		result, err = processExcelMatchPreview(ctx, input, normalizedConfig, lookup, defaultExcelPreviewRows, defaultExcelPreviewItems)
+		result, err = processExcelMatchPreview(ctx, input, config, lookup, defaultExcelPreviewRows, defaultExcelPreviewItems)
 		return err
 	})
 	return result, err
@@ -801,12 +834,12 @@ func (s *ExcelMatchJobService) ProcessJob(ctx context.Context, id uint) error {
 		return s.processExcelWorkflowJob(ctx, matchJob)
 	}
 
-	var config ExcelMatchConfig
-	if err := json.Unmarshal([]byte(matchJob.ConfigJSON), &config); err != nil {
+	var jobConfig excelMatchJobConfig
+	if err := json.Unmarshal([]byte(matchJob.ConfigJSON), &jobConfig); err != nil {
 		_ = s.jobDAO.MarkFailed(ctx, id, err.Error(), time.Now().Add(excelMatchRetention))
 		return err
 	}
-	config, err = normalizeExcelMatchExecutionConfig(config)
+	config, err := normalizeExcelMatchExecutionConfig(jobConfig.ExcelMatchConfig)
 	if err != nil {
 		_ = s.jobDAO.MarkFailed(ctx, id, err.Error(), time.Now().Add(excelMatchRetention))
 		s.logJob(ctx, id, "error", "任务配置校验失败", map[string]interface{}{"error": err.Error()})
@@ -845,7 +878,10 @@ func (s *ExcelMatchJobService) ProcessJob(ctx context.Context, id uint) error {
 			})
 			return processErr
 		}
-		lookup := databaseExcelMatchLookup{dao: s.jobDAO}
+		lookup, err := s.excelMatchJobLookup(ctx, config, matchJob.WorkDir, jobConfig.ReferenceFile)
+		if err != nil {
+			return err
+		}
 		var processErr error
 		stats, processErr = processExcelMatchFileWithProgress(ctx, matchJob.SourceFilePath, matchJob.ResultFilePath, config, lookup, func(stats ExcelMatchJobStats) {
 			_ = s.jobDAO.UpdateProgress(ctx, id, stats)
@@ -860,6 +896,9 @@ func (s *ExcelMatchJobService) ProcessJob(ctx context.Context, id uint) error {
 		return err
 	}
 	_ = os.Remove(matchJob.SourceFilePath)
+	if config.requiresExcelReference() {
+		_ = os.Remove(filepath.Join(matchJob.WorkDir, jobConfig.ReferenceFile))
+	}
 	s.logJob(ctx, id, "info", "源文件已删除", nil)
 
 	if config.Operation == excelOperationExportMatch && storage.OSSStorageEnabled() {
@@ -953,6 +992,21 @@ func (s *ExcelMatchJobService) CleanupExpiredUploads(ctx context.Context) error 
 }
 
 func (s *ExcelMatchJobService) requireCompletedUpload(uploadID string) (excelUploadMeta, string, error) {
+	meta, path, err := s.requireCompletedReferenceUpload(uploadID)
+	if err == nil && filepath.Ext(path) != ".xlsx" {
+		return excelUploadMeta{}, "", errors.New("主文件仅支持 .xlsx 文件")
+	}
+	return meta, path, err
+}
+
+func excelMergedUploadName(fileName string) string {
+	if strings.EqualFold(filepath.Ext(fileName), ".csv") {
+		return "source.csv"
+	}
+	return excelUploadMergedFile
+}
+
+func (s *ExcelMatchJobService) requireCompletedReferenceUpload(uploadID string) (excelUploadMeta, string, error) {
 	meta, err := readExcelUploadMeta(uploadID)
 	if err != nil {
 		return excelUploadMeta{}, "", err
@@ -964,7 +1018,7 @@ func (s *ExcelMatchJobService) requireCompletedUpload(uploadID string) (excelUpl
 	if !meta.Complete {
 		return excelUploadMeta{}, "", errors.New("上传会话尚未合并完成")
 	}
-	sourcePath := filepath.Join(excelUploadDir(uploadID), excelUploadMergedFile)
+	sourcePath := filepath.Join(excelUploadDir(uploadID), excelMergedUploadName(meta.FileName))
 	if !isPathInside(excelUploadDir(uploadID), sourcePath) {
 		return excelUploadMeta{}, "", errors.New("上传文件路径非法")
 	}
@@ -1116,6 +1170,20 @@ func normalizeExcelExportConfig(config ExcelMatchConfig) (ExcelMatchConfig, erro
 			if missingSource || missingFields {
 				return config, fmt.Errorf("第 %d 个匹配步骤配置不完整", i+1)
 			}
+		case excelMatchModeExcelLookup:
+			step.ReferenceSheetName = strings.TrimSpace(step.ReferenceSheetName)
+			if step.ReferenceSheetName == "" {
+				step.ReferenceSheetName = defaultExcelSheetName
+			}
+			step.ReferenceMatchColumn = strings.TrimSpace(step.ReferenceMatchColumn)
+			step.ReferenceValueColumn = strings.TrimSpace(step.ReferenceValueColumn)
+			if step.MatchExcelColumn == "" || step.ReferenceMatchColumn == "" || step.ReferenceValueColumn == "" || step.OutputColumnName == "" {
+				return config, fmt.Errorf("第 %d 个参考文件匹配步骤必须配置主表匹配列、参考匹配列、参考取值列和目标列", i+1)
+			}
+		case excelMatchModeCopyColumn:
+			if step.MatchExcelColumn == "" || step.OutputColumnName == "" {
+				return config, fmt.Errorf("第 %d 个复制列步骤必须配置来源列和新列名", i+1)
+			}
 		default:
 			return config, fmt.Errorf("第 %d 个匹配步骤模式不支持: %s", i+1, step.MatchMode)
 		}
@@ -1126,7 +1194,7 @@ func normalizeExcelExportConfig(config ExcelMatchConfig) (ExcelMatchConfig, erro
 		if err != nil {
 			return config, err
 		}
-		if _, exists := seenOutputs[step.OutputColumnName]; exists && step.MatchMode != excelMatchModeConditionalWrite {
+		if _, exists := seenOutputs[step.OutputColumnName]; exists && !step.canOverwriteColumn() {
 			return config, fmt.Errorf("匹配步骤输出列名重复: %s", step.OutputColumnName)
 		}
 		seenOutputs[step.OutputColumnName] = struct{}{}
@@ -1233,7 +1301,11 @@ func normalizeExcelMatchFilters(filters []ExcelMatchFilter, scope string) ([]Exc
 
 func validateExcelExportSteps(ctx context.Context, config ExcelMatchConfig, validator ExcelMatchSchemaValidator) error {
 	for i, step := range config.Steps {
-		if !step.isEnabled() || step.MatchMode == excelMatchModeConditionalWrite {
+		if !step.isEnabled() {
+			continue
+		}
+		switch step.MatchMode {
+		case excelMatchModeConditionalWrite, excelMatchModeExcelLookup, excelMatchModeCopyColumn:
 			continue
 		}
 		if validator == nil {
@@ -2075,8 +2147,8 @@ func countExcelUploadChunks(uploadID string, totalChunks int) (int, error) {
 	return count, nil
 }
 
-func assembleExcelUpload(uploadID string, totalChunks int) error {
-	mergedPath := filepath.Join(excelUploadDir(uploadID), excelUploadMergedFile)
+func assembleExcelUpload(uploadID string, totalChunks int, mergedName string) error {
+	mergedPath := filepath.Join(excelUploadDir(uploadID), mergedName)
 	if !isPathInside(excelUploadDir(uploadID), mergedPath) {
 		return errors.New("合并文件路径非法")
 	}

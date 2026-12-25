@@ -232,8 +232,11 @@ func (s *ExcelMatchJobService) executeExcelWorkflowFilesStep(ctx context.Context
 		var outputs []string
 		lastFile, lastRows := -1, 0
 		err := withExcelizeTempDir(filepath.Join(record.WorkDir, excelizeTempDirName), func() error {
-			var err error
-			outputs, err = processExcelMatchFiles(ctx, sources, outputDir, config, databaseExcelMatchLookup{dao: s.jobDAO}, func(done, total int, stats ExcelMatchJobStats) {
+			lookup, err := s.excelMatchJobLookup(ctx, config, record.WorkDir, step.ReferenceFile)
+			if err != nil {
+				return err
+			}
+			outputs, err = processExcelMatchFiles(ctx, sources, outputDir, config, lookup, func(done, total int, stats ExcelMatchJobStats) {
 				if done != lastFile || stats.ProcessedRows < lastRows || stats.ProcessedRows-lastRows >= 250000 {
 					s.logJob(ctx, record.ID, "info", fmt.Sprintf("第 %d 步匹配进度：%d/%d 个文件，当前文件已处理 %d 行", index+1, done, total, stats.ProcessedRows), nil)
 					lastFile, lastRows = done, stats.ProcessedRows

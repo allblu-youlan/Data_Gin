@@ -9,7 +9,6 @@ import (
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/internal/service/auth_svc"
 	"gin-biz-web-api/internal/service/data_svc"
-	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/database"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -99,11 +98,12 @@ func (ctrl *ExcelMatchJobController) DeleteWorkflow(c *gin.Context) {
 
 func (ctrl *ExcelMatchJobController) CreateWorkflow(c *gin.Context) {
 	var input struct {
-		Config       data_svc.ExcelWorkflowConfig `json:"config"`
-		UploadID     string                       `json:"uploadId"`
-		UploadIDs    []string                     `json:"uploadIds"`
-		StepUploads  map[string][]string          `json:"stepUploads"`
-		ConfirmWrite bool                         `json:"confirmWrite"`
+		Config               data_svc.ExcelWorkflowConfig `json:"config"`
+		UploadID             string                       `json:"uploadId"`
+		UploadIDs            []string                     `json:"uploadIds"`
+		StepUploads          map[string][]string          `json:"stepUploads"`
+		StepReferenceUploads map[string]string            `json:"stepReferenceUploads"`
+		ConfirmWrite         bool                         `json:"confirmWrite"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(400, msg.ErrResponseStr("执行参数格式无效"))
@@ -115,16 +115,10 @@ func (ctrl *ExcelMatchJobController) CreateWorkflow(c *gin.Context) {
 	if len(input.UploadIDs) == 0 && input.UploadID != "" {
 		input.UploadIDs = []string{input.UploadID}
 	}
-	var record *model.ExcelMatchJob
-	var err error
-	if input.StepUploads != nil {
-		record, err = ctrl.service.CreateWorkflowJobFromStepUploads(c.Request.Context(), input.Config, input.StepUploads)
-	} else {
-		record, err = ctrl.service.CreateWorkflowJobFromUploads(c.Request.Context(), input.Config, input.UploadIDs)
-	}
+	record, err := ctrl.service.CreateWorkflowJobFromUploads(c.Request.Context(), input.Config, input.UploadIDs, input.StepUploads, input.StepReferenceUploads)
 	if err != nil {
 		zap.L().Error("Excel workflow creation failed", zap.Error(err))
-		c.JSON(400, msg.ErrResponseStr("创建任务失败，请检查已上传文件、步骤及方法是否有效"))
+		c.JSON(400, excelMatchReferenceErrorResponse("创建任务失败，请检查已上传文件、步骤及方法是否有效", err))
 		return
 	}
 	c.JSON(200, msg.SuccessResponse("组合操作任务已创建", &map[string]any{"job": safeExcelMatchJob(*record)}))

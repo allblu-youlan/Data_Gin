@@ -103,24 +103,25 @@ func (ctrl *ExcelMatchJobController) CreateJob(c *gin.Context) {
 	}
 
 	uploadID := c.PostForm("uploadId")
+	referenceUploadID := c.PostForm("referenceUploadId")
 	var matchJob *model.ExcelMatchJob
 	if err == nil {
-		matchJob, err = ctrl.service.CreateJob(c.Request.Context(), fileHeader, config)
+		matchJob, err = ctrl.service.CreateJob(c.Request.Context(), fileHeader, config, referenceUploadID)
 	} else if raw := c.PostForm("uploadIds"); raw != "" {
 		var uploadIDs []string
 		if err := json.Unmarshal([]byte(raw), &uploadIDs); err != nil || len(uploadIDs) == 0 {
 			c.JSON(400, msg.ErrResponseStr("Excel 文件列表无效"))
 			return
 		}
-		matchJob, err = ctrl.service.CreateMatchJobFromUploads(c.Request.Context(), uploadIDs, config)
+		matchJob, err = ctrl.service.CreateMatchJobFromUploads(c.Request.Context(), uploadIDs, config, referenceUploadID)
 	} else if uploadID != "" {
-		matchJob, err = ctrl.service.CreateJobFromUpload(c.Request.Context(), uploadID, config)
+		matchJob, err = ctrl.service.CreateJobFromUpload(c.Request.Context(), uploadID, config, referenceUploadID)
 	} else {
 		c.JSON(400, msg.ErrResponse("读取 Excel 文件失败", err))
 		return
 	}
 	if err != nil {
-		c.JSON(400, msg.ErrResponse("创建 Excel 匹配任务失败", err))
+		c.JSON(400, excelMatchReferenceErrorResponse("创建 Excel 匹配任务失败", err))
 		return
 	}
 	logs, _ := ctrl.service.GetJobLogs(c.Request.Context(), matchJob.ID)
@@ -141,23 +142,31 @@ func (ctrl *ExcelMatchJobController) Preview(c *gin.Context) {
 	}
 
 	uploadID := c.PostForm("uploadId")
+	referenceUploadID := c.PostForm("referenceUploadId")
 	var preview *data_svc.ExcelMatchPreviewResult
 	if err == nil {
-		preview, err = ctrl.service.Preview(c.Request.Context(), fileHeader, config)
+		preview, err = ctrl.service.Preview(c.Request.Context(), fileHeader, config, referenceUploadID)
 	} else if uploadID != "" {
-		preview, err = ctrl.service.PreviewUploaded(c.Request.Context(), uploadID, config)
+		preview, err = ctrl.service.PreviewUploaded(c.Request.Context(), uploadID, config, referenceUploadID)
 	} else {
 		c.JSON(400, msg.ErrResponse("读取 Excel 文件失败", err))
 		return
 	}
 	if err != nil {
-		c.JSON(400, msg.ErrResponse("预览 Excel 匹配失败", err))
+		c.JSON(400, excelMatchReferenceErrorResponse("预览 Excel 匹配失败", err))
 		return
 	}
 
 	c.JSON(200, msg.SuccessResponse("预览 Excel 匹配成功", &map[string]any{
 		"preview": preview,
 	}))
+}
+
+func excelMatchReferenceErrorResponse(fallback string, err error) *msg.ErrResponseST {
+	if message := data_svc.ExcelMatchReferenceInputMessage(err); message != "" {
+		return msg.ErrResponse(message, err)
+	}
+	return msg.ErrResponse(fallback, err)
 }
 
 func (ctrl *ExcelMatchJobController) CreateUploadSession(c *gin.Context) {
@@ -219,6 +228,15 @@ func (ctrl *ExcelMatchJobController) CompleteUpload(c *gin.Context) {
 	c.JSON(200, msg.SuccessResponse("Excel 分片已合并", &map[string]any{
 		"upload": session,
 	}))
+}
+
+func (ctrl *ExcelMatchJobController) ListUploadHeaders(c *gin.Context) {
+	headers, err := ctrl.service.UploadedMatchHeaders(c.Request.Context(), c.Param("upload_id"), c.Query("sheetName"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, msg.ErrResponse("读取表头失败，请检查上传文件、工作表和首行表头", err))
+		return
+	}
+	c.JSON(http.StatusOK, msg.SuccessResponse("已读取表头", &map[string]any{"headers": headers}))
 }
 
 func (ctrl *ExcelMatchJobController) ListModels(c *gin.Context) {

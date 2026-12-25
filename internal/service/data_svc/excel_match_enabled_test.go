@@ -70,7 +70,7 @@ func TestExcelDisabledRulesPersistWithoutValidation(t *testing.T) {
 		t.Fatalf("all-disabled execution error = %v, want enabled rule required", err)
 	}
 	service := &ExcelMatchJobService{}
-	if _, err := service.createJobFromSource(context.Background(), excelJobSource{}, string(data)); err == nil || !strings.Contains(err.Error(), "至少启用") {
+	if _, err := service.createJobFromSource(context.Background(), excelJobSource{}, string(data), ""); err == nil || !strings.Contains(err.Error(), "至少启用") {
 		t.Fatalf("all-disabled job creation error = %v, want rejection before database access", err)
 	}
 }

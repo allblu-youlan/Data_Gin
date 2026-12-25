@@ -1713,7 +1713,7 @@ func TestExcelUploadAssemblesChunksAndRejectsInvalidID(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("count = %d, want 2", count)
 	}
-	if err := assembleExcelUpload(uploadID, 2); err != nil {
+	if err := assembleExcelUpload(uploadID, 2, excelUploadMergedFile); err != nil {
 		t.Fatalf("assembleExcelUpload failed: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(excelUploadDir(uploadID), excelUploadMergedFile))
