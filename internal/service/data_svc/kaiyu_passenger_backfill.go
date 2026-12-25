@@ -17,7 +17,11 @@ import (
 	"go.uber.org/zap"
 )
 
-const kaiyuBackfillBatchDays = 5
+const (
+	kaiyuBackfillBatchDays         = 5
+	kaiyuBackfillMaxFailureSamples = 5
+	kaiyuBackfillFailureMaxRunes   = 1024
+)
 
 var (
 	ErrKaiyuPassengerBackfillBusy = errors.New("kaiyu passenger: backfill already running")
@@ -49,13 +53,25 @@ type KaiyuPassengerBackfillRequest struct {
 }
 
 type KaiyuPassengerBackfillResult struct {
-	SavedHours         int    `json:"savedHours"`
-	SourceMissingHours int    `json:"sourceMissingHours"`
-	FailedDays         int    `json:"failedDays"`
-	FailedHours        int    `json:"failedHours"`
-	ScannedDays        int    `json:"scannedDays"`
-	RemainingHours     int    `json:"remainingHours"`
-	NextCursor         string `json:"nextCursor"`
+	SavedHours         int                             `json:"savedHours"`
+	SourceMissingHours int                             `json:"sourceMissingHours"`
+	FailedDays         int                             `json:"failedDays"`
+	FailedHours        int                             `json:"failedHours"`
+	ScannedDays        int                             `json:"scannedDays"`
+	RemainingHours     int                             `json:"remainingHours"`
+	NextCursor         string                          `json:"nextCursor"`
+	FailureSamples     []KaiyuPassengerBackfillFailure `json:"-"`
+}
+
+// KaiyuPassengerBackfillFailure contains bounded, credential-redacted diagnostics
+// for internal task logs, never the public backfill response.
+type KaiyuPassengerBackfillFailure struct {
+	Phase     string `json:"phase"`
+	MallID    uint   `json:"mall_id"`
+	Date      string `json:"date"`
+	Hour      string `json:"hour"`
+	Error     string `json:"error"`
+	ErrorCode int    `json:"error_code,omitempty"`
 }
 
 type kaiyuMissingDay struct {
@@ -230,7 +246,7 @@ func fillKaiyuMissingDays(ctx context.Context, groups []kaiyuMissingDay, missing
 		if readErr != nil {
 			result.FailedDays++
 			result.FailedHours += len(group.hours)
-			logKaiyuBackfillDayFailure("provider", group, group.hours[0], readErr)
+			logKaiyuBackfillDayFailure(result, "provider", group, group.hours[0], readErr)
 			cancel()
 			continue
 		}
@@ -247,7 +263,7 @@ func fillKaiyuMissingDays(ctx context.Context, groups []kaiyuMissingDay, missing
 			default:
 				result.FailedHours++
 				if !failedDay {
-					logKaiyuBackfillDayFailure("store", group, hour, err)
+					logKaiyuBackfillDayFailure(result, "store", group, hour, err)
 				}
 				failedDay = true
 			}
@@ -262,19 +278,35 @@ func fillKaiyuMissingDays(ctx context.Context, groups []kaiyuMissingDay, missing
 
 // Keep one diagnostic per failed shop-day. Missing source records are normal
 // during provider delays and do not produce failure logs.
-func logKaiyuBackfillDayFailure(phase string, group kaiyuMissingDay, hour time.Time, err error) {
+func logKaiyuBackfillDayFailure(result *KaiyuPassengerBackfillResult, phase string, group kaiyuMissingDay, hour time.Time, err error) {
+	failure := KaiyuPassengerBackfillFailure{
+		Phase:  phase,
+		MallID: group.mall.MallID,
+		Date:   group.day.Format(time.DateOnly),
+		Hour:   hour.In(kaiyuLocation).Format(time.RFC3339),
+		Error:  providerhttp.RedactText(err.Error()),
+	}
 	fields := []zap.Field{
-		zap.String("phase", phase),
-		zap.Uint("mall_id", group.mall.MallID),
-		zap.String("date", group.day.Format(time.DateOnly)),
+		zap.String("phase", failure.Phase),
+		zap.Uint("mall_id", failure.MallID),
+		zap.String("date", failure.Date),
 		zap.Time("hour", hour),
-		zap.String("error", providerhttp.RedactText(err.Error())),
+		zap.String("error", failure.Error),
 	}
 	var coded interface{ Code() int }
 	if errors.As(err, &coded) {
-		fields = append(fields, zap.Int("error_code", coded.Code()))
+		failure.ErrorCode = coded.Code()
+		fields = append(fields, zap.Int("error_code", failure.ErrorCode))
 	}
 	zap.L().Warn("开域客流补拉门店日期失败", fields...)
+	if len(result.FailureSamples) >= kaiyuBackfillMaxFailureSamples {
+		return
+	}
+	runes := []rune(failure.Error)
+	if len(runes) > kaiyuBackfillFailureMaxRunes {
+		failure.Error = string(runes[:kaiyuBackfillFailureMaxRunes])
+	}
+	result.FailureSamples = append(result.FailureSamples, failure)
 }
 
 func parseKaiyuBackfillCursor(cursor string) (time.Time, uint, error) {

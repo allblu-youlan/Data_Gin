@@ -82,10 +82,25 @@ func RunKaiyuPassengerGapCheck(ctx context.Context, start, end time.Time, backfi
 	if err != nil {
 		return missing, result, err
 	}
-	if result.FailedHours > 0 || result.NextCursor != "" {
-		return missing, result, fmt.Errorf("客流补拉未全部完成：失败 %d 小时，仍缺 %d 小时", result.FailedHours, result.RemainingHours)
+	return missing, result, kaiyuPassengerBackfillCompletionError(result)
+}
+
+func kaiyuPassengerBackfillCompletionError(result *KaiyuPassengerBackfillResult) error {
+	if result.FailedHours == 0 && result.NextCursor == "" {
+		return nil
 	}
-	return missing, result, nil
+	message := fmt.Sprintf("客流补拉未全部完成：失败 %d 小时，来源响应未匹配 %d 小时，仍缺 %d 小时", result.FailedHours, result.SourceMissingHours, result.RemainingHours)
+	// The alert's cause field is shorter than its structured details. Include the
+	// first safe diagnosis here so it survives email truncation.
+	if len(result.FailureSamples) > 0 {
+		failure := result.FailureSamples[0]
+		message += fmt.Sprintf("；首个失败 phase=%s mall_id=%d hour=%s", failure.Phase, failure.MallID, failure.Hour)
+		if failure.ErrorCode != 0 {
+			message += fmt.Sprintf(" error_code=%d", failure.ErrorCode)
+		}
+		message += ": " + failure.Error
+	}
+	return errors.New(message)
 }
 
 func RunKaiyuPassengerSync(ctx context.Context, hour time.Time) (result KaiyuSyncResult, resultErr error) {

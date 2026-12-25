@@ -2,11 +2,14 @@ package data_svc
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/internal/service/auth_svc"
@@ -175,7 +178,7 @@ func TestKaiyuBackfillLogsOneRedactedFailurePerDayAndNoSourceGaps(t *testing.T) 
 	}
 	client := kaiyuBackfillClientFunc(func(_ context.Context, shop string, _ time.Time) ([]kaiyu.HourlyPassenger, error) {
 		if shop == "provider-failure" {
-			return nil, errors.New("upstream request failed token=provider-secret")
+			return nil, fmt.Errorf("upstream request failed token=provider-secret: %w", context.DeadlineExceeded)
 		}
 		if shop == "no-source" {
 			return nil, nil
@@ -183,7 +186,7 @@ func TestKaiyuBackfillLogsOneRedactedFailurePerDayAndNoSourceGaps(t *testing.T) 
 		return []kaiyu.HourlyPassenger{{ShopID: shop, Dateline: "2026-10-28 00:00"}, {ShopID: shop, Dateline: "2026-10-28 01:00"}}, nil
 	})
 	writer := kaiyuBackfillWriterFunc(func(context.Context, model.KaiyuPassengerHourly) error {
-		return errors.New("ORA-01950: no privileges on tablespace 'YL_DBS_TS' password=oracle-secret")
+		return fmt.Errorf("save Kaiyu passenger hour: %w", kaiyuBackfillCodedError{1950, "ORA-01950: no privileges on tablespace 'YL_DBS_TS' password=oracle-secret"})
 	})
 	result, err := fillKaiyuMissingDays(t.Context(), groups, 4, "", 5, client, writer)
 	if err != nil || result.FailedDays != 2 || result.FailedHours != 3 || result.SourceMissingHours != 1 {
@@ -202,5 +205,104 @@ func TestKaiyuBackfillLogsOneRedactedFailurePerDayAndNoSourceGaps(t *testing.T) 
 	}
 	if !strings.Contains(entries[1].ContextMap()["error"].(string), "ORA-01950") {
 		t.Fatal("Oracle diagnosis was lost")
+	}
+	if len(result.FailureSamples) != 2 {
+		t.Fatalf("failure samples=%+v, want one provider and one store failure", result.FailureSamples)
+	}
+	for i, phase := range []string{"provider", "store"} {
+		sample := result.FailureSamples[i]
+		if sample.Phase != phase || sample.MallID != uint(i+1) || sample.Date != "2026-10-28" || sample.Hour != "2026-10-28T00:00:00+08:00" {
+			t.Fatalf("failure location=%+v", sample)
+		}
+		if strings.Contains(sample.Error, "provider-secret") || strings.Contains(sample.Error, "oracle-secret") {
+			t.Fatalf("failure sample contains credentials: %+v", sample)
+		}
+	}
+	if !strings.Contains(result.FailureSamples[0].Error, "context deadline exceeded") || !strings.Contains(result.FailureSamples[1].Error, "ORA-01950") || result.FailureSamples[1].ErrorCode != 1950 {
+		t.Fatalf("failure cause or code lost: %+v", result.FailureSamples)
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(encoded, &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response) != 7 || response["failedHours"] != float64(3) || strings.Contains(string(encoded), "ORA-01950") || strings.Contains(string(encoded), "provider") {
+		t.Fatalf("internal failure diagnosis exposed in HTTP result: %s", encoded)
+	}
+}
+
+type kaiyuBackfillCodedError struct {
+	code    int
+	message string
+}
+
+func (e kaiyuBackfillCodedError) Error() string { return e.message }
+func (e kaiyuBackfillCodedError) Code() int     { return e.code }
+
+func TestKaiyuBackfillCapsFailureSamplesWithoutLosingCountsOrLogs(t *testing.T) {
+	core, logs := observer.New(zap.WarnLevel)
+	restore := zap.ReplaceGlobals(zap.New(core))
+	defer restore()
+	day := time.Date(2026, 10, 28, 0, 0, 0, 0, kaiyuLocation)
+	groups := make([]kaiyuMissingDay, 7)
+	for i := range groups {
+		groups[i] = kaiyuMissingDay{
+			mall:  KaiyuPassengerMallOption{MallID: uint(i + 1), ShopID: fmt.Sprintf("s%d", i+1)},
+			day:   day,
+			hours: []time.Time{day, day.Add(time.Hour)},
+		}
+	}
+	client := kaiyuBackfillClientFunc(func(context.Context, string, time.Time) ([]kaiyu.HourlyPassenger, error) {
+		return nil, errors.New("upstream unavailable")
+	})
+	result, err := fillKaiyuMissingDays(t.Context(), groups, 14, "", 7, client, &kaiyuTestStore{})
+	if err != nil || result.FailedDays != 7 || result.FailedHours != 14 || result.RemainingHours != 14 || result.ScannedDays != 7 || result.SourceMissingHours != 0 || result.SavedHours != 0 || result.NextCursor != "" {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	if len(result.FailureSamples) != 5 || logs.Len() != 7 {
+		t.Fatalf("failure samples=%+v logs=%d", result.FailureSamples, logs.Len())
+	}
+	for i, sample := range result.FailureSamples {
+		if sample.MallID != uint(i+1) || sample.Phase != "provider" {
+			t.Fatalf("failure sample=%+v", sample)
+		}
+	}
+}
+
+func TestKaiyuBackfillFailureSamplesRedactBeforeRuneTruncation(t *testing.T) {
+	day := time.Date(2026, 10, 28, 0, 0, 0, 0, kaiyuLocation)
+	groups := []kaiyuMissingDay{{mall: KaiyuPassengerMallOption{MallID: 1, ShopID: "s1"}, day: day, hours: []time.Time{day}}}
+	for _, tc := range []struct {
+		name    string
+		message string
+		want    string
+	}{
+		{
+			name:    "redaction preserves diagnosis after a long credential",
+			message: strings.Repeat("界", 960) + " token=" + strings.Repeat("test-secret", 200) + " diagnostic-tail",
+			want:    "diagnostic-tail",
+		},
+		{
+			name:    "large multibyte diagnosis is bounded",
+			message: "token=test-secret " + strings.Repeat("界", 2000),
+			want:    "界",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := kaiyuBackfillClientFunc(func(context.Context, string, time.Time) ([]kaiyu.HourlyPassenger, error) {
+				return nil, errors.New(tc.message)
+			})
+			result, err := fillKaiyuMissingDays(t.Context(), groups, 1, "", 1, client, &kaiyuTestStore{})
+			if err != nil || len(result.FailureSamples) != 1 {
+				t.Fatalf("result=%+v err=%v", result, err)
+			}
+			message := result.FailureSamples[0].Error
+			if strings.Contains(message, "test-secret") || !strings.Contains(message, tc.want) || !utf8.ValidString(message) || utf8.RuneCountInString(message) > 1024 {
+				t.Fatalf("invalid failure message: runes=%d message=%q", utf8.RuneCountInString(message), message)
+			}
+		})
 	}
 }
