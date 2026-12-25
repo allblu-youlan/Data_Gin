@@ -11,6 +11,7 @@ type Props = {
   count: number
   expanded: boolean
   models: ExcelMatchModel[]
+  sourceColumns: string[]
   onExpand: () => void
   onToggle: () => void
   onMove: (direction: -1 | 1) => void
@@ -22,9 +23,9 @@ type Props = {
   onFilterRemove: (index: number) => void
 }
 
-const modeLabels = { field: '字段匹配', order_item_sku: '商品 SKU', conditional_write: '条件写入' }
+const modeLabels = { field: '字段匹配', order_item_sku: '商品 SKU', conditional_write: '条件写入', excel_lookup: '跨文件等值匹配', copy_column: '复制列' }
 
-export function ExcelRuleEditor({ step, index, count, expanded, models, onExpand, onToggle, onMove, onRemove, onChange, onModelChange, onFilterChange, onFilterAdd, onFilterRemove }: Props) {
+export function ExcelRuleEditor({ step, index, count, expanded, models, sourceColumns, onExpand, onToggle, onMove, onRemove, onChange, onModelChange, onFilterChange, onFilterAdd, onFilterRemove }: Props) {
   const detailID = useId()
   const enabled = step.enabled !== false
   const complete = isExcelMatchStepComplete(step)
@@ -56,7 +57,7 @@ export function ExcelRuleEditor({ step, index, count, expanded, models, onExpand
         </div>
         <fieldset className={styles.ruleFields} disabled={!enabled} data-step-index={index}>
           <legend className={styles.visuallyHidden}>规则 {index + 1} 配置</legend>
-          <ExcelMatchStepFields step={step} index={index} models={models} onChange={onChange} onModelChange={onModelChange}>
+          <ExcelMatchStepFields step={step} index={index} models={models} sourceColumns={sourceColumns} onChange={onChange} onModelChange={onModelChange}>
             <Field label="规则名称" name={`step_name_${index}`} value={step.name} onChange={(value) => onChange('name', value)} required />
           </ExcelMatchStepFields>
           {step.matchMode === 'order_item_sku' && <p className={styles.modeNote}>优先用规格编码匹配 mProductName 前缀，同时校验销售金额和数量，输出完整 no；规格编码为 15 位或 16 位时跳过。</p>}

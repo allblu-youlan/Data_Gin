@@ -9,6 +9,8 @@ import {
   cloneExcelImportWriteMappings,
   cloneExcelMatchSteps,
   excelMatchSchemePath,
+  excelMatchNeedsReference,
+  excelMatchSourceColumns,
   excelFieldSelectOptions,
   excelModelSelectOptions,
   isExcelMatchStepComplete,
@@ -415,6 +417,76 @@ test('buildExcelExportConfig keeps comparison operators and text values while pr
   assert.deepEqual(config.steps.map((step) => step.conditionOp), ['eq', 'neq', 'eq', 'contains'])
   assert.deepEqual(config.steps.map((step) => step.containsValue), ['001', '', '', '有赞'])
   assert.deepEqual(config.steps.map((step) => step.writeValue), [' 等于 ', '   ', '', ''])
+})
+
+test('cross-workbook lookup restores its mode and column mapping after saving', () => {
+  const config = buildExcelExportConfig({
+    sheetName: '明细',
+    steps: [{
+      ...fallbackStep,
+      matchMode: 'excel_lookup',
+      tableName: '',
+      dbMatchField: '',
+      dbValueField: '',
+      matchExcelColumn: ' 门店编码 ',
+      outputColumnName: ' 区域 ',
+      referenceSheetName: ' 门店档案 ',
+      referenceMatchColumn: ' 编码 ',
+      referenceValueColumn: ' 所属区域 ',
+    }],
+    emptyCellFills: [],
+    exportColumnFormats: [],
+    batchSize: 1000,
+  })
+  const [step] = migrateExcelMatchSteps(JSON.parse(JSON.stringify(config)), fallbackStep)
+
+  assert.equal(step.matchMode, 'excel_lookup')
+  assert.equal(step.matchExcelColumn, '门店编码')
+  assert.equal(step.referenceSheetName, '门店档案')
+  assert.equal(step.referenceMatchColumn, '编码')
+  assert.equal(step.referenceValueColumn, '所属区域')
+  assert.equal(step.outputColumnName, '区域')
+  assert.equal(isExcelMatchStepComplete(step), true)
+  assert.equal(isExcelMatchStepComplete({ ...step, referenceValueColumn: ' ' }), false)
+  assert.equal(excelMatchNeedsReference([step]), true)
+  assert.equal(excelMatchNeedsReference([{ ...step, enabled: false }]), false)
+})
+
+test('copy column rules save their filter and need only the source and output columns', () => {
+  const config = buildExcelExportConfig({
+    sheetName: 'Sheet1',
+    steps: [{
+      ...fallbackStep,
+      matchMode: 'copy_column',
+      tableName: '',
+      dbMatchField: '',
+      dbValueField: '',
+      matchExcelColumn: ' 原金额 ',
+      outputColumnName: ' 结算金额 ',
+      filters: [{ column: ' 订单类型 ', op: 'eq', value: ' 零售 ' }],
+    }],
+    emptyCellFills: [],
+    exportColumnFormats: [],
+    batchSize: 1000,
+  })
+  const [step] = migrateExcelMatchSteps(config, fallbackStep)
+
+  assert.equal(step.matchMode, 'copy_column')
+  assert.equal(step.matchExcelColumn, '原金额')
+  assert.equal(step.outputColumnName, '结算金额')
+  assert.deepEqual(step.filters, [{ column: '订单类型', op: 'eq', value: '零售' }])
+  assert.equal(isExcelMatchStepComplete(step), true)
+  assert.equal(isExcelMatchStepComplete({ ...step, outputColumnName: '' }), false)
+})
+
+test('source column choices combine main worksheet headers with earlier enabled outputs', () => {
+  const priorSteps = [
+    { outputColumnName: ' 区域 ' },
+    { outputColumnName: '订单号' },
+    { outputColumnName: '停用结果', enabled: false },
+    { outputColumnName: ' ' },
+  ]
+  assert.deepEqual(excelMatchSourceColumns(['订单号', '编码'], priorSteps), ['订单号', '编码', '区域'])
 })
 
 test('buildExcelExportConfig trims and keeps empty cell fill rules', () => {

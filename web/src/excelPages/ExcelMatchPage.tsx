@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { Database, Download, FileJson, ListChecks, RefreshCcw, Search, Upload } from 'lucide-react'
 import type { ClientResponse } from '../api/client'
 import { Dialog, Drawer, FeedbackState, FilterToolbar, PageCanvas, PageHeader, PaginationControls, Section } from '../ui'
-import { bojunImportWriteConfirmation, bojunImportWriteFieldOptions, buildExcelExportConfig, cloneExcelEmptyCellFills, cloneExcelImportWriteMappings, cloneExcelMatchSteps, excelMatchSchemePath, selectExcelMatchStepModel, type ExcelMatchFilterConfig, type ExcelEmptyCellFillConfig, type ExcelImportWriteMappingConfig, type ExcelMatchModel, type ExcelMatchStepConfig } from '../excelMatchConfig'
+import { bojunImportWriteConfirmation, bojunImportWriteFieldOptions, buildExcelExportConfig, cloneExcelEmptyCellFills, cloneExcelImportWriteMappings, cloneExcelMatchSteps, excelMatchNeedsReference, excelMatchSchemePath, excelMatchSourceColumns, selectExcelMatchStepModel, type ExcelMatchFilterConfig, type ExcelEmptyCellFillConfig, type ExcelImportWriteMappingConfig, type ExcelMatchModel, type ExcelMatchStepConfig } from '../excelMatchConfig'
 import { bojunMatchFieldOptions, canDownloadExcelJob, defaultExcelExportScheme, defaultExcelImportScheme, excelJobStatusLabel, exportSchemeDefaults, filterSensitiveExcelModels, formValue, importSchemeDefaults, parseExportColumnFormats, readDataField, readObject, type ExcelDialogMode, type ExcelExportSchemeConfig, type ExcelImportSchemeConfig, type ExcelMatchJob, type ExcelMatchPreviewResult, type ExcelMatchScheme, type PendingSchemeSave } from './excelPageSupport'
 import { ExcelJobDetailContent, ExcelJobHistoryTable, ExcelMatchPreviewPanel, ExcelSchemeList, Field, Metric, SelectFilter } from './ExcelMatchPageParts'
 import { buildExcelUploadPayload, useExcelUploads, type ExcelPageClient } from './useExcelUploads'
@@ -35,6 +35,9 @@ export function ExcelMatchPage({
 }) {
   const jobs = useExcelJobs({ section, client, token, refreshVersion, setLoading, setResult })
   const [selectedExportFiles, setSelectedExportFiles] = useState<File[]>([])
+  const [selectedReferenceFiles, setSelectedReferenceFiles] = useState<File[]>([])
+  const [exportHeaders, setExportHeaders] = useState<string[]>([])
+  const [readingExportHeaders, setReadingExportHeaders] = useState(false)
   const [selectedImportFileName, setSelectedImportFileName] = useState('')
   const [selectedClearFileName, setSelectedClearFileName] = useState('')
   const [excelDialog, setExcelDialog] = useState<ExcelDialogMode | null>(null)
@@ -73,11 +76,14 @@ export function ExcelMatchPage({
       .find((scheme) => scheme.name === pendingSchemeSave.name.trim()) ?? null
     : null
   const enabledStepCount = exportSteps.filter((step) => step.enabled !== false).length
-  const usesExcelModels = exportSteps.some((step) => step.enabled !== false && step.matchMode !== 'conditional_write')
+  const usesExcelModels = exportSteps.some((step) => step.enabled !== false && (step.matchMode === 'field' || step.matchMode === 'order_item_sku'))
+  const needsReferenceFile = excelMatchNeedsReference(exportSteps)
   const requestErrorMessage = (response: ClientResponse, fallback: string) => response.error?.message || fallback
 
   function resetExcelDialogFiles() {
     setSelectedExportFiles([])
+    setSelectedReferenceFiles([])
+    setExportHeaders([])
     setSelectedImportFileName('')
     setSelectedClearFileName('')
     setPreviewResult(null)
@@ -386,7 +392,10 @@ export function ExcelMatchPage({
       setExportFormKey((value) => value + 1)
       setPreviewResult(null)
       setSelectedExportFiles([])
+      setSelectedReferenceFiles([])
+      setExportHeaders([])
       clearUploadRef('export')
+      clearUploadRef('export-reference')
       return
     }
     const scheme = exportSchemes.find((item) => String(item.id) === schemeID)
@@ -398,7 +407,10 @@ export function ExcelMatchPage({
     setExportFormKey((value) => value + 1)
     setPreviewResult(null)
     setSelectedExportFiles([])
+    setSelectedReferenceFiles([])
+    setExportHeaders([])
     clearUploadRef('export')
+    clearUploadRef('export-reference')
   }
 
   function applyImportScheme(schemeID: string) {
@@ -421,6 +433,32 @@ export function ExcelMatchPage({
     clearUploadRef('import')
   }
 
+  async function readExportHeaders(form: HTMLFormElement) {
+    const file = selectedExportFiles[0]
+    if (!file?.size || readingExportHeaders) return
+    const sheet = formValue(new FormData(form), 'sheetName').trim() || 'Sheet1'
+    setReadingExportHeaders(true)
+    setLoading(true)
+    try {
+      const uploadId = await ensureExcelUpload('export', file)
+      const result = await client(`/v1/excel-match-jobs/uploads/${encodeURIComponent(uploadId)}/headers?sheetName=${encodeURIComponent(sheet)}`, {
+        method: 'GET',
+        showResult: false,
+        silentLoading: true,
+        acceptSafeErrorMessage: true,
+      })
+      if (!result.ok) throw new Error(requestErrorMessage(result, '读取主 Excel 表头失败。'))
+      const headers = readDataField(result.data, 'headers')
+      if (!Array.isArray(headers)) throw new Error('读取主 Excel 表头失败。')
+      if (form.isConnected) setExportHeaders(headers.filter((header): header is string => typeof header === 'string' && header.trim() !== ''))
+    } catch (cause) {
+      setResult({ ok: false, status: 0, data: { message: cause instanceof Error ? cause.message : '读取主 Excel 表头失败。' } })
+    } finally {
+      setReadingExportHeaders(false)
+      setLoading(false)
+    }
+  }
+
   async function createExportJob(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!validateExportForm(event.currentTarget, true)) return
@@ -434,13 +472,15 @@ export function ExcelMatchPage({
     setLoading(true)
     try {
       const uploadIds = await ensureExcelUploads('export', files)
-      const payload = buildExcelUploadPayload(uploadIds, buildExportConfig(form))
+      const referenceUploadId = needsReferenceFile ? await ensureExcelUpload('export-reference', selectedReferenceFiles[0], '参考文件 · ') : undefined
+      const payload = buildExcelUploadPayload(uploadIds, buildExportConfig(form), referenceUploadId)
       const nextResult = await client('/v1/excel-match-jobs', {
         method: 'POST',
         body: payload,
         showResult: false,
         silentLoading: true,
         retry: false,
+        acceptSafeErrorMessage: true,
         timeoutMs: 120_000,
       })
       if (nextResult.ok) {
@@ -448,8 +488,8 @@ export function ExcelMatchPage({
       } else {
         setResult(nextResult)
       }
-    } catch {
-      setResult({ ok: false, status: 0, data: { message: '创建 Excel 导出任务失败，请稍后重试。' } })
+    } catch (cause) {
+      setResult({ ok: false, status: 0, data: { message: cause instanceof Error ? cause.message : '创建 Excel 导出任务失败，请稍后重试。' } })
     } finally {
       setLoading(false)
     }
@@ -467,21 +507,23 @@ export function ExcelMatchPage({
     setLoading(true)
     try {
       const uploadId = await ensureExcelUpload('export', file)
-      const payload = buildExcelUploadPayload(uploadId, buildExportConfig(form))
+      const referenceUploadId = needsReferenceFile ? await ensureExcelUpload('export-reference', selectedReferenceFiles[0], '参考文件 · ') : undefined
+      const payload = buildExcelUploadPayload(uploadId, buildExportConfig(form), referenceUploadId)
       const nextResult = await client('/v1/excel-match-jobs/preview', {
         method: 'POST',
         body: payload,
         showResult: false,
         silentLoading: true,
         retry: false,
+        acceptSafeErrorMessage: true,
         timeoutMs: 120_000,
       })
       setResult({ ok: nextResult.ok, status: nextResult.status, data: { message: nextResult.ok ? `Excel 匹配预览已更新${selectedExportFiles.length > 1 ? `，仅预览第 1 个文件（共 ${selectedExportFiles.length} 个）` : ''}。` : requestErrorMessage(nextResult, '预览 Excel 匹配失败。') }, error: nextResult.error })
       if (nextResult.ok) {
         setPreviewResult(readObject<ExcelMatchPreviewResult>(nextResult, 'preview'))
       }
-    } catch {
-      setResult({ ok: false, status: 0, data: { message: '预览 Excel 匹配失败，请稍后重试。' } })
+    } catch (cause) {
+      setResult({ ok: false, status: 0, data: { message: cause instanceof Error ? cause.message : '预览 Excel 匹配失败，请稍后重试。' } })
     } finally {
       setLoading(false)
     }
@@ -633,20 +675,56 @@ export function ExcelMatchPage({
       return false
     }
     const invalid = form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input:invalid, select:invalid, textarea:invalid')
-    if (!invalid) return true
-    const fieldset = invalid.closest<HTMLFieldSetElement>('[data-step-index]')
-    if (fieldset) setExpandedStep(Number(fieldset.dataset.stepIndex))
-    const details = invalid.closest('details')
-    if (details) details.open = true
-    requestAnimationFrame(() => invalid.reportValidity())
-    return false
+    if (invalid) {
+      const fieldset = invalid.closest<HTMLFieldSetElement>('[data-step-index]')
+      if (fieldset) setExpandedStep(Number(fieldset.dataset.stepIndex))
+      const details = invalid.closest('details')
+      if (details) details.open = true
+      requestAnimationFrame(() => invalid.reportValidity())
+      return false
+    }
+    if (forExecution && needsReferenceFile && !selectedReferenceFiles[0]?.size) {
+      setResult({ ok: false, status: 0, data: '请为跨文件等值匹配选择一个有效的 .xlsx 或 .csv 参考文件。' })
+      form.querySelector<HTMLInputElement>('input[name="referenceFile"]')?.focus()
+      return false
+    }
+    return true
   }
 
   function renderExportMatchForm(inDialog = false) {
     return (
       <form className={`${styles.uploadForm} ${styles.schemeForm}`} id={inDialog ? undefined : "excel-match"} onSubmit={createExportJob} noValidate onChange={() => setPreviewResult(null)} key={exportFormKey}>
-        <div className={styles.schemeToolbar}><ExcelFileSelection label="Excel 文件" files={selectedExportFiles} disabled={loading} onChange={files => { setSelectedExportFiles(files); clearUploadRef('export'); setPreviewResult(null) }} /><Field label="Sheet" name="sheetName" defaultValue={exportDefaults.sheetName} /><div className={styles.schemeToolbarActions}><button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) beginSchemeSave(form, 'export_match', selectedExportSchemeID ? 'current' : 'new') }} disabled={loading}>保存方案</button>{inDialog && <button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) void previewExportJob(form) }} disabled={loading}><FileJson aria-hidden="true" />预览匹配</button>}<button className={styles.primary} type="submit" disabled={loading}><Upload aria-hidden="true" />创建导出任务</button></div></div>
+        <div className={styles.schemeToolbar}>
+          <ExcelFileSelection label="Excel 文件" files={selectedExportFiles} disabled={loading} onChange={files => {
+            setSelectedExportFiles(files)
+            setExportHeaders([])
+            clearUploadRef('export')
+            setPreviewResult(null)
+          }} />
+          <Field label="Sheet" name="sheetName" defaultValue={exportDefaults.sheetName} disabled={readingExportHeaders} onChange={() => setExportHeaders([])} />
+          <div className={styles.schemeToolbarActions}>
+            <button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form) void readExportHeaders(form) }} disabled={loading || !selectedExportFiles[0]?.size}>{readingExportHeaders ? '读取中…' : '读取表头'}</button>
+            <button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) beginSchemeSave(form, 'export_match', selectedExportSchemeID ? 'current' : 'new') }} disabled={loading}>保存方案</button>
+            {inDialog && <button type="button" onClick={(event) => { const form = event.currentTarget.form; if (form && validateExportForm(form)) void previewExportJob(form) }} disabled={loading}><FileJson aria-hidden="true" />预览匹配</button>}
+            <button className={styles.primary} type="submit" disabled={loading}><Upload aria-hidden="true" />创建导出任务</button>
+          </div>
+        </div>
         <p className={styles.modeNote}>全部文件共用当前方案和 Sheet 名称，按选择顺序处理。预览仅检查第 1 个文件；创建任务会提交全部已选文件{selectedExportFiles.length > 0 ? `（${selectedExportFiles.length} 个）` : ''}。</p>
+        {exportHeaders.length > 0 && <p className={styles.modeNote} role="status">已读取第一个 Excel 文件的 {exportHeaders.length} 个表头，可在复制列和跨文件等值匹配规则中选用。</p>}
+        {needsReferenceFile && <ExcelFileSelection
+          label="参考文件"
+          name="referenceFile"
+          files={selectedReferenceFiles}
+          disabled={loading}
+          multiple={false}
+          allowCSV
+          hint="所有跨文件等值匹配规则共用这份参考文件。UTF-8 CSV 从第一行读取表头。参考工作表设置仅用于 .xlsx。"
+          onChange={files => {
+            setSelectedReferenceFiles(files)
+            clearUploadRef('export-reference')
+            setPreviewResult(null)
+          }}
+        />}
         <div className={styles.stepEditor}>
           <div className={styles.stepEditorTitle}><div><strong>匹配规则 <span className={styles.ruleCount}>{enabledStepCount} / {exportSteps.length} 已启用</span></strong><span>按顺序执行，点击规则展开详情；停用后保留配置。</span></div><button type="button" onClick={addExportStep} disabled={exportSteps.length >= 20}>添加规则</button></div>
           {enabledStepCount === 0 && <p className={styles.modeNote} role="status">当前没有启用的规则。可保存方案，预览和导出前请至少启用一条规则。</p>}
@@ -657,6 +735,7 @@ export function ExcelMatchPage({
             <ExcelRuleEditor
               key={`${exportFormKey}-${index}`}
               step={step} index={index} count={exportSteps.length} models={excelModels}
+              sourceColumns={excelMatchSourceColumns(exportHeaders, exportSteps.slice(0, index))}
               expanded={expandedStep === index}
               onExpand={() => setExpandedStep((current) => current === index ? null : index)}
               onToggle={() => { setPreviewResult(null); setExportSteps((current) => current.map((item, i) => i === index ? { ...item, enabled: item.enabled === false } : item)) }}

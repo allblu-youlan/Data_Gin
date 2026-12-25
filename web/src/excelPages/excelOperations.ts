@@ -60,12 +60,26 @@ export function workflowSourceIssue(step: WorkflowStep, index: number, steps: re
  return undefined
 }
 
-export function workflowUploadIssues(steps: readonly WorkflowStep[], filesByStep: Readonly<Record<string, readonly Pick<File, 'size'>[]>>): string[] {
- return steps.flatMap((step, index) => {
-  if (!operationNeedsExcel(step.operation) || step.source === 'previous') return []
-  const files = filesByStep[step.id || ''] ?? []
-  return !files.length || files.some(file => file.size === 0) ? [`请为第 ${index + 1} 步“${operationLabels[step.operation]}”独立选择有效的 .xlsx 文件。`] : []
+type WorkflowFileSelections = Readonly<Record<string, readonly Pick<File, 'size'>[]>>
+
+export function workflowUploadIssues(steps: readonly WorkflowStep[], filesByStep: WorkflowFileSelections, reference?: {
+ requiredStepIDs: ReadonlySet<string>
+ filesByStep: WorkflowFileSelections
+}): string[] {
+ const issues: string[] = []
+ steps.forEach((step, index) => {
+  const id = step.id || ''
+  if (operationNeedsExcel(step.operation) && step.source !== 'previous') {
+   const files = filesByStep[id] ?? []
+   if (!files.length || files.some(file => file.size === 0)) {
+    issues.push(`请为第 ${index + 1} 步“${operationLabels[step.operation]}”独立选择有效的 .xlsx 文件。`)
+   }
+  }
+  if (reference?.requiredStepIDs.has(id) && !reference.filesByStep[id]?.[0]?.size) {
+   issues.push(`请为第 ${index + 1} 步选择一个有效的 .xlsx 或 .csv 参考文件。`)
+  }
  })
+ return issues
 }
 
 export function workflowNeedsUploads(steps: WorkflowStep[]): boolean {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Download, RefreshCcw } from 'lucide-react'
 import { DataTable, StatusTag } from '../ui'
 import { OracleImportProgressPanel } from './OracleImportProgressPanel'
@@ -111,12 +111,13 @@ function excelJobStatusTone(status: string): 'neutral' | 'success' | 'warning' |
 function isOracleExportStreaming(job: ExcelMatchJob) { return excelJobOperation(job) === 'oracle_export' && job.status === 'running' && job.total_rows === 0 }
 export function Metric({ label, value }: { label: string; value: ReactNode }) { return <div className={styles.metric}><span>{label}</span><strong>{value}</strong></div> }
 export function EmptyState({ text }: { text: string }) { return <div className={styles.emptyState}>{text}</div> }
-export function Field({ label, name, defaultValue = '', type = 'text', value, onChange, required = false, pattern }: { label: string; name: string; defaultValue?: string; type?: string; value?: string; onChange?: (value: string) => void; required?: boolean; pattern?: string }) { return <label>{label}<input name={name} defaultValue={value === undefined ? defaultValue : undefined} value={value} type={type} required={required} pattern={pattern} onChange={onChange ? (event) => onChange(event.currentTarget.value) : undefined} /></label> }
+export function Field({ label, name, defaultValue = '', type = 'text', value, onChange, required = false, pattern, list, disabled }: { label: string; name: string; defaultValue?: string; type?: string; value?: string; onChange?: (value: string) => void; required?: boolean; pattern?: string; list?: string; disabled?: boolean }) { return <label>{label}<input name={name} defaultValue={value === undefined ? defaultValue : undefined} value={value} type={type} required={required} pattern={pattern} list={list} disabled={disabled} onChange={onChange ? (event) => onChange(event.currentTarget.value) : undefined} /></label> }
 
-export function ExcelMatchStepFields({ step, index, models, onChange, onModelChange, children }: {
+export function ExcelMatchStepFields({ step, index, models, sourceColumns, onChange, onModelChange, children }: {
   step: ExcelMatchStepConfig
   index: number
   models: ExcelMatchModel[]
+  sourceColumns: string[]
   onChange: (key: Exclude<keyof ExcelMatchStepConfig, 'filters' | 'enabled'>, value: string) => void
   onModelChange: (value: string) => void
   children?: ReactNode
@@ -124,6 +125,13 @@ export function ExcelMatchStepFields({ step, index, models, onChange, onModelCha
   const conditionalWrite = step.matchMode === 'conditional_write'
   const comparisonValueRequired = step.conditionOp === 'contains'
   const orderItemSku = step.matchMode === 'order_item_sku'
+  const excelLookup = step.matchMode === 'excel_lookup'
+  const copyColumn = step.matchMode === 'copy_column'
+  const sourceListID = useId()
+  const showSourceChoices = (excelLookup || copyColumn) && sourceColumns.length > 0
+  const databaseLookup = step.matchMode === 'field' || orderItemSku
+  const sourceLabel = conditionalWrite ? '判断 Excel 列' : orderItemSku ? '订单号 Excel 列' : excelLookup ? '主 Excel 匹配列' : copyColumn ? '来源列' : 'Excel 输入列'
+  const outputLabel = conditionalWrite || excelLookup ? '写入目标列（已有或新增）' : orderItemSku ? 'SKU 输出列' : copyColumn ? '新列名称' : '追加输出列'
   return <>
     <div className={styles.stepFields}>
       {children}
@@ -133,12 +141,14 @@ export function ExcelMatchStepFields({ step, index, models, onChange, onModelCha
           <option value="field">普通字段匹配</option>
           <option value="order_item_sku">订单商品 SKU 匹配</option>
           <option value="conditional_write">条件写入固定值</option>
+          <option value="excel_lookup">跨文件等值匹配</option>
+          <option value="copy_column">复制列</option>
         </select>
       </label>
-      {!conditionalWrite && <ExcelModelSelector name={`step_table_${index}`} models={models} value={step.tableName} onChange={onModelChange} />}
-      <Field label={conditionalWrite ? '判断 Excel 列' : orderItemSku ? '订单号 Excel 列' : 'Excel 输入列'} name={`step_excel_${index}`} value={step.matchExcelColumn} onChange={(value) => onChange('matchExcelColumn', value)} required />
-      {conditionalWrite
-        ? <>
+      {databaseLookup && <ExcelModelSelector name={`step_table_${index}`} models={models} value={step.tableName} onChange={onModelChange} />}
+      <Field label={sourceLabel} name={`step_excel_${index}`} value={step.matchExcelColumn} list={showSourceChoices ? sourceListID : undefined} onChange={(value) => onChange('matchExcelColumn', value)} required />
+      {showSourceChoices && <datalist id={sourceListID}>{sourceColumns.map(column => <option key={column} value={column} />)}</datalist>}
+      {conditionalWrite && <>
             <label>
               判断方式
               <select name={`step_condition_op_${index}`} value={step.conditionOp} onChange={(event) => onChange('conditionOp', event.currentTarget.value)}>
@@ -148,12 +158,17 @@ export function ExcelMatchStepFields({ step, index, models, onChange, onModelCha
               </select>
             </label>
             <Field label={comparisonValueRequired ? '比较值' : '比较值（留空表示空值）'} name={`step_contains_${index}`} value={step.containsValue} onChange={(value) => onChange('containsValue', value)} required={comparisonValueRequired} pattern={comparisonValueRequired ? '.*\\S.*' : undefined} />
-          </>
-        : <>
+          </>}
+      {databaseLookup && <>
             <ExcelModelFieldSelector label={orderItemSku ? '数据库订单号字段' : '匹配模型字段'} name={`step_match_${index}`} models={models} tableName={step.tableName} value={step.dbMatchField} onChange={(value) => onChange('dbMatchField', value)} />
             <ExcelModelFieldSelector label={orderItemSku ? '数据库购物明细字段' : '取值模型字段'} name={`step_value_${index}`} models={models} tableName={step.tableName} value={step.dbValueField} onChange={(value) => onChange('dbValueField', value)} />
           </>}
-      <Field label={conditionalWrite ? '写入目标列（已有或新增）' : orderItemSku ? 'SKU 输出列' : '追加输出列'} name={`step_output_${index}`} value={step.outputColumnName} onChange={(value) => onChange('outputColumnName', value)} required />
+      {excelLookup && <>
+        <Field label="参考工作表（默认 Sheet1）" name={`step_reference_sheet_${index}`} value={step.referenceSheetName ?? ''} onChange={(value) => onChange('referenceSheetName', value)} />
+        <Field label="参考匹配列" name={`step_reference_match_${index}`} value={step.referenceMatchColumn ?? ''} onChange={(value) => onChange('referenceMatchColumn', value)} required />
+        <Field label="参考取值列" name={`step_reference_value_${index}`} value={step.referenceValueColumn ?? ''} onChange={(value) => onChange('referenceValueColumn', value)} required />
+      </>}
+      <Field label={outputLabel} name={`step_output_${index}`} value={step.outputColumnName} onChange={(value) => onChange('outputColumnName', value)} required />
       {conditionalWrite && <Field label="写入值（留空则清空）" name={`step_write_${index}`} value={step.writeValue} onChange={(value) => onChange('writeValue', value)} />}
       {orderItemSku && <>
         <Field label="规格编码 Excel 列" name={`step_spec_${index}`} value={step.specExcelColumn} onChange={(value) => onChange('specExcelColumn', value)} required />
@@ -162,6 +177,8 @@ export function ExcelMatchStepFields({ step, index, models, onChange, onModelCha
       </>}
     </div>
     {conditionalWrite && <p className={styles.modeNote}>先通过本步骤筛选，再按所选方式判断指定列；成立时给同一行目标列写入固定值，未命中保留原值。比较时去除首尾空白，按文本判断（例如 001 与 1 不相等）；等于、不等于的比较值留空表示空值。目标列存在则复用并覆盖，不存在则新增。步骤按序执行，可重复写入同一列，后续步骤读取前面修改后的值，后命中覆盖前值。写入值留空会清空，空格原样保留。</p>}
+    {excelLookup && <p className={styles.modeNote}>两列的值去掉首尾空白后按文本比较。匹配成功时，将参考行的取值写入结果中的目标列。未匹配的行保留原值。</p>}
+    {copyColumn && <p className={styles.modeNote}>通过筛选的行会将来源列的值复制到新列，可使用前面规则生成的列作为来源。</p>}
   </>
 }
 

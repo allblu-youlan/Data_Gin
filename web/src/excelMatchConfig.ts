@@ -31,7 +31,7 @@ export type ExcelImportWriteMappingConfig = {
   writeExcelColumn: string
 }
 
-export type ExcelMatchMode = 'field' | 'order_item_sku' | 'conditional_write'
+export type ExcelMatchMode = 'field' | 'order_item_sku' | 'conditional_write' | 'excel_lookup' | 'copy_column'
 export type ExcelMatchConditionOp = 'contains' | 'eq' | 'neq'
 
 export type ExcelMatchStepConfig = {
@@ -50,6 +50,9 @@ export type ExcelMatchStepConfig = {
   specExcelColumn: string
   priceExcelColumn: string
   qtyExcelColumn: string
+  referenceSheetName?: string
+  referenceMatchColumn?: string
+  referenceValueColumn?: string
 }
 
 export type ExcelMatchModelField = {
@@ -120,7 +123,7 @@ type ExcelImportSchemeSource = {
 }
 
 function normalizeMatchMode(value: unknown): ExcelMatchMode {
-  return value === 'order_item_sku' || value === 'conditional_write' ? value : 'field'
+  return value === 'order_item_sku' || value === 'conditional_write' || value === 'excel_lookup' || value === 'copy_column' ? value : 'field'
 }
 
 function normalizeConditionOp(value: unknown): ExcelMatchConditionOp {
@@ -130,8 +133,19 @@ function normalizeConditionOp(value: unknown): ExcelMatchConditionOp {
 export function isExcelMatchStepComplete(step: ExcelMatchStepConfig) {
   if (!step.name.trim() || !step.matchExcelColumn.trim() || !step.outputColumnName.trim()) return false
   if (step.matchMode === 'conditional_write') return normalizeConditionOp(step.conditionOp) !== 'contains' || Boolean(step.containsValue.trim())
+  if (step.matchMode === 'excel_lookup') return Boolean(step.referenceMatchColumn?.trim() && step.referenceValueColumn?.trim())
+  if (step.matchMode === 'copy_column') return true
   if (!step.tableName.trim() || !step.dbMatchField.trim() || !step.dbValueField.trim()) return false
   return step.matchMode !== 'order_item_sku' || Boolean(step.specExcelColumn.trim() && step.priceExcelColumn.trim() && step.qtyExcelColumn.trim())
+}
+
+export function excelMatchNeedsReference(steps?: readonly Pick<ExcelMatchStepConfig, 'enabled' | 'matchMode'>[]) {
+  return steps?.some((step) => step.enabled !== false && step.matchMode === 'excel_lookup') ?? false
+}
+
+export function excelMatchSourceColumns(headers: readonly string[], priorSteps: readonly Pick<ExcelMatchStepConfig, 'enabled' | 'outputColumnName'>[]) {
+  const previousOutputs = priorSteps.filter((step) => step.enabled !== false).map((step) => step.outputColumnName.trim()).filter(Boolean)
+  return [...new Set([...headers, ...previousOutputs])]
 }
 
 type ExcelExportConfigInput = {
@@ -258,6 +272,11 @@ export function migrateExcelMatchSteps(config: ExcelMatchSchemeSource, fallbackS
         specExcelColumn: step.specExcelColumn ?? '',
         priceExcelColumn: step.priceExcelColumn ?? '',
         qtyExcelColumn: step.qtyExcelColumn ?? '',
+        ...(step.matchMode === 'excel_lookup' && {
+          referenceSheetName: step.referenceSheetName ?? '',
+          referenceMatchColumn: step.referenceMatchColumn ?? '',
+          referenceValueColumn: step.referenceValueColumn ?? '',
+        }),
       }))
     : [{
         enabled: true,
@@ -321,6 +340,11 @@ export function buildExcelExportConfig(input: ExcelExportConfigInput) {
       specExcelColumn: step.specExcelColumn.trim(),
       priceExcelColumn: step.priceExcelColumn.trim(),
       qtyExcelColumn: step.qtyExcelColumn.trim(),
+      ...(step.matchMode === 'excel_lookup' && {
+        referenceSheetName: step.referenceSheetName?.trim() || 'Sheet1',
+        referenceMatchColumn: step.referenceMatchColumn?.trim() ?? '',
+        referenceValueColumn: step.referenceValueColumn?.trim() ?? '',
+      }),
     })),
     emptyCellFills: cloneExcelEmptyCellFills(input.emptyCellFills)
       .map((fill) => ({

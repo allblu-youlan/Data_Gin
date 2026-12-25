@@ -136,6 +136,18 @@ test('each upload step needs its own files and keeps ownership after reordering'
  assert.match(workflowUploadIssues(steps, { ...files, write: [{ size: 0 }] }).join(' '), /第 2 步/)
 })
 
+test('a cross-workbook match needs its reference upload even when its primary input is a prior result', () => {
+ const steps = [
+  { id: 'first', operation: 'export_match', schemeId: 1, source: 'upload' },
+  { id: 'lookup', operation: 'export_match', schemeId: 2, source: 'previous', sourceStepId: 'first' },
+ ]
+ const primary = { first: [{ size: 25 }] }
+ const requiredStepIDs = new Set(['lookup'])
+ assert.match(workflowUploadIssues(steps, primary, { requiredStepIDs, filesByStep: {} }).join(' '), /第 2 步.*参考文件/)
+ assert.deepEqual(workflowUploadIssues(steps, primary, { requiredStepIDs, filesByStep: { lookup: [{ size: 30 }] } }), [])
+ assert.match(workflowUploadIssues(steps, primary, { requiredStepIDs, filesByStep: { lookup: [{ size: 0 }] } }).join(' '), /第 2 步.*参考文件/)
+})
+
 const procedure = { owner: 'YL_DBS', packageName: '', name: 'ADS_SALES_PRODUCT_REPORT_UPDATE_V3', overload: '', argumentCount: 4 }
 const procedureConfig = { operation: 'oracle_procedure', owner: procedure.owner, packageName: '', procedureName: procedure.name, parameters: [], success: { operator: 'eq', parameter: '', value: '' } }
 const procedureArguments = [

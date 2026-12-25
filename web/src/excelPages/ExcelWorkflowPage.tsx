@@ -5,12 +5,13 @@ import { Badge } from '@/components/ui/badge'
 import { Drawer, FeedbackState } from '../ui'
 import { ExcelEditor, ExcelWorkspace, ExcelWorkspacePage } from './ExcelWorkspace'
 import type { ClientResponse } from '../api/client'
+import { excelMatchNeedsReference } from '../excelMatchConfig'
 import { SelectField, TextField } from './OperationField'
 import { WorkflowRunPanel } from './WorkflowRunPanel'
 import { ExcelFileSelection } from './ExcelFileSelection'
 import { useExcelJobs } from './useExcelJobs'
 import { useExcelUploads, type ExcelPageClient } from './useExcelUploads'
-import { readList, readObject } from './excelPageSupport'
+import { readList, readObject, type ExcelMatchSchemeConfig } from './excelPageSupport'
 import { defaultWorkflowSteps, newWorkflowStep, operationLabels, operationNeedsExcel, operationPaths, prepareWorkflowSteps, workflowIssues, workflowSourceIssue, workflowUploadIssues, type ExcelOperation, type OperationScheme, type WorkflowConfig, type WorkflowEditorStep } from './excelOperations'
 import styles from './ExcelOperations.module.css'
 
@@ -26,6 +27,7 @@ export function ExcelWorkflowPage({ client, token, permissions, refreshVersion, 
  const [steps, setSteps] = useState<WorkflowEditorStep[]>(defaultWorkflowSteps)
  const [addOperation, setAddOperation] = useState<ExcelOperation>('oracle_procedure')
  const [filesByStep, setFilesByStep] = useState<Record<string, File[]>>({})
+ const [referenceFilesByStep, setReferenceFilesByStep] = useState<Record<string, File[]>>({})
  const [busy, setBusy] = useState(false)
  const [reading, setReading] = useState(true)
  const [catalogError, setCatalogError] = useState('')
@@ -56,20 +58,28 @@ export function ExcelWorkflowPage({ client, token, permissions, refreshVersion, 
  useEffect(() => { const request = new AbortController(); void load(request.signal); return () => request.abort() }, [load, refreshVersion])
  const issues = workflowIssues(steps)
  const invalidSource = steps.some((step, index) => Boolean(workflowSourceIssue(step, index, steps)))
+ const referenceStepIDs = new Set(steps.filter(step => {
+  if (step.operation !== 'export_match') return false
+  const scheme = catalog.export_match.find(item => item.id === step.schemeId)
+  const config = scheme?.config as ExcelMatchSchemeConfig | undefined
+  return excelMatchNeedsReference(config?.steps)
+ }).map(step => step.id))
  steps.forEach((step, i) => { if (step.schemeId && !catalog[step.operation].some(scheme => scheme.id === step.schemeId)) issues.push(`第 ${i + 1} 步的方法已不可用，请重新选择。`) })
  function update(id: string, value: Partial<Omit<WorkflowEditorStep, 'id'>>) { setSteps(current => current.map(step => step.id === id ? { ...step, ...value } : step)) }
  function move(index: number, offset: number) { setSteps(current => { const next = [...current]; [next[index], next[index + offset]] = [next[index + offset], next[index]]; return next }) }
  function removeStep(id: string) {
   setSteps(current => current.filter(step => step.id !== id))
   setFilesByStep(current => { const next = { ...current }; delete next[id]; return next })
+  setReferenceFilesByStep(current => { const next = { ...current }; delete next[id]; return next })
   uploads.clearUploadRef(`workflow:${id}`)
+  uploads.clearUploadRef(`workflow-reference:${id}`)
  }
  function select(id: number) {
   const workflow = workflows.find(item => item.id === id)
   setLibraryOpen(false)
   setSelected(id); setName(workflow?.name || '')
   setSteps(workflow ? prepareWorkflowSteps(workflow.config.steps) : defaultWorkflowSteps())
-  setFilesByStep({}); uploads.resetUploads(); setError(''); setMessage(''); setShowIssues(false)
+  setFilesByStep({}); setReferenceFilesByStep({}); uploads.resetUploads(); setError(''); setMessage(''); setShowIssues(false)
  }
  async function save() {
   setShowIssues(true)
@@ -98,18 +108,22 @@ export function ExcelWorkflowPage({ client, token, permissions, refreshVersion, 
   if (busy || running) return
   setShowIssues(true)
   if (!canExecute || (hasWriteStep && !canManage)) { setError(hasWriteStep ? '包含 Excel 写入的流程需要 Excel 管理和执行权限。' : '当前账号没有执行 Excel 任务的权限。'); return }
-  const executionIssues = [...issues, ...workflowUploadIssues(steps, filesByStep)]
+  const executionIssues = [...issues, ...workflowUploadIssues(steps, filesByStep, { requiredStepIDs: referenceStepIDs, filesByStep: referenceFilesByStep })]
   if (executionIssues.length) { setError(executionIssues.join(' ')); return }
   if (hasWriteStep && !window.confirm('此流程包含“Excel 写入（回写数据）”，将实际写入数据库，只填充符合规则的空字段。后续步骤失败时，此前成功步骤的数据会保留。确认执行？')) return
   setBusy(true); setError(''); setMessage('')
   try {
    const stepUploads: Record<string, string[]> = {}
+   const stepReferenceUploads: Record<string, string> = {}
    for (const [index, step] of steps.entries()) {
     if (operationNeedsExcel(step.operation) && step.source !== 'previous') {
      stepUploads[step.id] = await uploads.ensureExcelUploads(`workflow:${step.id}`, filesByStep[step.id], `第 ${index + 1} 步 · `)
     }
+    if (referenceStepIDs.has(step.id)) {
+     stepReferenceUploads[step.id] = await uploads.ensureExcelUpload(`workflow-reference:${step.id}`, referenceFilesByStep[step.id][0], `第 ${index + 1} 步 · 参考文件 · `)
+    }
    }
-   const response = await client('/v1/excel-match-jobs/workflow-runs', { method: 'POST', body: { config: { operation: 'excel_workflow', steps }, stepUploads, ...(hasWriteStep ? { confirmWrite: true } : {}) }, retry: false, acceptSafeErrorMessage: true, showResult: false, silentLoading: true, timeoutMs: 120_000 })
+   const response = await client('/v1/excel-match-jobs/workflow-runs', { method: 'POST', body: { config: { operation: 'excel_workflow', steps }, stepUploads, ...(referenceStepIDs.size ? { stepReferenceUploads } : {}), ...(hasWriteStep ? { confirmWrite: true } : {}) }, retry: false, acceptSafeErrorMessage: true, showResult: false, silentLoading: true, timeoutMs: 120_000 })
    if (!response.ok) throw new Error(response.error?.message || '任务创建失败')
    jobs.registerCreatedJob(response, false)
   } catch (cause) { setError(cause instanceof Error ? cause.message : '任务创建失败') } finally { setBusy(false) }
@@ -155,6 +169,21 @@ export function ExcelWorkflowPage({ client, token, permissions, refreshVersion, 
         <ExcelFileSelection label={`第 ${index + 1} 步 · ${operationLabels[step.operation]}的原始 Excel`} name={`workflow-${step.id}`} files={filesByStep[step.id] ?? []} disabled={busy || running || !canExecute || (step.operation === 'import_update' && !canManage)} onChange={files => { setFilesByStep(current => ({ ...current, [step.id]: files })); uploads.clearUploadRef(`workflow:${step.id}`) }} hint="这些文件仅供本步骤使用，多个文件按选择顺序处理；调整步骤顺序不会改变文件归属。" />
        </div>}
        {operationNeedsExcel(step.operation) && step.source === 'previous' && !sourceIssue && <p className={styles.sourceSummary}>使用第 {sourceIndex + 1} 步“{sourceName}”的全部匹配结果文件{step.operation === 'oracle_import' ? '及全部结果工作表' : ''}，无需上传原始文件。</p>}
+       {referenceStepIDs.has(step.id) && <div className={styles.file}>
+        <ExcelFileSelection
+         label={`第 ${index + 1} 步 · 参考文件`}
+         name={`workflow-reference-${step.id}`}
+         files={referenceFilesByStep[step.id] ?? []}
+         disabled={busy || running || !canExecute}
+         multiple={false}
+         allowCSV
+         hint="此文件供本步骤的跨文件等值匹配规则使用。UTF-8 CSV 从第一行读取表头。参考工作表设置仅用于 .xlsx。"
+         onChange={files => {
+          setReferenceFilesByStep(current => ({ ...current, [step.id]: files }))
+          uploads.clearUploadRef(`workflow-reference:${step.id}`)
+         }}
+        />
+       </div>}
        {catalog[step.operation].length === 0 && !reading && <p className={styles.note}>尚无可用方法，请先到“方法准备”中的对应模块保存。</p>}
       </li>
      })}</ol>

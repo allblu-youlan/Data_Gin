@@ -4,17 +4,18 @@ import { excelChunkSize, readObject, sameExcelFile, type ExcelUploadRef, type Ex
 
 export type ExcelPageClientOptions = Omit<ApiRequestOptions, 'method'> & { method?: HTTPMethod; showResult?: boolean; silentLoading?: boolean }
 export type ExcelPageClient = (path: string, options?: ExcelPageClientOptions) => Promise<ClientResponse>
-type ExcelUploadScope = ExcelUploadSlot | `workflow:${string}`
+type ExcelUploadScope = ExcelUploadSlot | 'export-reference' | `workflow:${string}` | `workflow-reference:${string}`
 
 function requestErrorMessage(response: ClientResponse, fallback: string) {
   return response.error?.message || fallback
 }
 
-export function buildExcelUploadPayload(uploadId: string | readonly string[], config: unknown) {
+export function buildExcelUploadPayload(uploadId: string | readonly string[], config: unknown, referenceUploadId?: string) {
   const payload = new FormData()
   if (typeof uploadId === 'string') payload.append('uploadId', uploadId)
   else payload.append('uploadIds', JSON.stringify(uploadId))
   payload.append('config', JSON.stringify(config))
+  if (referenceUploadId) payload.append('referenceUploadId', referenceUploadId)
   return payload
 }
 
