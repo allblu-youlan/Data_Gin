@@ -184,6 +184,7 @@ func queueJobServerSpecs(
 ) []queueJobServerSpec {
 	specs := make([]queueJobServerSpec, 0, 6)
 	generalQueues := nonReportWorkerQueues(configured)
+	runOracleExcelImport := generalQueues[job.DefaultQueueName] > 0 || generalQueues[job.OracleExcelImportQueueName] > 0
 	delete(generalQueues, job.OracleExcelImportQueueName)
 	weatherWeight := generalQueues[job.MallWeatherQueueName]
 	separateWeatherWorker := weatherEnabled && weatherWeight > 0
@@ -209,10 +210,13 @@ func queueJobServerSpecs(
 			queueJobServerSpec{name: "report cleanup", concurrency: cleanupConcurrency, queues: map[string]int{job.ReportCleanupQueueName: weight}},
 		)
 	}
-	return append(specs, queueJobServerSpec{
-		name: "oracle excel import", concurrency: 1,
-		queues: map[string]int{job.OracleExcelImportQueueName: 1},
-	})
+	if runOracleExcelImport {
+		specs = append(specs, queueJobServerSpec{
+			name: "oracle excel import", concurrency: 1,
+			queues: map[string]int{job.OracleExcelImportQueueName: 1},
+		})
+	}
+	return specs
 }
 
 func startQueueJobServer(worker queueJobServer, mux *asynq.ServeMux) {

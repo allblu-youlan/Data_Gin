@@ -12,8 +12,8 @@ func TestQueueJobServerSpecsIsolatesWeatherQueue(t *testing.T) {
 		job.MallExportQueueName: 2, job.MallDeliveryQueueName: 2,
 	}
 	specs := queueJobServerSpecs(configured, 10, false, 2, 4, 2, 1, true, 20)
-	if len(specs) != 3 {
-		t.Fatalf("server specs = %#v, want separate general, weather, and Oracle Excel import workers", specs)
+	if len(specs) != 2 {
+		t.Fatalf("server specs = %#v, want separate general and weather workers", specs)
 	}
 	general, weather := specs[0], specs[1]
 	if general.name != "default" || general.concurrency != 10 || len(general.queues) != 3 {
@@ -48,7 +48,7 @@ func TestQueueJobServerSpecsOnlyIsolatesEnabledConfiguredWeather(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			specs := queueJobServerSpecs(tt.queues, 10, false, 2, 4, 2, 1, tt.weatherEnabled, 20)
-			if len(specs) != 2 || specs[0].name != "default" || len(specs[0].queues) != len(tt.queues) {
+			if len(specs) != 1 || specs[0].name != "default" || len(specs[0].queues) != len(tt.queues) {
 				t.Fatalf("server specs = %#v, want the configured general queues", specs)
 			}
 			for queue, weight := range tt.queues {
@@ -76,7 +76,7 @@ func TestQueueJobServerSpecsWeatherOnlyUsesConfiguredConcurrency(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			specs := queueJobServerSpecs(map[string]int{job.MallWeatherQueueName: 5}, tt.defaultConcurrency,
 				false, 2, 4, 2, 1, true, tt.weatherConcurrency)
-			if len(specs) != 2 || specs[0].name != "weather" || specs[0].concurrency != tt.wantConcurrency ||
+			if len(specs) != 1 || specs[0].name != "weather" || specs[0].concurrency != tt.wantConcurrency ||
 				len(specs[0].queues) != 1 || specs[0].queues[job.MallWeatherQueueName] != 5 {
 				t.Fatalf("server specs = %#v, want weather concurrency %d", specs, tt.wantConcurrency)
 			}

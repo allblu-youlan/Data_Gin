@@ -24,3 +24,26 @@ func TestQueueJobServerSpecsIsolatesOracleExcelImportQueue(t *testing.T) {
 		t.Fatal("worker setup mutated configured queues")
 	}
 }
+
+func TestQueueJobServerSpecsOnlyRunsOracleExcelImportOnExcelWorkers(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		queues     map[string]int
+		wantWorker bool
+	}{
+		{name: "legacy Excel queue", queues: map[string]int{job.DefaultQueueName: 5}, wantWorker: true},
+		{name: "dedicated Excel queue", queues: map[string]int{job.OracleExcelImportQueueName: 1}, wantWorker: true},
+		{name: "weather only", queues: map[string]int{job.MallWeatherQueueName: 5}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			specs := queueJobServerSpecs(tt.queues, 10, false, 2, 4, 2, 1, true, 1)
+			consumesImport := false
+			for _, spec := range specs {
+				consumesImport = consumesImport || spec.queues[job.OracleExcelImportQueueName] > 0
+			}
+			if consumesImport != tt.wantWorker {
+				t.Fatalf("Oracle Excel worker enabled = %t, want %t", consumesImport, tt.wantWorker)
+			}
+		})
+	}
+}
