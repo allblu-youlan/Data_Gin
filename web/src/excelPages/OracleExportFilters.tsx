@@ -1,8 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react'
-import type { Dispatch, SetStateAction } from 'react'
+import { useId, type Dispatch, type SetStateAction } from 'react'
 import { oracleExportFilterInputType, oracleExportFilterOperators, oracleExportFilterOperatorForType, type OracleExportColumnDraft, type OracleExportFilterDraft, type OracleExportFilterOperator } from './oracleExportConfig'
 import { oracleExportComputedFilterError } from './oracleExportFilterSources'
 import { OracleExportFilterValue } from './OracleExportFilterValue'
+import { OracleColumnField } from './OracleColumnField'
 import styles from './OracleExportPage.module.css'
 
 type FilterDefaults = Partial<Pick<OracleExportFilterDraft, 'op' | 'valueSource' | 'dateFormat'>>
@@ -18,6 +19,7 @@ export function OracleExportFilters({ columns, filters, disabled, onChange, onAd
 }
 
 function FilterRow({ filter, index, columns, disabled, otherMaximum, onChange, onDelete }: { filter: OracleExportFilterDraft; index: number; columns: OracleExportColumnDraft[]; disabled: boolean; otherMaximum: boolean; onChange: (filter: OracleExportFilterDraft) => void; onDelete: () => void }) {
+  const fieldID = useId()
   const column = columns.find((column) => column.name === filter.field)
   const inputType = oracleExportFilterInputType(column?.dataType ?? '')
   const source = filter.valueSource
@@ -40,7 +42,7 @@ function FilterRow({ filter, index, columns, disabled, otherMaximum, onChange, o
   }
   const sourceLocked = source?.kind === 'TIME_RANGE' || source?.kind === 'COLUMN_MAX'
   return <div className={styles.filterRow}>
-    <label>筛选字段 {index + 1}<select aria-label={`筛选字段 ${index + 1}`} value={filter.field} disabled={disabled} required onChange={(event) => changeField(event.currentTarget.value)}><option value="">选择字段</option>{filter.field && !column ? <option value={filter.field} disabled>{filter.field} · 字段已失效</option> : null}{columns.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.dataType}</option>)}</select></label>
+    <div className={styles.tablePicker}><label htmlFor={fieldID}>筛选字段 {index + 1}</label><OracleColumnField id={fieldID} label={`筛选字段 ${index + 1}`} value={filter.field} columns={columns} manual={false} disabled={disabled} required onChange={changeField} /></div>
     <label>比较方式<select aria-label={`条件 ${index + 1} 比较方式`} value={filter.op} disabled={disabled || sourceLocked} onChange={(event) => { const op = event.currentTarget.value as OracleExportFilterOperator; onChange({ ...filter, op, valueSource: op === 'empty' || op === 'not_empty' ? undefined : source }) }}>{oracleExportFilterOperators.filter((operator) => (operator.value !== 'contains' || inputType === 'text') && (operator.value !== 'between' || source?.kind === 'TIME_RANGE')).map((operator) => <option key={operator.value} value={operator.value}>{operator.label}</option>)}</select></label>
     <label>值来源<select aria-label={`条件 ${index + 1} 值来源`} value={source?.kind ?? 'CONSTANT'} disabled={disabled} onChange={(event) => changeSource(event.currentTarget.value)}><option value="CONSTANT">手动填写</option>{inputType !== 'text' || /^(?:N?VARCHAR2?|N?CHAR)(?:\b|\()/i.test(column?.dataType ?? '') || !filter.field || source?.kind === 'TIME' || source?.kind === 'TIME_RANGE' ? <><option value="TIME">动态时间</option><option value="TIME_RANGE">动态月份范围</option></> : null}<option value="COLUMN_MAX" disabled={otherMaximum}>本列最大值</option></select></label>
     <OracleExportFilterValue filter={filter} index={index} dataType={column?.dataType ?? ''} disabled={disabled} onChange={onChange} />

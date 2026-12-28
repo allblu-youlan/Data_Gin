@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { Select } from 'antd'
+import { RefreshCw } from 'lucide-react'
 import { FeedbackState } from '../ui'
 import { ExcelEditorSection } from './ExcelWorkspace'
 import { OracleExportFields, OracleExportFilters } from './OracleExportFields'
-import { buildOracleExportRequest, parseOracleExportTables, type OracleExportSheetConfig, type OracleExportTable } from './oracleExportConfig'
+import { buildOracleExportRequest, parseOracleExportTables, type OracleExportSheetConfig } from './oracleExportConfig'
 import { useOracleExportSelection } from './useOracleExportSelection'
+import { useOracleImportCatalog } from './useOracleImportCatalog'
 import type { ExcelPageClient } from './useExcelUploads'
 import styles from './OracleExportPage.module.css'
 
@@ -24,35 +26,16 @@ export function OracleExportSheetEditor({ id, active, client, initial, sheetName
 }) {
   const [owner, setOwner] = useState(initial?.owner ?? '')
   const [search, setSearch] = useState('')
-  const [query, setQuery] = useState({ owner: initial?.owner ?? '', search: '' })
-  const [tables, setTables] = useState<OracleExportTable[]>([])
-  const [tablesLoading, setTablesLoading] = useState(false)
-  const [tablesError, setTablesError] = useState('')
+  const tableInputID = useId()
+  const params = new URLSearchParams({ owner: owner.trim(), search: search.trim(), limit: '100' })
+  const catalog = useOracleImportCatalog(client, active ? `/v1/excel-match-jobs/oracle-tables?${params}` : null, parseOracleExportTables, 'Oracle 表目录加载失败，请重试。', refreshVersion)
+  const { items: tables, loading: tablesLoading, error: tablesError } = catalog
   const selection = useOracleExportSelection(client)
   const { table, columns, filters, loading, error, issues, load } = selection
 
   useEffect(() => {
     if (initial) void load({ owner: initial.owner, name: initial.tableName, columnCount: initial.columns.length }, initial)
   }, [initial, load])
-
-  useEffect(() => {
-    if (!active) return
-    const controller = new AbortController()
-    setTablesLoading(true)
-    setTablesError('')
-    const params = new URLSearchParams({ owner: query.owner.trim(), search: query.search.trim(), limit: '100' })
-    void (async () => {
-      try {
-        const response = await client(`/v1/excel-match-jobs/oracle-tables?${params}`, { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true })
-        if (controller.signal.aborted) return
-        if (!response.ok) throw new Error(response.error?.message || 'Oracle 表目录加载失败，请重试。')
-        setTables(parseOracleExportTables(response.data))
-      } catch (cause) {
-        if (!controller.signal.aborted) setTablesError(cause instanceof Error ? cause.message : 'Oracle 表目录加载失败，请重试。')
-      } finally { if (!controller.signal.aborted) setTablesLoading(false) }
-    })()
-    return () => controller.abort()
-  }, [active, client, query, refreshVersion])
 
   const snapshot = useMemo<OracleExportSheetSnapshot>(() => {
     if (loading) return { config: null, loading: true, issue: '正在读取字段…' }
@@ -67,6 +50,7 @@ export function OracleExportSheetEditor({ id, active, client, initial, sheetName
   function selectTable(value: string) {
     const next = tableOptions.find((item) => `${item.owner}.${item.name}` === value) ?? null
     void load(next)
+    setSearch('')
     if (next) onTableSelected(id, next.name)
   }
 
@@ -74,13 +58,12 @@ export function OracleExportSheetEditor({ id, active, client, initial, sheetName
     <ExcelEditorSection title="选择数据表" description="每个 Sheet 对应一张表。Owner 留空时查询全部可访问 Owner，最多显示 100 张表。">
       <div className={styles.stack}>
         <label>Sheet 名称<input aria-label="Sheet 名称" value={sheetName} placeholder="选择数据表后默认使用表名" maxLength={31} disabled={disabled} onChange={(event) => onNameChange(id, event.currentTarget.value)} /><small className={styles.hint}>最多 31 个字符，名称不能重复，不能包含 []:*?/\ 或控制字符，首尾不能是单引号。</small></label>
-        <form className={styles.catalog} onSubmit={(event) => { event.preventDefault(); setQuery({ owner, search }) }}>
+        <div className={styles.catalog}>
           <label>Owner（可选）<input name="oracle_owner" value={owner} placeholder="全部可访问 Owner" disabled={disabled} onChange={(event) => setOwner(event.currentTarget.value)} /></label>
-          <label>搜索表名<input name="oracle_table_search" type="search" value={search} placeholder="输入表名关键字" disabled={disabled} onChange={(event) => setSearch(event.currentTarget.value)} /></label>
-          <button type="submit" disabled={tablesLoading || disabled}><Search aria-hidden="true" />{tablesLoading ? '查询中…' : '查询表'}</button>
-        </form>
-        {tablesError && <FeedbackState kind="error" title="表目录加载失败" description={tablesError} action={<button type="button" onClick={() => setQuery({ owner, search })} disabled={tablesLoading}>重试</button>} />}
-        <label className={styles.tablePicker}>Oracle 数据表<select name="oracle_table" value={table ? `${table.owner}.${table.name}` : ''} disabled={tablesLoading || disabled} onChange={(event) => selectTable(event.currentTarget.value)}><option value="">{tablesLoading ? '正在加载表目录…' : '选择需要导出的表'}</option>{tableOptions.map((item) => <option key={`${item.owner}.${item.name}`} value={`${item.owner}.${item.name}`}>{item.owner}.{item.name} · {item.columnCount} 个字段</option>)}</select></label>
+          <div className={styles.tablePicker}><label htmlFor={tableInputID}>Oracle 数据表</label><Select id={tableInputID} className={styles.tableSelect} aria-label="Oracle 数据表" showSearch filterOption={false} searchValue={search} onSearch={setSearch} loading={tablesLoading} disabled={disabled} value={table ? `${table.owner}.${table.name}` : undefined} placeholder="输入部分表名搜索，再选择数据表" options={tableOptions.map((item) => ({ value: `${item.owner}.${item.name}`, label: `${item.owner}.${item.name} · ${item.columnCount} 个字段` }))} onChange={selectTable} getPopupContainer={(trigger) => trigger.parentElement ?? trigger} notFoundContent={tablesLoading ? '正在读取表目录…' : tablesError || '没有匹配的表，请调整搜索词或 Owner。'} /></div>
+          <button type="button" disabled={tablesLoading || disabled} onClick={catalog.retry}><RefreshCw aria-hidden="true" />刷新表目录</button>
+        </div>
+        {tablesError && <FeedbackState kind="error" title="表目录加载失败" description={tablesError} action={<button type="button" onClick={catalog.retry} disabled={tablesLoading}>重试</button>} />}
         {!tablesLoading && !tablesError && tables.length === 0 && <FeedbackState kind="empty" title="没有找到数据表" description="请调整 Owner 或表名关键字后重新查询。" />}
       </div>
     </ExcelEditorSection>

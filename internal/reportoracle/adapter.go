@@ -544,7 +544,7 @@ func (adapter *Adapter) InspectResultTable(ctx context.Context, ref ResultTableR
 		return nil, fmt.Errorf("iterate oracle result columns: %w", err)
 	}
 	if len(columns) == 0 {
-		return nil, fmt.Errorf("%w: no matching result table", ErrMetadataMismatch)
+		return nil, fmt.Errorf("%w: no matching result table for %s.%s", ErrMetadataMismatch, normalized.Owner, normalized.Name)
 	}
 	return columns, nil
 }

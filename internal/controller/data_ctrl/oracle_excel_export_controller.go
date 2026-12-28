@@ -1,16 +1,24 @@
 package data_ctrl
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strconv"
 
 	"gin-biz-web-api/internal/msg"
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/internal/service/data_svc"
+	"gin-biz-web-api/pkg/providerhttp"
+	"gin-biz-web-api/pkg/responses"
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
+
+type oracleExcelColumnCatalog interface {
+	ResultTableSchema(context.Context, reportoracle.ResultTableRef) ([]data_svc.OfficeResultColumn, error)
+}
 
 func (ctrl *ExcelMatchJobController) ListOracleTables(c *gin.Context) {
 	limit, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
@@ -28,13 +36,37 @@ func (ctrl *ExcelMatchJobController) ListOracleTables(c *gin.Context) {
 }
 
 func (ctrl *ExcelMatchJobController) ListOracleColumns(c *gin.Context) {
-	columns, err := data_svc.NewOfficeOracleMetadataService().ResultTableSchema(c.Request.Context(), reportoracle.ResultTableRef{Owner: c.Query("owner"), Name: c.Query("name")})
+	ref, err := reportoracle.NormalizeResultTableRef(reportoracle.ResultTableRef{Owner: c.Query("owner"), Name: c.Query("name")})
 	if err != nil {
-		zap.L().Error("Oracle Excel column catalog failed", zap.Error(err))
-		c.JSON(http.StatusBadRequest, msg.ErrResponseStr("读取 Oracle 字段失败，请检查表名及访问权限"))
+		writeOracleExcelColumnFailure(c, reportoracle.ResultTableRef{}, err, http.StatusBadRequest, "Oracle 所属用户和表名格式无效，请填写完整的 Owner 和表名")
+		return
+	}
+	columns, err := ctrl.columnCatalog.ResultTableSchema(c.Request.Context(), ref)
+	if err != nil {
+		status, message := http.StatusServiceUnavailable, "Oracle 字段目录暂时不可用，请稍后重试"
+		if errors.Is(err, reportoracle.ErrMetadataMismatch) {
+			status, message = http.StatusNotFound, "未找到指定 Oracle 表或当前数据库账号无权访问，请核对 Owner 和表名，或从目录重新选择"
+		}
+		writeOracleExcelColumnFailure(c, ref, err, status, message)
 		return
 	}
 	c.JSON(http.StatusOK, msg.SuccessResponse("查询 Oracle 字段成功", &map[string]any{"columns": columns}))
+}
+
+func writeOracleExcelColumnFailure(c *gin.Context, ref reportoracle.ResultTableRef, err error, status int, message string) {
+	level := zap.WarnLevel
+	if status >= http.StatusInternalServerError {
+		level = zap.ErrorLevel
+	}
+	responses.LogRequestFailure(c, level, message,
+		zap.String("operation", "oracle_excel_columns"),
+		zap.String("oracle_owner", ref.Owner),
+		zap.String("oracle_table", ref.Name),
+		zap.String("error", providerhttp.RedactText(err.Error())),
+		zap.Int("response_status", status),
+	)
+	// Preserve the legacy Excel response envelope without emitting another log.
+	c.JSON(status, msg.ErrResponseST{Code: 201, Msg: message, Data: &map[string]any{}, Err: ""})
 }
 
 func (ctrl *ExcelMatchJobController) CreateOracleExport(c *gin.Context) {

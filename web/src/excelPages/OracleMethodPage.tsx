@@ -22,6 +22,7 @@ function normalizeMethodConfig(config: OracleMethodConfig): OracleMethodConfig {
 export function OracleMethodPage({ operation, client, token, permissions, refreshVersion, setLoading, setResult, onNavigateToJobs }: Props) {
  const [schemes, setSchemes] = useState<OperationScheme<OracleMethodConfig>[]>([])
  const [selected, setSelected] = useState(0)
+ const [editorRevision, setEditorRevision] = useState(0)
  const [name, setName] = useState('')
  const [query, setQuery] = useState('')
  const [libraryOpen, setLibraryOpen] = useState(false)
@@ -44,8 +45,8 @@ export function OracleMethodPage({ operation, client, token, permissions, refres
  const running = Boolean(jobs.job && ['pending', 'running'].includes(jobs.job.status))
  const saved = schemes.find(item => item.id === selected)
  const unchanged = saved?.name === name && JSON.stringify(saved.config) === JSON.stringify(config)
- function select(item: OperationScheme<OracleMethodConfig>) { setSelected(item.id); setName(item.name); setConfig(normalizeMethodConfig(structuredClone(item.config))); setError(''); setMessage('') }
- function reset() { setSelected(0); setName(''); setConfig(operation === 'oracle_import' ? emptyImportConfig() : emptyProcedureConfig()); setError(''); setMessage('') }
+ function select(item: OperationScheme<OracleMethodConfig>) { setSelected(item.id); setName(item.name); setConfig(normalizeMethodConfig(structuredClone(item.config))); setEditorRevision(value => value + 1); setError(''); setMessage('') }
+ function reset() { setSelected(0); setName(''); setConfig(operation === 'oracle_import' ? emptyImportConfig() : emptyProcedureConfig()); setEditorRevision(value => value + 1); setError(''); setMessage('') }
  async function save(event: FormEvent) {
   event.preventDefault()
   if (config.operation === 'oracle_import') {
@@ -94,7 +95,7 @@ export function OracleMethodPage({ operation, client, token, permissions, refres
       <TextField label="方法名称" required maxLength={100} value={name} disabled={busy || !canManage} onChange={e => setName(e.target.value)} placeholder="例如：订单暂存表导入…" />
       <div className={styles.actions}><Button type="button" variant="outline" disabled={busy} onClick={reset}><Plus aria-hidden="true" />新建方法</Button></div>
      </div>
-     {config.operation === 'oracle_import' ? <OracleImportEditor config={config} onChange={setConfig} disabled={busy || !canManage} client={client} /> : <OracleProcedureEditor config={config} onChange={setConfig} disabled={busy || !canManage} client={client} />}
+     {config.operation === 'oracle_import' ? <OracleImportEditor key={editorRevision} config={config} onChange={setConfig} disabled={busy || !canManage} client={client} /> : <OracleProcedureEditor config={config} onChange={setConfig} disabled={busy || !canManage} client={client} />}
     </FieldGroup>
     <p className={styles.note}>{canManage ? '同名方法保存时将覆盖原配置。' : '当前账号可查看，配置保存需要 Excel 管理权限。'}</p>
    </form>

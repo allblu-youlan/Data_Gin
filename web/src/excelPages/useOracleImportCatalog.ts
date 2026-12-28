@@ -3,7 +3,7 @@ import type { ExcelPageClient } from './useExcelUploads'
 
 type Catalog<T> = { path: string; items: T[]; error: string }
 
-export function useOracleImportCatalog<T>(client: ExcelPageClient, path: string | null, parse: (payload: unknown) => T[], failureMessage: string) {
+export function useOracleImportCatalog<T>(client: ExcelPageClient, path: string | null, parse: (payload: unknown) => T[], failureMessage: string, refreshVersion = 0) {
  const [result, setResult] = useState<Catalog<T> | null>(null)
  const [attempt, setAttempt] = useState(0)
 
@@ -22,7 +22,7 @@ export function useOracleImportCatalog<T>(client: ExcelPageClient, path: string 
    }
   }, 300)
   return () => { window.clearTimeout(timer); controller.abort() }
- }, [attempt, client, failureMessage, parse, path])
+ }, [attempt, client, failureMessage, parse, path, refreshVersion])
 
  const current = result?.path === path ? result : null
  function retry() { setResult(null); setAttempt(value => value + 1) }

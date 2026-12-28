@@ -80,6 +80,16 @@ export function oracleExportDefaultColumnTitle(column: Pick<OracleExportColumn, 
   return column.comment?.trim() || column.name
 }
 
+export function filterOracleExportColumns(columns: OracleExportColumnDraft[], search: string) {
+  const query = search.trim().toLocaleLowerCase()
+  return query ? columns.filter((column) => [column.name, column.comment, column.title].some((value) => value?.toLocaleLowerCase().includes(query))) : columns
+}
+
+export function selectOracleExportColumns(columns: OracleExportColumnDraft[], search: string, selected: boolean) {
+  const matching = new Set(filterOracleExportColumns(columns, search).map((column) => column.name))
+  return columns.map((column) => matching.has(column.name) ? { ...column, selected } : column)
+}
+
 export function moveOracleExportColumn(columns: OracleExportColumnDraft[], field: string, position: number) {
   const selected = columns.filter((column) => column.selected)
   const source = columns.findIndex((column) => column.name === field && column.selected)

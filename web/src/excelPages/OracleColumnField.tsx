@@ -14,7 +14,7 @@ type Props = {
  onChange: (name: string) => void
 }
 
-export function OracleImportColumnField({ id, label, value, columns, manual, disabled, required, onChange }: Props) {
+export function OracleColumnField({ id, label, value, columns, manual, disabled, required, onChange }: Props) {
  if (manual) {
   return <Input id={id} aria-label={label} required={required} disabled={disabled} value={value} autoComplete="off" spellCheck={false}
    placeholder="输入 Oracle 字段名" onChange={event => onChange(event.target.value.toUpperCase())} />

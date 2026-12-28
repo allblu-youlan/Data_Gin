@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildOracleExportRequest, buildOracleExportWorkbookRequest, defaultOracleExportSheetName, moveOracleExportColumn, normalizeOracleExportFilterValue, oracleExportFilterInputType, oracleExportFilterOperatorForType, parseOracleExportColumns, parseOracleExportTables } from '../.test-dist/excelPages/oracleExportConfig.js'
+import { buildOracleExportRequest, buildOracleExportWorkbookRequest, defaultOracleExportSheetName, filterOracleExportColumns, moveOracleExportColumn, normalizeOracleExportFilterValue, oracleExportFilterInputType, oracleExportFilterOperatorForType, parseOracleExportColumns, parseOracleExportTables, selectOracleExportColumns } from '../.test-dist/excelPages/oracleExportConfig.js'
 import { formatOracleExportDate, normalizeOracleExportDate, oracleExportDateFormats, oracleExportFormattedTimePreview } from '../.test-dist/excelPages/oracleExportDateFormats.js'
 
 const table = { owner: 'ERP', name: 'ORDERS', columnCount: 2 }
@@ -141,6 +141,44 @@ test('dropdown column positions reorder selected exports without changing titles
   const moved = moveOracleExportColumn(subset, 'LAST', 2)
   assert.deepEqual(buildOracleExportRequest(table, moved, []).columns.map((column) => column.field), ['DOCNO', 'LAST'])
   assert.equal(moved.find((column) => column.name === 'TOTAL').selected, false)
+})
+
+test('searches export fields by partial name, comment and edited title without changing export configuration', () => {
+  const columns = [
+    { name: 'FIN_TOTAL', comment: '财务金额', title: '实际收入', selected: true },
+    { name: 'SHOP_NAME', comment: '门店名称', title: 'Shop', selected: false },
+    { name: 'SALES_TOTAL', comment: '销售金额', title: '营业额', selected: true },
+  ].map((column, index) => ({ ...column, position: index + 1, dataType: 'VARCHAR2', nullable: false }))
+  const before = buildOracleExportRequest(table, columns, [])
+  for (const [search, names] of [
+    [' total ', ['FIN_TOTAL', 'SALES_TOTAL']],
+    ['金额', ['FIN_TOTAL', 'SALES_TOTAL']],
+    ['收入', ['FIN_TOTAL']],
+    ['shop', ['SHOP_NAME']],
+    ['不存在', []],
+    ['', ['FIN_TOTAL', 'SHOP_NAME', 'SALES_TOTAL']],
+  ]) {
+    assert.deepEqual(filterOracleExportColumns(columns, search).map(column => column.name), names)
+    assert.deepEqual(buildOracleExportRequest(table, columns, []), before)
+  }
+})
+
+test('selects only matching export fields while preserving hidden selections, titles and column order', () => {
+  const columns = parseOracleExportColumns({ columns: [
+    { name: 'FIRST', comment: '保留字段', position: 1, dataType: 'VARCHAR2', nullable: false },
+    { name: 'FIN_TOTAL', comment: '财务金额', position: 2, dataType: 'NUMBER', nullable: false },
+    { name: 'LAST', comment: '隐藏字段', position: 3, dataType: 'VARCHAR2', nullable: true },
+  ] }).map(column => ({ ...column, title: `${column.name} 标题`, selected: column.name !== 'LAST' }))
+  const deselected = selectOracleExportColumns(columns, '金额', false)
+  assert.deepEqual(deselected.map(column => [column.name, column.selected, column.title]), [
+    ['FIRST', true, 'FIRST 标题'], ['FIN_TOTAL', false, 'FIN_TOTAL 标题'], ['LAST', false, 'LAST 标题'],
+  ])
+  assert.deepEqual(buildOracleExportRequest(table, deselected, []).columns, [{ field: 'FIRST', title: 'FIRST 标题' }])
+  const selected = selectOracleExportColumns(deselected, '金额', true)
+  assert.deepEqual(selected, columns)
+  assert.deepEqual(selectOracleExportColumns(columns, '不存在', false), columns)
+  assert.deepEqual(selectOracleExportColumns(columns, '', true).map(column => column.selected), [true, true, true])
+  assert.deepEqual(columns.map(column => column.selected), [true, true, false])
 })
 
 test('date filter formats serialize consistently for DATE and text without changing numeric dates', () => {
