@@ -13,6 +13,8 @@ const (
 	TypeExcelMatchExport  = "excel:match_export"
 	TypeExcelMatchCleanup = "excel:match_cleanup"
 
+	OracleExcelImportQueueName = "excel-oracle-import"
+
 	ExcelMatchCleanupCron = "7,22,37,52 * * * *"
 )
 

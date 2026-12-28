@@ -74,7 +74,7 @@ func TestReportWorkersUseDedicatedQueues(t *testing.T) {
 		job.ReportCleanupQueueName: 77,
 	}
 	specs := queueJobServerSpecs(configured, 10, true, 2, 4, 5, 1, false, 20)
-	if len(specs) != 4 {
+	if len(specs) != 5 {
 		t.Fatalf("server specs = %#v", specs)
 	}
 	if specs[0].name != "default" || specs[0].concurrency != 10 || len(specs[0].queues) != 1 || specs[0].queues["default"] != 3 {
@@ -102,7 +102,7 @@ func TestReportWorkersUseDedicatedQueues(t *testing.T) {
 
 func TestQueueJobServerSpecsDoNotInventDefaultQueue(t *testing.T) {
 	specs := queueJobServerSpecs(map[string]int{job.ReportQueueName: 2}, 10, true, 2, 4, 2, 1, false, 20)
-	if len(specs) != 3 || specs[0].name != "report run" || specs[1].name != "report export" || specs[2].name != "report cleanup" {
+	if len(specs) != 4 || specs[0].name != "report run" || specs[1].name != "report export" || specs[2].name != "report cleanup" {
 		t.Fatalf("server specs = %#v", specs)
 	}
 }

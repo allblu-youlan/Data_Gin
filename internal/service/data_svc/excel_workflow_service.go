@@ -118,7 +118,7 @@ func (s *ExcelMatchJobService) createResolvedWorkflowJob(ctx context.Context, co
 		var task *asynq.Task
 		task, err = job.NewExcelMatchExportTask(record.ID)
 		if err == nil {
-			_, err = global.QueueJobClient.Enqueue(task, asynq.TaskID(workflowTaskID(record.ID)), asynq.MaxRetry(0), asynq.Timeout(2*time.Hour))
+			_, err = global.QueueJobClient.Enqueue(task, excelWorkflowEnqueueOptions(record.ID, config)...)
 		}
 	}
 	if err != nil {
@@ -154,4 +154,20 @@ func (s *ExcelMatchJobService) createResolvedWorkflowJob(ctx context.Context, co
 		s.logJob(ctx, record.ID, "info", message, nil)
 	}
 	return s.jobDAO.FindByID(ctx, record.ID)
+}
+
+func excelWorkflowEnqueueOptions(id uint, config ExcelWorkflowConfig) []asynq.Option {
+	queue := job.DefaultQueueName
+	for _, step := range config.Steps {
+		if step.Operation == ExcelOperationOracleImport {
+			queue = job.OracleExcelImportQueueName
+			break
+		}
+	}
+	return []asynq.Option{
+		asynq.TaskID(workflowTaskID(id)),
+		asynq.MaxRetry(0),
+		asynq.Timeout(2 * time.Hour),
+		asynq.Queue(queue),
+	}
 }
