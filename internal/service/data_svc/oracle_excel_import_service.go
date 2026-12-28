@@ -165,8 +165,7 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	if len(paths) == 0 {
 		return 0, errors.New("请选择至少一个 Excel 文件")
 	}
-	reporter := oracleExcelImportProgressReporter{callback: progress, started: time.Now(), state: OracleExcelImportProgress{Stage: "counting", FileCount: len(paths), BatchRows: oracleExcelImportBatchRows}}
-	reporter.emit(true)
+	reporter := oracleExcelImportProgressReporter{callback: progress, started: time.Now(), state: OracleExcelImportProgress{FileCount: len(paths), BatchRows: oracleExcelImportBatchRows}}
 	failureStage := "inspect_table"
 	defer func() {
 		if importErr != nil {
@@ -183,31 +182,6 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	normalized, statement, columns, err := buildOracleExcelImport(config, schema)
 	if err != nil {
 		return 0, err
-	}
-	if progress != nil {
-		failureStage = "counting"
-		countStarted := time.Now()
-		// Counting needs mapped nonempty cells, not display formatting or
-		// conversion of every value into an Oracle binding a second time.
-		for index, path := range paths {
-			reporter.state.FileIndex, reporter.state.FileName = index+1, filepath.Base(path)
-			reporter.state.SheetName, reporter.state.RowNumber = "", 0
-			reporter.emit(true)
-			_, err := countOracleExcelImportLocated(ctx, path, normalized, func(location oracleExcelImportLocation) error {
-				reporter.state.ScannedRows++
-				reporter.state.SheetName, reporter.state.RowNumber = location.sheet, location.row
-				if reporter.state.ScannedRows%1000 == 0 {
-					reporter.emit(false)
-				}
-				return nil
-			})
-			if err != nil {
-				return 0, err
-			}
-			reporter.emit(true)
-		}
-		reporter.state.TotalRows, reporter.state.TotalKnown = reporter.state.ScannedRows, true
-		reporter.state.CountMillis = time.Since(countStarted).Milliseconds()
 	}
 	if fixed := normalized.FixedIdentifier; fixed != nil && fixed.Enabled {
 		// Allocate once per execution, before any Oracle insert. All files,
@@ -275,8 +249,6 @@ func executeOracleExcelImportFilesWithProgressOnConnection(ctx context.Context, 
 	if err := stopReading(); err != nil {
 		return 0, err
 	}
-	// The actual reader is authoritative (for example, hidden display formats
-	// can make a raw nonempty cell look blank). Never finish above/below 100%.
 	reporter.state.TotalRows, reporter.state.TotalKnown = count, true
 	reporter.state.Stage = "committing"
 	reporter.emit(true)

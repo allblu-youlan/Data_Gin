@@ -107,12 +107,12 @@ func TestExcelWorkflowFailureIdentifiesInvalidCellWithoutValue(t *testing.T) {
 	}
 }
 
-func TestExcelWorkflowFailureIdentifiesMissingHeaderDuringCounting(t *testing.T) {
+func TestExcelWorkflowFailureIdentifiesMissingImportHeader(t *testing.T) {
 	path := oracleImportWorkbook(t, "source_001.xlsx", oracleImportSheetFixture{name: "Sheet1", rows: [][]interface{}{{"订单号"}, {"A"}}})
 	config := oracleImportTestConfig()
 	config.HeaderRow = 1
 	config.SheetName = "Sheet1"
-	_, cause := countOracleExcelImportLocated(t.Context(), path, config, nil)
+	_, cause := readOracleExcelImportLocated(t.Context(), path, config, oracleImportTestColumns(), nil)
 	message := safeExcelWorkflowFailureMessage(cause)
 	for _, want := range []string{"source_001.xlsx", "Sheet1", "金额", "缺少表头"} {
 		if !strings.Contains(message, want) {
@@ -121,10 +121,10 @@ func TestExcelWorkflowFailureIdentifiesMissingHeaderDuringCounting(t *testing.T)
 	}
 }
 
-func TestExcelWorkflowFailureIdentifiesDuplicateDateHeaderDuringCounting(t *testing.T) {
+func TestExcelWorkflowFailureIdentifiesDuplicateImportDateHeader(t *testing.T) {
 	path := oracleImportWorkbook(t, "source_001.xlsx", oracleImportSheetFixture{name: "Sheet1", rows: [][]interface{}{{"日期", "日期"}, {"2025-01-01", "2025-01-01"}}})
 	config := OracleExcelImportConfig{SheetName: "Sheet1", HeaderRow: 1, AllSheets: true, Mappings: []OracleExcelImportMapping{{ExcelColumn: "日期", Field: "YMD_DATE"}}}
-	_, err := countOracleExcelImportLocated(t.Context(), path, config, nil)
+	_, err := readOracleExcelImportLocated(t.Context(), path, config, nil, nil)
 	message := safeExcelWorkflowFailureMessage(err)
 	for _, want := range []string{"Excel 表头重复", "日期", "source_001.xlsx", "Sheet1", "第 1 行"} {
 		if !strings.Contains(message, want) {

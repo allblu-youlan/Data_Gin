@@ -106,6 +106,9 @@ func oracleExcelImportProgressMessage(progress OracleExcelImportProgress) string
 	case "counting":
 		return fmt.Sprintf("%s：正在统计待导入行数，已扫描 %d 行（文件 %d/%d）", prefix, progress.ScannedRows, progress.FileIndex, progress.FileCount)
 	case "importing":
+		if !progress.TotalKnown {
+			return fmt.Sprintf("%s：已写入 %d 行，待事务提交（文件 %d/%d）", prefix, progress.ProcessedRows, progress.FileIndex, progress.FileCount)
+		}
 		return fmt.Sprintf("%s：已写入 %d/%d 行，待事务提交（文件 %d/%d）", prefix, progress.ProcessedRows, progress.TotalRows, progress.FileIndex, progress.FileCount)
 	case "committing":
 		return fmt.Sprintf("%s：已写入 %d/%d 行，正在提交事务", prefix, progress.ProcessedRows, progress.TotalRows)
