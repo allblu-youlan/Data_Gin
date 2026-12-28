@@ -130,8 +130,7 @@ func (adapter *Adapter) QueryTmall(ctx context.Context, dataset TmallDataset, qu
 	if err != nil {
 		return nil, err
 	}
-	table := tmallTables[dataset]
-	statement, arguments := buildTmallQuery(table, query)
+	statement, arguments := buildTmallQuery(dataset, query)
 	arguments = append(arguments, godror.NumberAsString())
 	started := time.Now()
 	poolBefore := adapter.db.Stats()
@@ -162,7 +161,8 @@ func (adapter *Adapter) tmallQueryError(ctx context.Context, dataset TmallDatase
 		poolAfter.WaitCount-poolBefore.WaitCount, (poolAfter.WaitDuration - poolBefore.WaitDuration).Milliseconds())
 }
 
-func buildTmallQuery(table tmallTable, query TmallQuery) (string, []any) {
+func buildTmallQuery(dataset TmallDataset, query TmallQuery) (string, []any) {
+	table := tmallTables[dataset]
 	projection := make([]string, 0, len(table.columns))
 	for _, column := range table.columns {
 		expression := "a." + column.Name
@@ -171,26 +171,26 @@ func buildTmallQuery(table tmallTable, query TmallQuery) (string, []any) {
 		}
 		projection = append(projection, expression)
 	}
-	statement := "SELECT " + strings.Join(projection, ", ") + "\nFROM " + table.name + " a"
+	source := "\nFROM " + table.name + " a"
 	var arguments []any
 	orderBy := "a.ID"
 	if query.TimeField != "" {
 		timeColumn := "a." + strings.ToUpper(query.TimeField)
-		statement += "\nWHERE " + timeColumn + " >= TO_DATE(:1, 'YYYY-MM-DD HH24:MI:SS') AND " + timeColumn + " < TO_DATE(:2, 'YYYY-MM-DD HH24:MI:SS')"
+		source += "\nWHERE " + timeColumn + " >= TO_DATE(:1, 'YYYY-MM-DD HH24:MI:SS') AND " + timeColumn + " < TO_DATE(:2, 'YYYY-MM-DD HH24:MI:SS')"
 		arguments = []any{query.StartTime, query.EndTime}
 		orderBy = timeColumn + ", a.ID"
 	} else if query.BatchNo != "" {
-		statement += "\nWHERE a.BATCH_NO = :1"
+		source += "\nWHERE a.BATCH_NO = :1"
 		arguments = []any{query.BatchNo}
 	} else {
 		start, _ := time.Parse("2006-01-02", query.StartDate)
 		end, _ := time.Parse("2006-01-02", query.EndDate)
 		layout := table.payDateLayout
 		if layout == "" {
-			statement += "\nWHERE a.PAY_DATE >= TO_DATE(:1, 'YYYY-MM-DD') AND a.PAY_DATE < TO_DATE(:2, 'YYYY-MM-DD')"
+			source += "\nWHERE a.PAY_DATE >= TO_DATE(:1, 'YYYY-MM-DD') AND a.PAY_DATE < TO_DATE(:2, 'YYYY-MM-DD')"
 			layout = time.DateOnly
 		} else {
-			statement += "\nWHERE a.PAY_DATE >= :1 AND a.PAY_DATE < :2"
+			source += "\nWHERE a.PAY_DATE >= :1 AND a.PAY_DATE < :2"
 		}
 		arguments = []any{start.Format(layout), end.AddDate(0, 0, 1).Format(layout)}
 		orderBy = "a.PAY_DATE, a.ID"
@@ -202,9 +202,17 @@ func buildTmallQuery(table tmallTable, query TmallQuery) (string, []any) {
 	sort.Strings(names)
 	for _, name := range names {
 		arguments = append(arguments, query.Filters[name])
-		statement += fmt.Sprintf("\n  AND a.%s = :%d", name, len(arguments))
+		source += fmt.Sprintf("\n  AND a.%s = :%d", name, len(arguments))
 	}
-	statement += fmt.Sprintf("\nORDER BY %s\nOFFSET :%d ROWS FETCH NEXT :%d ROWS ONLY", orderBy, len(arguments)+1, len(arguments)+2)
+	source += fmt.Sprintf("\nORDER BY %s\nOFFSET :%d ROWS FETCH NEXT :%d ROWS ONLY", orderBy, len(arguments)+1, len(arguments)+2)
 	arguments = append(arguments, query.Offset, query.PageSize+1)
-	return statement, arguments
+	columns := strings.Join(projection, ", ")
+	if dataset == TmallQztg && query.Offset > 0 {
+		// Sort and skip narrow keys, then fetch the wide rows from the same snapshot.
+		return "SELECT /*+ LEADING(p a) USE_NL(a) */ " + columns +
+			"\nFROM (\nSELECT a.ROWID AS PAGE_ROWID, a.PAY_DATE, a.ID" + source +
+			"\n) p\nJOIN " + table.name + " a ON a.ROWID = p.PAGE_ROWID" +
+			"\nORDER BY p.PAY_DATE, p.ID", arguments
+	}
+	return "SELECT " + columns + source, arguments
 }

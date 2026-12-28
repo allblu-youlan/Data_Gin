@@ -136,6 +136,56 @@ func TestTmallQueriesUseDateIndexAndBindFiltersInOrder(t *testing.T) {
 	}
 }
 
+func TestQueryTmallQztgPaginatesBeforeReadingWideRows(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		filters   map[string]string
+		pageSQL   string
+		wantBinds []any
+	}{
+		{
+			name:      "unfiltered page eight",
+			pageSQL:   "ORDER BY a.PAY_DATE, a.ID\nOFFSET :3 ROWS FETCH NEXT :4 ROWS ONLY",
+			wantBinds: []any{"2026-12-26", "2026-12-27", 700, 101},
+		},
+		{
+			name:      "filtered page eight",
+			filters:   map[string]string{"PLAN_ID": "001"},
+			pageSQL:   "AND a.PLAN_ID = :3\nORDER BY a.PAY_DATE, a.ID\nOFFSET :4 ROWS FETCH NEXT :5 ROWS ONLY",
+			wantBinds: []any{"2026-12-26", "2026-12-27", "001", 700, 101},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			const table = "YL_DBS.ODS_TM_QZTG_PRODUCT_DAY"
+			adapter := newBojunQueryTestAdapter(t, func(_ context.Context, statement string, args []driver.NamedValue) (driver.Rows, error) {
+				pageStart := "FROM (\nSELECT a.ROWID AS PAGE_ROWID, a.PAY_DATE, a.ID\nFROM " + table + " a"
+				outerJoin := ") p\nJOIN " + table + " a ON a.ROWID = p.PAGE_ROWID\nORDER BY p.PAY_DATE, p.ID"
+				if !strings.Contains(statement, pageStart+"\nWHERE a.PAY_DATE >= :1 AND a.PAY_DATE < :2") ||
+					!strings.Contains(statement, test.pageSQL+"\n"+outerJoin) ||
+					!strings.Contains(statement, "a.IMPRESSION_CNT") {
+					t.Fatalf("expected narrow pagination and ordered detail lookup: %s", statement)
+				}
+
+				got := make([]any, len(args)-1)
+				for i := range got {
+					got[i] = args[i].Value
+				}
+				if !reflect.DeepEqual(got, test.wantBinds) {
+					t.Fatalf("binds=%v want=%v", got, test.wantBinds)
+				}
+				return tmallTestRows(TmallQztg, make([]driver.Value, 90)), nil
+			})
+			rows, err := adapter.QueryTmall(t.Context(), TmallQztg, TmallQuery{
+				StartDate: "2026-12-26", EndDate: "2026-12-26",
+				Filters: test.filters, Offset: 700, PageSize: 100,
+			})
+			if err != nil || len(rows) != 1 || len(rows[0]) != 90 {
+				t.Fatalf("expected a full QZTG row, got %v, error=%v", rows, err)
+			}
+		})
+	}
+}
+
 func TestQueryTmallBindsSourceDateRanges(t *testing.T) {
 	for _, test := range []struct {
 		dataset                              TmallDataset
