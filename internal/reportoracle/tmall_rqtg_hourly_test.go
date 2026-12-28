@@ -43,7 +43,7 @@ func TestTmallRqtgHourlyFiltersAndPagination(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	statement, arguments := buildTmallQuery(dataset, query)
+	statement, arguments := buildTmallQuery(tmallTables[dataset], query)
 	const suffix = "FROM YL_DBS.ODS_TM_RQTG_PLAN_HOUR a\nWHERE a.BATCH_NO = :1\n  AND a.PLAN_GROUP = :2\n  AND a.PLAN_ID = :3\n  AND a.STATUS = :4\nORDER BY a.ID\nOFFSET :5 ROWS FETCH NEXT :6 ROWS ONLY"
 	if !strings.HasSuffix(statement, suffix) || !reflect.DeepEqual(arguments, []any{"202612071500", "女装", "001", "投放中", 100, 51}) {
 		t.Fatalf("unexpected query: %s\nbinds: %v", statement, arguments)
