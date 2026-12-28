@@ -15,6 +15,10 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+// Limit workbook processing in this process, including workflows already
+// queued on the shared worker before the dedicated import queue was added.
+var oracleExcelImportSlot = make(chan struct{}, 1)
+
 type OracleExcelImportMapping struct {
 	ExcelColumn string `json:"excelColumn"`
 	Field       string `json:"field"`
@@ -141,6 +145,15 @@ func ExecuteOracleExcelImportFiles(ctx context.Context, paths []string, config O
 }
 
 func ExecuteOracleExcelImportFilesWithProgress(ctx context.Context, paths []string, config OracleExcelImportConfig, progress func(OracleExcelImportProgress)) (int, error) {
+	select {
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	case oracleExcelImportSlot <- struct{}{}:
+		defer func() { <-oracleExcelImportSlot }()
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	count := 0
 	err := withOracleOperationConnection(ctx, 2*time.Hour, func(queryCtx context.Context, connection *reportoracle.Adapter) error {
 		var err error

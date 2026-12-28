@@ -138,6 +138,36 @@ func TestOracleExcelImportArrayBindsRejectMismatchedValues(t *testing.T) {
 	}
 }
 
+func TestOracleExcelImportCanceledBeforeConnecting(t *testing.T) {
+	t.Setenv("REPORT_INPUT_ORACLE_PORT", "invalid")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := ExecuteOracleExcelImportFilesWithProgress(ctx, []string{"input.xlsx"}, OracleExcelImportConfig{}, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled import tried to open the Oracle connection: %v", err)
+	}
+}
+
+func TestOracleExcelImportWaitsForActiveImport(t *testing.T) {
+	t.Setenv("REPORT_INPUT_ORACLE_PORT", "invalid")
+	t.Run("active import", func(t *testing.T) {
+		oracleExcelImportSlot <- struct{}{}
+		defer func() { <-oracleExcelImportSlot }()
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+
+		_, err := ExecuteOracleExcelImportFilesWithProgress(ctx, []string{"input.xlsx"}, OracleExcelImportConfig{}, nil)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("waiting import tried to open the Oracle connection: %v", err)
+		}
+	})
+	_, err := ExecuteOracleExcelImportFilesWithProgress(t.Context(), []string{"input.xlsx"}, OracleExcelImportConfig{}, nil)
+	if err == nil || !strings.Contains(err.Error(), "REPORT_INPUT_ORACLE_PORT") {
+		t.Fatalf("next import could not proceed to connect: %v", err)
+	}
+}
+
 func TestOracleExcelImportCancellationPreventsWritesAndCommit(t *testing.T) {
 	path := oracleImportWorkbook(t, "cancel.xlsx", oracleImportSheetFixture{name: "Sheet1", rows: [][]interface{}{{"订单号", "金额"}, {"A", "10"}, {"B", "20"}}})
 	for _, stage := range []string{"importing", "committing"} {
