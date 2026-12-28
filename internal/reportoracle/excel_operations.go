@@ -68,10 +68,8 @@ func OperationValue(dataType, value string) (interface{}, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05.999999999", "2006-01-02T15:04:05.999999999", "2006-01-02 15:04", "2006-01-02T15:04", "2006-01-02", "2006/1/2 15:04:05", "2006/1/2"} {
-			if parsed, err := time.ParseInLocation(layout, value, location); err == nil {
-				return parsed, nil
-			}
+		if parsed, ok := parseOperationDate(value, location); ok {
+			return parsed, nil
 		}
 		return nil, fmt.Errorf("invalid Oracle date %q", value)
 	case "CLOB", "NCLOB":
@@ -79,6 +77,38 @@ func OperationValue(dataType, value string) (interface{}, error) {
 	default:
 		return value, nil
 	}
+}
+
+func parseOperationDate(value string, location *time.Location) (time.Time, bool) {
+	value = strings.Join(strings.Fields(value), " ")
+	// Keep explicit RFC3339 offsets before treating local Excel dates as Shanghai time.
+	if parsed, err := time.ParseInLocation(time.RFC3339Nano, value, location); err == nil {
+		return parsed, true
+	}
+	if len(value) < 5 {
+		return time.Time{}, false
+	}
+	var dateLayout string
+	switch {
+	case value[4] == '-':
+		dateLayout = "2006-1-2"
+	case value[4] == '/':
+		dateLayout = "2006/1/2"
+	case value[4] == '.':
+		dateLayout = "2006.1.2"
+	case strings.HasPrefix(value[4:], "年"):
+		dateLayout = "2006年1月2日"
+	default:
+		// Numeric Excel date serials are interpreted by the workbook-aware importer.
+		return time.Time{}, false
+	}
+	value = strings.Replace(value, "T", " ", 1)
+	for _, layout := range []string{dateLayout + " 15:4:5.999999999", dateLayout + " 15:4", dateLayout} {
+		if parsed, err := time.ParseInLocation(layout, value, location); err == nil {
+			return parsed, true
+		}
+	}
+	return time.Time{}, false
 }
 
 type procedureOutput struct {

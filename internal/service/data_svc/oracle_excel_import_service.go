@@ -315,14 +315,11 @@ func readOracleExcelImportLocated(ctx context.Context, path string, config Oracl
 }
 
 func readOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet string, config OracleExcelImportConfig, columns []reportoracle.ResultColumn, write func([]interface{}, int) error) (int, error) {
-	date1904 := false
-	if config.RawCellValues {
-		properties, err := file.GetWorkbookProps()
-		if err != nil {
-			return 0, fmt.Errorf("读取 Excel 日期系统失败: %w", err)
-		}
-		date1904 = properties.Date1904 != nil && *properties.Date1904
+	properties, err := file.GetWorkbookProps()
+	if err != nil {
+		return 0, fmt.Errorf("读取 Excel 日期系统失败: %w", err)
 	}
+	date1904 := properties.Date1904 != nil && *properties.Date1904
 	rows, err := file.Rows(sheet)
 	if err != nil {
 		return 0, fmt.Errorf("read import sheet: %w", err)
@@ -375,16 +372,13 @@ func readOracleExcelImportSheet(ctx context.Context, file *excelize.File, sheet 
 			}
 			value, err := reportoracle.OperationValue(columns[index].DataType, cell)
 			if err != nil && oracleExcelValueType(columns[index].DataType) == "datetime" {
-				if serial, parseErr := strconv.ParseFloat(cell, 64); parseErr == nil {
-					if config.RawCellValues {
-						var date time.Time
-						date, err = excelize.ExcelDateToTime(serial, date1904)
-						if err == nil {
-							// Excel serials describe wall-clock components, not UTC instants.
-							value, err = reportoracle.OperationValue(columns[index].DataType, date.Format("2006-01-02 15:04:05.999999999"))
-						}
-					} else {
-						value, err = excelize.ExcelDateToTime(serial, false)
+				if serial, parseErr := strconv.ParseFloat(strings.TrimSpace(cell), 64); parseErr == nil {
+					var date time.Time
+					date, err = excelize.ExcelDateToTime(serial, date1904)
+					if err == nil {
+						// Excel serials describe wall-clock components, not UTC instants,
+						// in both raw mode and cells without a date display format.
+						value, err = reportoracle.OperationValue(columns[index].DataType, date.Format("2006-01-02 15:04:05.999999999"))
 					}
 				}
 			}
