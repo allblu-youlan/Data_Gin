@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ApiRequestOptions, ClientResponse, HTTPMethod } from '../api/client'
 import { excelChunkSize, readObject, sameExcelFile, type ExcelUploadRef, type ExcelUploadSession, type ExcelUploadSlot } from './excelPageSupport'
+import { uploadExcelChunks } from './excelUploadChunks'
 
 export type ExcelPageClientOptions = Omit<ApiRequestOptions, 'method'> & { method?: HTTPMethod; showResult?: boolean; silentLoading?: boolean }
 export type ExcelPageClient = (path: string, options?: ExcelPageClientOptions) => Promise<ClientResponse>
@@ -53,15 +54,16 @@ export function useExcelUploads(client: ExcelPageClient) {
     const session = readObject<ExcelUploadSession>(createResult, 'upload')
     if (!session?.uploadId) throw new Error('上传会话返回缺少 uploadId')
 
-    for (let index = 0; index < totalChunks; index++) {
+    const uploadPath = `/v1/excel-match-jobs/uploads/${encodeURIComponent(session.uploadId)}`
+    setUploadProgress(`${batchLabel}${file.name} · 已上传 0/${totalChunks} 个分片`)
+    await uploadExcelChunks(totalChunks, session.chunkConcurrency, index => {
       const start = index * excelChunkSize
       const end = Math.min(file.size, start + excelChunkSize)
       const chunkForm = new FormData()
       chunkForm.append('index', String(index))
       chunkForm.append('totalChunks', String(totalChunks))
       chunkForm.append('chunk', file.slice(start, end), `${file.name}.part${index}`)
-      setUploadProgress(`${batchLabel}${file.name} · 上传分片 ${index + 1}/${totalChunks}`)
-      const chunkResult = await client(`/v1/excel-match-jobs/uploads/${encodeURIComponent(session.uploadId)}/chunks`, {
+      return client(`${uploadPath}/chunks`, {
         method: 'POST',
         body: chunkForm,
         showResult: false,
@@ -69,11 +71,10 @@ export function useExcelUploads(client: ExcelPageClient) {
         retry: false,
         timeoutMs: 120_000,
       })
-      if (!chunkResult.ok) throw new Error(requestErrorMessage(chunkResult, `上传分片 ${index + 1} 失败`))
-    }
+    }, completed => setUploadProgress(`${batchLabel}${file.name} · 已上传 ${completed}/${totalChunks} 个分片`))
 
     setUploadProgress(`${batchLabel}合并 ${file.name} 分片`)
-    const completeResult = await client(`/v1/excel-match-jobs/uploads/${encodeURIComponent(session.uploadId)}/complete`, {
+    const completeResult = await client(`${uploadPath}/complete`, {
       method: 'POST',
       body: { totalChunks },
       showResult: false,
