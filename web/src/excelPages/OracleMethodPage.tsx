@@ -51,8 +51,11 @@ export function OracleMethodPage({ operation, client, token, permissions, refres
   event.preventDefault()
   if (config.operation === 'oracle_import') {
    if (!config.owner.trim() || !config.tableName.trim()) { setError('请选择 Oracle 目标表。'); return }
+   if (!config.mappings.some(item => item.field.trim() || item.excelColumn.trim())) { setError('请至少勾选一个需要导入的字段。'); return }
    const missing = config.mappings.findIndex(item => !item.field.trim())
    if (missing >= 0) { setError(`请选择第 ${missing + 1} 项映射的 Oracle 字段。`); return }
+   const missingHeader = config.mappings.find(item => !item.excelColumn.trim())
+   if (missingHeader) { setError(`请填写字段 ${missingHeader.field} 对应的 Excel 表头。`); return }
    if (config.fixedIdentifier?.enabled && !config.fixedIdentifier.field.trim()) { setError('请选择导入标号写入的 Oracle 字段。'); return }
   }
   const existing = schemes.find(item => item.name === name.trim())

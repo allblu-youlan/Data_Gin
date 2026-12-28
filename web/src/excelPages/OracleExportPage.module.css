@@ -66,3 +66,10 @@
 }
 
 .primary { background: var(--color-primary); color: var(--color-on-primary); }
+
+.fieldSelection { min-width: 0; }
+.fieldSelection label { display: grid; gap: var(--space-2); min-width: 0; color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
+.fieldSelection input:not([type='checkbox']), .fieldSelection select { width: 100%; min-width: 0; min-height: var(--control-height); border: 1px solid var(--color-border-strong); border-radius: var(--radius-control); background: var(--color-control); padding: var(--space-2) var(--space-3); }
+.fieldSelection input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--color-primary); }
+.fieldScroll { max-height: 520px; overflow-y: auto; }
+.fieldScroll thead th { position: sticky; top: 0; z-index: 1; }

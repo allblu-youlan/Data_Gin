@@ -11,6 +11,7 @@ import { normalizeOracleImportConfig, type OracleImportConfig } from './excelOpe
 import type { ExcelPageClient } from './useExcelUploads'
 import { OracleColumnField } from './OracleColumnField'
 import { OracleImportTarget } from './OracleImportTarget'
+import { OracleImportFields } from './OracleImportFields'
 import { useOracleImportCatalog } from './useOracleImportCatalog'
 import styles from './ExcelOperations.module.css'
 
@@ -37,14 +38,14 @@ export function OracleImportEditor({ config, onChange: commitChange, disabled, c
   <p id={`${rawCellValuesID}-hint`} className={styles.note}>跳过数字和日期的显示格式以加快导入；文本编号的前导零保留。若编号依赖数字补零格式（如000123），请关闭。</p>
   <div className={styles.fields}><TextField label="工作表名称" required={!config.allSheets} value={config.sheetName} disabled={disabled || config.allSheets} onChange={e => onChange({ ...config, sheetName: e.target.value })} hint={config.allSheets ? '按工作簿顺序导入全部工作表，所有工作表使用相同表头行与字段映射。' : '只导入指定工作表；操作台使用匹配结果时自动导入全部结果文件与工作表。'} /><TextField label="表头所在行" type="number" min={1} required value={config.headerRow} disabled={disabled} onChange={e => onChange({ ...config, headerRow: Number(e.target.value) })} hint="表头后的非空行逐行导入。" /></div>
   </div></ExcelEditorSection>
-  <ExcelEditorSection title="字段映射" description="填写 Excel 表头，再按字段名或注释选择对应的 Oracle 字段。" actions={
+  <ExcelEditorSection title="字段映射" description="勾选需要导入的 Oracle 字段，并设置对应的 Excel 表头。" actions={
    <><Button type="button" variant="ghost" disabled={!path || disabled} onClick={() => setManualTarget(manual ? null : path)}>{manual ? '从字段目录选择' : '手动填写字段名'}</Button>
    <Button type="button" variant="outline" disabled={!path || catalog.loading} onClick={() => { setManualTarget(null); catalog.retry() }}><RefreshCw aria-hidden="true" />刷新字段</Button></>
   }><div className={styles.stack}>
    {catalog.error ? <p role="alert" className={styles.sourceError}>{catalog.error}。请刷新字段重试，或主动切换为手动填写。</p> :
     <p role="status" className={styles.note}>{!path ? '请先选择目标表。' : catalog.loading ? '正在读取 Oracle 字段…' :
      catalog.items.length ? `${owner}.${tableName} · ${catalog.items.length} 个字段` : '该表未返回字段，可刷新字段或手动填写字段名。'}</p>}
-   <div className={styles.table}><Table className={styles.oracleMapping}><TableHeader><TableRow>
+   {manual ? <><div className={styles.table}><Table className={styles.oracleMapping}><TableHeader><TableRow>
     <TableHead>Excel 表头</TableHead><TableHead>Oracle 字段</TableHead><TableHead className="w-16">操作</TableHead>
    </TableRow></TableHeader><TableBody>{config.mappings.map((item, index) => <TableRow key={index}>
     <TableCell><Input aria-label={`第 ${index + 1} 项 Excel 表头`} autoComplete="off" required disabled={disabled} value={item.excelColumn}
@@ -54,7 +55,7 @@ export function OracleImportEditor({ config, onChange: commitChange, disabled, c
     <TableCell><Button type="button" variant="ghost" size="icon-sm" aria-label={`删除第 ${index + 1} 项字段映射`} disabled={disabled || config.mappings.length === 1}
      onClick={() => onChange({ ...config, mappings: config.mappings.filter((_, i) => i !== index) })}><Trash2 aria-hidden="true" /></Button></TableCell>
    </TableRow>)}</TableBody></Table></div>
-  <div><Button type="button" variant="outline" disabled={disabled} onClick={() => onChange({ ...config, mappings: [...config.mappings, { excelColumn: '', field: '' }] })}><Plus aria-hidden="true" />添加映射</Button></div>
+  <div><Button type="button" variant="outline" disabled={disabled} onClick={() => onChange({ ...config, mappings: [...config.mappings, { excelColumn: '', field: '' }] })}><Plus aria-hidden="true" />添加映射</Button></div></> : path && catalog.items.length > 0 ? <OracleImportFields key={path} columns={catalog.items} mappings={config.mappings} disabled={disabled || catalog.loading || Boolean(catalog.error)} onChange={mappings => onChange({ ...config, mappings })} /> : <p className={styles.note}>字段加载完成后可勾选导入；已配置的映射保持不变。</p>}
   </div></ExcelEditorSection>
   <ExcelEditorSection title="自动导入标号（可选）"><div className={styles.stack}>
    <div className={styles.checkOption}><input id={identifierID} type="checkbox" checked={identifier.enabled} disabled={disabled} onChange={e => updateIdentifier({ enabled: e.target.checked })} /><FieldLabel htmlFor={identifierID}>启用服务端自动生成导入标号</FieldLabel></div>
