@@ -2,7 +2,7 @@ import type { ComputedReportValue } from '../reportCenter/components/ReportQuery
 import { oracleExportComputedFilterError } from './oracleExportFilterSources.js'
 import { isOracleExportDateFormat, normalizeOracleExportDate, type OracleExportDateFormat } from './oracleExportDateFormats.js'
 
-export type OracleExportTable = { owner: string; name: string; columnCount: number }
+export type OracleExportTable = { owner: string; name: string; columnCount?: number }
 export type OracleExportColumn = { name: string; position: number; dataType: string; nullable: boolean; comment?: string }
 export type OracleExportColumnDraft = OracleExportColumn & { selected: boolean; title: string }
 export type OracleExportFilterOperator = 'eq' | 'neq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'empty' | 'not_empty' | 'between'
@@ -62,8 +62,8 @@ function list(payload: unknown, key: string): unknown[] {
 export function parseOracleExportTables(payload: unknown): OracleExportTable[] {
   return list(payload, 'tables').map((value) => {
     const item = record(value)
-    if (!item || typeof item.owner !== 'string' || !item.owner || typeof item.name !== 'string' || !item.name || typeof item.columnCount !== 'number') throw new Error('Oracle 表目录格式不完整，请重试。')
-    return { owner: item.owner, name: item.name, columnCount: item.columnCount }
+    if (!item || typeof item.owner !== 'string' || !item.owner || typeof item.name !== 'string' || !item.name || (item.columnCount !== undefined && typeof item.columnCount !== 'number')) throw new Error('Oracle 表目录格式不完整，请重试。')
+    return { owner: item.owner, name: item.name, ...(typeof item.columnCount === 'number' ? { columnCount: item.columnCount } : {}) }
   })
 }
 

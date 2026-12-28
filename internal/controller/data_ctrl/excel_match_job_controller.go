@@ -36,6 +36,7 @@ type excelMatchSchemeRequest struct {
 type ExcelMatchJobController struct {
 	service       *data_svc.ExcelMatchJobService
 	columnCatalog oracleExcelColumnCatalog
+	tableCatalog  oracleExcelTableCatalog
 }
 
 type excelMatchJobResponse struct {
@@ -90,9 +91,11 @@ type oracleExcelImportProgressResponse struct {
 }
 
 func NewExcelMatchJobController() *ExcelMatchJobController {
+	metadata := data_svc.NewOfficeOracleMetadataService()
 	return &ExcelMatchJobController{
 		service:       data_svc.NewExcelMatchJobService(),
-		columnCatalog: data_svc.NewOfficeOracleMetadataService(),
+		columnCatalog: metadata,
+		tableCatalog:  metadata,
 	}
 }
 

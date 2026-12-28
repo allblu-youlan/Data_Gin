@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"gin-biz-web-api/internal/msg"
 	"gin-biz-web-api/internal/reportoracle"
@@ -20,16 +21,27 @@ type oracleExcelColumnCatalog interface {
 	ResultTableSchema(context.Context, reportoracle.ResultTableRef) ([]data_svc.OfficeResultColumn, error)
 }
 
+type oracleExcelTableCatalog interface {
+	ListResultTableOptions(context.Context, string, string, int) ([]data_svc.OfficeResultTableOption, error)
+}
+
 func (ctrl *ExcelMatchJobController) ListOracleTables(c *gin.Context) {
+	started := time.Now()
 	limit, err := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	if err != nil || limit < 1 || limit > 100 {
 		c.JSON(http.StatusBadRequest, msg.ErrResponseStr("表目录数量须为 1–100"))
 		return
 	}
-	tables, err := data_svc.NewOfficeOracleMetadataService().ListResultTables(c.Request.Context(), c.Query("owner"), c.Query("search"), limit)
+	query, err := reportoracle.NormalizeResultTableCatalogQuery(reportoracle.ResultTableCatalogQuery{
+		Owner: c.Query("owner"), Search: c.Query("search"), Limit: limit,
+	})
 	if err != nil {
-		zap.L().Error("Oracle Excel table catalog failed", zap.Error(err))
-		c.JSON(http.StatusBadRequest, msg.ErrResponseStr("读取 Oracle 表目录失败，请检查 Oracle 环境或查询条件"))
+		writeOracleExcelTableFailure(c, reportoracle.ResultTableCatalogQuery{Limit: limit}, started, err, http.StatusBadRequest, "Oracle 所属用户或搜索条件格式无效，请检查 Owner 和搜索词")
+		return
+	}
+	tables, err := ctrl.tableCatalog.ListResultTableOptions(c.Request.Context(), query.Owner, query.Search, query.Limit)
+	if err != nil {
+		writeOracleExcelTableFailure(c, query, started, err, http.StatusServiceUnavailable, "Oracle 表目录暂时不可用，请稍后重试或指定 Owner 缩小搜索范围")
 		return
 	}
 	c.JSON(http.StatusOK, msg.SuccessResponse("查询 Oracle 表目录成功", &map[string]any{"tables": tables}))
@@ -54,17 +66,43 @@ func (ctrl *ExcelMatchJobController) ListOracleColumns(c *gin.Context) {
 }
 
 func writeOracleExcelColumnFailure(c *gin.Context, ref reportoracle.ResultTableRef, err error, status int, message string) {
+	writeOracleExcelCatalogFailure(c, err, status, message,
+		zap.String("operation", "oracle_excel_columns"),
+		zap.String("oracle_owner", ref.Owner),
+		zap.String("oracle_table", ref.Name),
+	)
+}
+
+func writeOracleExcelTableFailure(c *gin.Context, query reportoracle.ResultTableCatalogQuery, started time.Time, err error, status int, message string) {
+	writeOracleExcelCatalogFailure(c, err, status, message,
+		zap.String("operation", "oracle_excel_tables"),
+		zap.String("oracle_owner", query.Owner),
+		zap.String("oracle_search", providerhttp.RedactText(query.Search)),
+		zap.Int("catalog_limit", query.Limit),
+		zap.Int64("elapsed_ms", time.Since(started).Milliseconds()),
+	)
+}
+
+func writeOracleExcelCatalogFailure(c *gin.Context, err error, status int, message string, fields ...zap.Field) {
 	level := zap.WarnLevel
 	if status >= http.StatusInternalServerError {
 		level = zap.ErrorLevel
 	}
-	responses.LogRequestFailure(c, level, message,
-		zap.String("operation", "oracle_excel_columns"),
-		zap.String("oracle_owner", ref.Owner),
-		zap.String("oracle_table", ref.Name),
+	errorClass := "unavailable"
+	switch {
+	case errors.Is(err, context.Canceled):
+		errorClass, level = "canceled", zap.WarnLevel
+	case errors.Is(err, context.DeadlineExceeded):
+		errorClass = "timeout"
+	case status < http.StatusInternalServerError:
+		errorClass = "invalid_request"
+	}
+	fields = append(fields,
 		zap.String("error", providerhttp.RedactText(err.Error())),
+		zap.String("error_class", errorClass),
 		zap.Int("response_status", status),
 	)
+	responses.LogRequestFailure(c, level, message, fields...)
 	// Preserve the legacy Excel response envelope without emitting another log.
 	c.JSON(status, msg.ErrResponseST{Code: 201, Msg: message, Data: &map[string]any{}, Err: ""})
 }

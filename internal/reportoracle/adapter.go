@@ -90,6 +90,8 @@ type ResultTableCatalogQuery struct {
 	Search   string
 	AfterKey string
 	Limit    int
+	// SkipColumnCount avoids inspecting every candidate's columns for table pickers.
+	SkipColumnCount bool
 }
 
 type ResultTableSummary struct {
@@ -435,29 +437,16 @@ func (adapter *Adapter) ListResultTables(ctx context.Context, query ResultTableC
 	if adapter == nil || adapter.db == nil {
 		return nil, fmt.Errorf("list oracle result tables: adapter is closed")
 	}
-	owner := ""
-	var err error
-	if strings.TrimSpace(query.Owner) != "" {
-		owner, err = normalizeIdentifier(query.Owner, "result table owner")
-		if err != nil {
-			return nil, err
-		}
+	query, err := NormalizeResultTableCatalogQuery(query)
+	if err != nil {
+		return nil, err
 	}
-	search := strings.ToUpper(strings.TrimSpace(query.Search))
-	if len(search) > 128 {
-		return nil, configurationError("result table search is too long")
+	statement := resultTableCatalogSQL
+	if query.SkipColumnCount {
+		statement = resultTableOptionsSQL
 	}
-	if query.AfterKey != "" {
-		if _, err := ParseResultTableCursorKey(query.AfterKey); err != nil {
-			return nil, err
-		}
-	}
-	if query.Limit < 1 || query.Limit > 101 {
-		return nil, configurationError("result table list limit is invalid")
-	}
-
-	rows, err := adapter.db.QueryContext(ctx, resultTableCatalogSQL,
-		nullableQueryValue(owner), nullableQueryValue(search), nullableQueryValue(query.AfterKey), query.Limit,
+	rows, err := adapter.db.QueryContext(ctx, statement,
+		nullableQueryValue(query.Owner), nullableQueryValue(query.Search), nullableQueryValue(query.AfterKey), query.Limit,
 		godror.PrefetchCount(adapter.prefetchRows), godror.FetchArraySize(adapter.fetchArraySize),
 	)
 	if err != nil {
@@ -477,6 +466,31 @@ func (adapter *Adapter) ListResultTables(ctx context.Context, query ResultTableC
 		return nil, fmt.Errorf("iterate oracle result table catalog: %w", err)
 	}
 	return tables, nil
+}
+
+// NormalizeResultTableCatalogQuery validates the shared table catalog filters.
+func NormalizeResultTableCatalogQuery(query ResultTableCatalogQuery) (ResultTableCatalogQuery, error) {
+	query.Owner = strings.TrimSpace(query.Owner)
+	if strings.TrimSpace(query.Owner) != "" {
+		owner, err := normalizeIdentifier(query.Owner, "result table owner")
+		if err != nil {
+			return ResultTableCatalogQuery{}, err
+		}
+		query.Owner = owner
+	}
+	query.Search = strings.ToUpper(strings.TrimSpace(query.Search))
+	if len(query.Search) > 128 {
+		return ResultTableCatalogQuery{}, configurationError("result table search is too long")
+	}
+	if query.AfterKey != "" {
+		if _, err := ParseResultTableCursorKey(query.AfterKey); err != nil {
+			return ResultTableCatalogQuery{}, err
+		}
+	}
+	if query.Limit < 1 || query.Limit > 101 {
+		return ResultTableCatalogQuery{}, configurationError("result table list limit is invalid")
+	}
+	return query, nil
 }
 
 func ResultTableCursorKey(ref ResultTableRef) (string, error) {
@@ -992,7 +1006,7 @@ LEFT JOIN all_col_comments cc
 WHERE c.owner = :1 AND c.table_name = :2
 ORDER BY c.column_id`
 
-const resultTableCatalogSQL = `
+const resultTableCatalogBaseSQL = `
 WITH filters AS (
     SELECT :1 AS owner_name, :2 AS search_text, :3 AS after_key, :4 AS row_limit
     FROM dual
@@ -1043,7 +1057,15 @@ WITH filters AS (
     SELECT owner, table_name, cursor_key
     FROM ordered_catalog
     WHERE ROWNUM <= row_limit
-)
+)`
+
+const resultTableOptionsSQL = resultTableCatalogBaseSQL + `
+SELECT page_catalog.owner, page_catalog.table_name, 0 AS column_count,
+       page_catalog.cursor_key
+FROM page_catalog
+ORDER BY page_catalog.cursor_key`
+
+const resultTableCatalogSQL = resultTableCatalogBaseSQL + `
 SELECT page_catalog.owner, page_catalog.table_name,
        (
            SELECT COUNT(*)

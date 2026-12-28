@@ -18,6 +18,14 @@ test('defaults to every column in Oracle order and all rows with original column
   assert.deepEqual(parseOracleExportTables({ data: { tables: [table] } }), [table])
 })
 
+test('accepts lightweight table catalogs without inventing a column count', () => {
+  const lightweight = { owner: 'YL_DBS', name: 'ADS_JST_FIN_ANALYSIS_REPORT' }
+  const [parsed] = parseOracleExportTables({ data: { tables: [lightweight] } })
+  assert.deepEqual(parsed, lightweight)
+  assert.equal(Object.hasOwn(parsed, 'columnCount'), false)
+  assert.deepEqual(parseOracleExportTables({ data: { tables: [table] } }), [table])
+})
+
 test('exports selected columns with custom titles and can filter an unexported field', () => {
   const columns = parseOracleExportColumns({ columns: rawColumns }).map((column) => ({ ...column, selected: column.name === 'DOCNO', title: column.name === 'DOCNO' ? ' 订单号 ' : column.name }))
   assert.deepEqual(buildOracleExportRequest(table, columns, [{ id: 1, field: 'TOTAL', op: 'gte', value: ' 100 ' }]), {

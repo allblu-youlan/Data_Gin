@@ -30,7 +30,7 @@ export function useOracleExportSelection(client: ExcelPageClient) {
     if (!nextTable) return true
     const params = new URLSearchParams({ owner: nextTable.owner, name: nextTable.name })
     try {
-      const response = await client(`/v1/excel-match-jobs/oracle-columns?${params}`, { method: 'GET', signal: controller.signal, showResult: false, silentLoading: true, acceptSafeErrorMessage: true })
+      const response = await client(`/v1/excel-match-jobs/oracle-columns?${params}`, { method: 'GET', signal: controller.signal, retry: false, showResult: false, silentLoading: true, acceptSafeErrorMessage: true })
       if (controller.signal.aborted) return false
       if (!response.ok) throw new Error(response.error?.message || 'Oracle 字段加载失败，请重试。')
       const metadata = parseOracleExportColumns(response.data)

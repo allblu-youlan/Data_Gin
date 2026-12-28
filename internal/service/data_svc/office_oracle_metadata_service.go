@@ -10,6 +10,7 @@ import (
 
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/model"
+	"gin-biz-web-api/pkg/cache"
 )
 
 type officeOracleMetadataConnection interface {
@@ -66,13 +67,19 @@ type OfficeResultColumn struct {
 }
 
 type OfficeOracleMetadataService struct {
-	open officeOracleMetadataOpener
+	open              officeOracleMetadataOpener
+	configuration     func() (reportoracle.Config, time.Duration, error)
+	tableOptionsCache *cache.MemoryTTL[officeTableOptionsCacheKey, []OfficeResultTableOption]
 }
 
 func NewOfficeOracleMetadataService() *OfficeOracleMetadataService {
-	return &OfficeOracleMetadataService{open: func(ctx context.Context, config reportoracle.Config) (officeOracleMetadataConnection, error) {
-		return reportoracle.Open(ctx, config)
-	}}
+	return &OfficeOracleMetadataService{
+		open: func(ctx context.Context, config reportoracle.Config) (officeOracleMetadataConnection, error) {
+			return reportoracle.Open(ctx, config)
+		},
+		configuration:     officeOracleConfigFromEnvironment,
+		tableOptionsCache: cache.NewMemoryTTL[officeTableOptionsCacheKey, []OfficeResultTableOption](30*time.Second, 256),
+	}
 }
 
 func (service *OfficeOracleMetadataService) ListProcedures(ctx context.Context, owner, search string, limit int) ([]OfficeProcedureSummary, error) {
@@ -198,10 +205,21 @@ func (service *OfficeOracleMetadataService) withConnection(ctx context.Context, 
 	if service == nil || service.open == nil || ctx == nil || action == nil {
 		return fmt.Errorf("office message metadata: invalid request")
 	}
-	config, queryTimeout, err := officeOracleConfigFromEnvironment()
+	config, queryTimeout, err := service.readConfiguration()
 	if err != nil {
 		return err
 	}
+	return service.withConfiguredConnection(ctx, config, queryTimeout, action)
+}
+
+func (service *OfficeOracleMetadataService) readConfiguration() (reportoracle.Config, time.Duration, error) {
+	if service.configuration != nil {
+		return service.configuration()
+	}
+	return officeOracleConfigFromEnvironment()
+}
+
+func (service *OfficeOracleMetadataService) withConfiguredConnection(ctx context.Context, config reportoracle.Config, queryTimeout time.Duration, action func(context.Context, officeOracleMetadataConnection) error) error {
 	openCtx, cancel := context.WithTimeout(ctx, config.ConnectTimeout)
 	connection, err := service.open(openCtx, config)
 	cancel()
