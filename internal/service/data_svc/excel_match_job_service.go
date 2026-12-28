@@ -59,6 +59,7 @@ const (
 	maxBufferedExcelRows              = 5000
 	maxExcelUploadChunks              = 10000
 	maxExcelUploadChunkBytes          = 8 * 1024 * 1024
+	excelUploadChunkConcurrency       = 3
 	defaultExcelSheetName             = "Sheet1"
 	defaultExcelResultSheet           = "Result_1"
 	bojunRetailOrderTemplate          = "bojun_retail_order"
@@ -242,12 +243,13 @@ type ExcelMatchConfig struct {
 }
 
 type ExcelUploadSession struct {
-	UploadID       string `json:"uploadId"`
-	FileName       string `json:"fileName"`
-	TotalChunks    int    `json:"totalChunks"`
-	UploadedChunks int    `json:"uploadedChunks"`
-	Complete       bool   `json:"complete"`
-	ExpiresAt      string `json:"expiresAt"`
+	UploadID         string `json:"uploadId"`
+	FileName         string `json:"fileName"`
+	TotalChunks      int    `json:"totalChunks"`
+	UploadedChunks   int    `json:"uploadedChunks"`
+	ChunkConcurrency int    `json:"chunkConcurrency"`
+	Complete         bool   `json:"complete"`
+	ExpiresAt        string `json:"expiresAt"`
 }
 
 type excelUploadMeta struct {
@@ -660,6 +662,9 @@ func (s *ExcelMatchJobService) SaveUploadChunk(ctx context.Context, uploadID str
 	if index < 0 || index >= meta.TotalChunks {
 		return nil, errors.New("分片序号超出范围")
 	}
+	if meta.Complete {
+		return excelUploadSessionFromMeta(meta), nil
+	}
 
 	dst := filepath.Join(excelUploadChunksDir(uploadID), excelUploadChunkName(index))
 	if !isPathInside(excelUploadDir(uploadID), dst) {
@@ -673,9 +678,6 @@ func (s *ExcelMatchJobService) SaveUploadChunk(ctx context.Context, uploadID str
 		return nil, err
 	}
 	meta.UploadedChunks = uploaded
-	if err := writeExcelUploadMeta(uploadID, meta); err != nil {
-		return nil, err
-	}
 	_ = ctx
 	return excelUploadSessionFromMeta(meta), nil
 }
@@ -691,6 +693,9 @@ func (s *ExcelMatchJobService) CompleteUpload(ctx context.Context, uploadID stri
 	}
 	if totalChunks != meta.TotalChunks {
 		return nil, errors.New("分片总数与上传会话不一致")
+	}
+	if meta.Complete {
+		return excelUploadSessionFromMeta(meta), nil
 	}
 	if err := assembleExcelUpload(uploadID, meta.TotalChunks, excelMergedUploadName(meta.FileName)); err != nil {
 		return nil, err
@@ -1973,14 +1978,32 @@ func saveUploadedExcel(fileHeader *multipart.FileHeader, dst string) error {
 	}
 	defer src.Close()
 
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	return writeExcelUploadFile(dst, func(out io.Writer) error {
+		written, err := io.Copy(out, src)
+		if err != nil {
+			return err
+		}
+		if written != fileHeader.Size {
+			return fmt.Errorf("上传文件大小不一致，已读取 %d 字节，预期 %d 字节", written, fileHeader.Size)
+		}
+		return nil
+	})
+}
+
+func writeExcelUploadFile(dst string, write func(io.Writer) error) error {
+	out, err := os.CreateTemp(filepath.Dir(dst), ".excel-upload-*")
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-
-	_, err = io.Copy(out, src)
-	return err
+	defer os.Remove(out.Name())
+	if err := write(out); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Rename(out.Name(), dst)
 }
 
 func copyFile(srcPath, dstPath string) error {
@@ -2102,11 +2125,9 @@ func writeExcelUploadMeta(uploadID string, meta excelUploadMeta) error {
 	if !isValidExcelUploadID(uploadID) || uploadID != meta.UploadID {
 		return errors.New("上传会话ID非法")
 	}
-	data, err := json.Marshal(meta)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(excelUploadMetaPath(uploadID), data, 0600)
+	return writeExcelUploadFile(excelUploadMetaPath(uploadID), func(out io.Writer) error {
+		return json.NewEncoder(out).Encode(meta)
+	})
 }
 
 func readExcelUploadMeta(uploadID string) (excelUploadMeta, error) {
@@ -2152,40 +2173,37 @@ func assembleExcelUpload(uploadID string, totalChunks int, mergedName string) er
 	if !isPathInside(excelUploadDir(uploadID), mergedPath) {
 		return errors.New("合并文件路径非法")
 	}
-	out, err := os.OpenFile(mergedPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	for i := 0; i < totalChunks; i++ {
-		chunkPath := filepath.Join(excelUploadChunksDir(uploadID), excelUploadChunkName(i))
-		if !isPathInside(excelUploadDir(uploadID), chunkPath) {
-			return errors.New("分片路径非法")
+	return writeExcelUploadFile(mergedPath, func(out io.Writer) error {
+		for i := 0; i < totalChunks; i++ {
+			chunkPath := filepath.Join(excelUploadChunksDir(uploadID), excelUploadChunkName(i))
+			if !isPathInside(excelUploadDir(uploadID), chunkPath) {
+				return errors.New("分片路径非法")
+			}
+			in, err := os.Open(chunkPath)
+			if err != nil {
+				return fmt.Errorf("读取分片 %d 失败: %w", i, err)
+			}
+			if _, err := io.Copy(out, in); err != nil {
+				_ = in.Close()
+				return err
+			}
+			if err := in.Close(); err != nil {
+				return err
+			}
 		}
-		in, err := os.Open(chunkPath)
-		if err != nil {
-			return fmt.Errorf("读取分片 %d 失败: %w", i, err)
-		}
-		if _, err := io.Copy(out, in); err != nil {
-			_ = in.Close()
-			return err
-		}
-		if err := in.Close(); err != nil {
-			return err
-		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func excelUploadSessionFromMeta(meta excelUploadMeta) *ExcelUploadSession {
 	return &ExcelUploadSession{
-		UploadID:       meta.UploadID,
-		FileName:       meta.FileName,
-		TotalChunks:    meta.TotalChunks,
-		UploadedChunks: meta.UploadedChunks,
-		Complete:       meta.Complete,
-		ExpiresAt:      meta.ExpiresAt.Format(time.RFC3339),
+		UploadID:         meta.UploadID,
+		FileName:         meta.FileName,
+		TotalChunks:      meta.TotalChunks,
+		UploadedChunks:   meta.UploadedChunks,
+		ChunkConcurrency: excelUploadChunkConcurrency,
+		Complete:         meta.Complete,
+		ExpiresAt:        meta.ExpiresAt.Format(time.RFC3339),
 	}
 }
 
