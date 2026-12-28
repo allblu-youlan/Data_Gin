@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"reflect"
-	"strings"
 	"testing"
 
 	"gin-biz-web-api/internal/reportoracle"
@@ -41,12 +40,12 @@ func TestOracleExcelConfiguredColumnOrderSurvivesSchemeSQLAndWorkbook(t *testing
 			if err != nil || count != 1 || len(connection.statements) != 1 {
 				t.Fatalf("count=%d statements=%v err=%v", count, connection.statements, err)
 			}
-			prefix := `SELECT "C", "A" FROM "DEMO"."ORDERS"`
+			wantSQL := `SELECT "C", "A" FROM "DEMO"."ORDERS"`
 			if maximum {
-				prefix = `SELECT "EXCEL_VALUE_001" AS "C", "EXCEL_VALUE_002" AS "A" FROM (SELECT "C" AS "EXCEL_VALUE_001", "A" AS "EXCEL_VALUE_002",`
+				wantSQL += ` WHERE "B" = (SELECT MAX("B") FROM "DEMO"."ORDERS")`
 			}
-			if !strings.HasPrefix(connection.statements[0], prefix) {
-				t.Fatalf("SQL changed configured order: %s", connection.statements[0])
+			if connection.statements[0] != wantSQL {
+				t.Fatalf("SQL changed configured order or maximum filter: %s", connection.statements[0])
 			}
 			workbook, err := excelize.OpenFile(output)
 			if err != nil {

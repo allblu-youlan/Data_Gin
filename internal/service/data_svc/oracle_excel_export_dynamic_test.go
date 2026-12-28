@@ -82,10 +82,11 @@ func TestOracleExcelMaximumUsesAllOtherFiltersAndKeepsProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{`SELECT "EXCEL_VALUE_001" AS "CODE" FROM (`, `MAX("AMOUNT") OVER () AS "EXCEL_MAXIMUM"`, `WHERE "BILLDATE" BETWEEN :filter_0_start AND :filter_0_end AND INSTR("CODE", :filter_1) > 0) WHERE "EXCEL_MAX_VALUE" = "EXCEL_MAXIMUM"`} {
-		if !strings.Contains(statement, expected) {
-			t.Fatalf("missing %s in %s", expected, statement)
-		}
+	const filters = ` WHERE "BILLDATE" BETWEEN :filter_0_start AND :filter_0_end AND INSTR("CODE", :filter_1) > 0`
+	const wantSQL = `SELECT "CODE" FROM "DEMO"."ORDERS"` + filters +
+		` AND "AMOUNT" = (SELECT MAX("AMOUNT") FROM "DEMO"."ORDERS"` + filters + ")"
+	if statement != wantSQL {
+		t.Fatalf("SQL does not compute the maximum from the same filtered rows: %s", statement)
 	}
 	if strings.Contains(statement, "ROW_NUMBER") || strings.Contains(statement, "OR 1=1") || len(arguments) != 3 || arguments[2].(sql.NamedArg).Value != "%' OR 1=1--" {
 		t.Fatalf("maximum changed ties or parameter binding: %s %v", statement, arguments)

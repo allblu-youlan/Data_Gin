@@ -157,14 +157,3 @@ func oracleExcelCanFilterMaximum(dataType string) bool {
 		return true
 	}
 }
-
-func oracleExcelMaximumQuery(quoted []string, field, from string) string {
-	inner, outer := make([]string, 0, len(quoted)+2), make([]string, 0, len(quoted))
-	for index, column := range quoted {
-		alias := fmt.Sprintf(`"EXCEL_VALUE_%03d"`, index+1)
-		inner = append(inner, column+" AS "+alias)
-		outer = append(outer, alias+" AS "+column)
-	}
-	inner = append(inner, field+` AS "EXCEL_MAX_VALUE"`, `MAX(`+field+`) OVER () AS "EXCEL_MAXIMUM"`)
-	return "SELECT " + strings.Join(outer, ", ") + " FROM (SELECT " + strings.Join(inner, ", ") + from + `) WHERE "EXCEL_MAX_VALUE" = "EXCEL_MAXIMUM"`
-}

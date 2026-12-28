@@ -179,7 +179,12 @@ func buildOracleExcelExportQueryAt(input OracleExcelExportConfig, schema []repor
 	}
 	statement := `SELECT ` + strings.Join(quoted, ", ") + from
 	if maximumField != "" {
-		statement = oracleExcelMaximumQuery(quoted, maximumField, from)
+		separator := " WHERE "
+		if len(conditions) > 0 {
+			separator = " AND "
+		}
+		// Keep both reads in one statement and the same filtered row set.
+		statement += separator + maximumField + " = (SELECT MAX(" + maximumField + ")" + from + ")"
 	}
 	return input, statement, arguments, nil
 }
