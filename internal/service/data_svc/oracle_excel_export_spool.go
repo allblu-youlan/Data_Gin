@@ -137,32 +137,7 @@ func renderOracleExcelSnapshots(ctx context.Context, snapshots []oracleExcelShee
 				if len(sizes) > 1 {
 					name = oracleExcelSplitSheetName(name, part, reserved)
 				}
-				if sheetCount == 0 {
-					err = file.SetSheetName("Sheet1", name)
-				} else {
-					_, err = file.NewSheet(name)
-				}
-				if err != nil {
-					return err
-				}
-				stream, err := file.NewStreamWriter(name)
-				if err != nil {
-					return err
-				}
-				if err := stream.SetColWidth(1, len(snapshot.Sheet.Columns), reportExcelDefaultWidth); err != nil {
-					return err
-				}
-				header := make([]interface{}, len(snapshot.Sheet.Columns))
-				for index, column := range snapshot.Sheet.Columns {
-					header[index] = excelize.Cell{StyleID: styles.header, Value: column.Title}
-				}
-				if err := stream.SetRow("A1", header); err != nil {
-					return err
-				}
-				if err := replayOracleExcelSheet(ctx, stream, styles, snapshot, decoder, count); err != nil {
-					return err
-				}
-				if err := stream.Flush(); err != nil {
+				if err := writeOracleExcelSheet(ctx, file, styles, name, sheetCount == 0, snapshot, decoder, count); err != nil {
 					return err
 				}
 				sheetCount++
@@ -198,6 +173,36 @@ func renderOracleExcelSnapshots(ctx context.Context, snapshots []oracleExcelShee
 		return "", total, err
 	}
 	return output, total, nil
+}
+
+func writeOracleExcelSheet(ctx context.Context, file *excelize.File, styles reportExportStyles, name string, first bool, snapshot oracleExcelSheetSnapshot, decoder *json.Decoder, count int) error {
+	var err error
+	if first {
+		err = file.SetSheetName("Sheet1", name)
+	} else {
+		_, err = file.NewSheet(name)
+	}
+	if err != nil {
+		return err
+	}
+	stream, err := file.NewStreamWriter(name)
+	if err != nil {
+		return err
+	}
+	if err := stream.SetColWidth(1, len(snapshot.Sheet.Columns), reportExcelDefaultWidth); err != nil {
+		return err
+	}
+	header := make([]interface{}, len(snapshot.Sheet.Columns))
+	for index, column := range snapshot.Sheet.Columns {
+		header[index] = excelize.Cell{StyleID: styles.header, Value: column.Title}
+	}
+	if err := stream.SetRow("A1", header); err != nil {
+		return err
+	}
+	if err := replayOracleExcelSheet(ctx, stream, styles, snapshot, decoder, count); err != nil {
+		return err
+	}
+	return stream.Flush()
 }
 
 func replayOracleExcelSheet(ctx context.Context, stream *excelize.StreamWriter, styles reportExportStyles, snapshot oracleExcelSheetSnapshot, decoder *json.Decoder, count int) error {
