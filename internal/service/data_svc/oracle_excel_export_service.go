@@ -82,6 +82,15 @@ func withOracleExcelConnection(ctx context.Context, timeout time.Duration, actio
 }
 
 func (s *ExcelMatchJobService) processOracleExportJob(ctx context.Context, export *model.ExcelMatchJob) (processErr error) {
+	if export.Status != "pending" && export.Status != "failed" && export.Status != "running" {
+		return fmt.Errorf("%w: Oracle 导出任务已结束", asynq.SkipRetry)
+	}
+	export.WorkDir = excelMatchJobDir(export.ID)
+	dir, err := openOracleExportDirectory(ctx, export.WorkDir)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
 	taskID, _ := asynq.GetTaskID(ctx)
 	claimed, err := s.jobDAO.MarkRunning(ctx, export.ID, oracleExcelExportClaimBefore(taskID, export.ID, time.Now()))
 	if err != nil {
@@ -103,25 +112,36 @@ func (s *ExcelMatchJobService) processOracleExportJob(ctx context.Context, expor
 		return err
 	}
 	config.queryTime = time.Unix(int64(export.CreatedAt), 0)
-	export.WorkDir = excelMatchJobDir(export.ID)
-	if err := os.MkdirAll(export.WorkDir, 0700); err != nil {
+	scratch, err := dir.prepareAttempt()
+	if err != nil {
 		return err
 	}
+	defer os.RemoveAll(scratch)
 	if err := s.jobDAO.UpdatePaths(ctx, export.ID, export.WorkDir, "", filepath.Join(export.WorkDir, excelMatchResultFileName)); err != nil {
 		return err
 	}
 	s.logJob(ctx, export.ID, "info", "开始流式导出 Oracle 表数据", nil)
 	var total int
+	var output string
 	err = withOracleExcelConnection(ctx, 2*time.Hour, func(queryCtx context.Context, connection *reportoracle.Adapter) error {
-		return withExcelizeTempDir(filepath.Join(export.WorkDir, excelizeTempDirName), func() error {
-			var err error
-			export.ResultFilePath, total, err = executeOracleExcelExport(queryCtx, connection, config, export.WorkDir, oracleExcelRowsPerSheet, func(count int) error {
-				return s.jobDAO.UpdateProgress(queryCtx, export.ID, ExcelMatchJobStats{ProcessedRows: count})
-			})
+		// Preserve the existing one-workbook-at-a-time memory budget without
+		// redirecting unrelated goroutines' temporary files into our workspace.
+		excelizeTempMu.Lock()
+		defer excelizeTempMu.Unlock()
+		if err := queryCtx.Err(); err != nil {
 			return err
+		}
+		var err error
+		output, total, err = executeOracleExcelExport(queryCtx, connection, config, scratch, oracleExcelRowsPerSheet, func(count int) error {
+			return s.jobDAO.UpdateProgress(queryCtx, export.ID, ExcelMatchJobStats{ProcessedRows: count})
 		})
+		return err
 	})
 	if err != nil {
+		return err
+	}
+	export.ResultFilePath = filepath.Join(export.WorkDir, filepath.Base(output))
+	if err := os.Rename(output, export.ResultFilePath); err != nil {
 		return err
 	}
 	if err := s.jobDAO.UpdateOracleExportResultPath(ctx, export.ID, export.WorkDir, export.ResultFilePath); err != nil {

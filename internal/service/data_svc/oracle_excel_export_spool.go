@@ -112,7 +112,7 @@ func renderOracleExcelSnapshots(ctx context.Context, snapshots []oracleExcelShee
 		// another table's configured sheet (for example A and A_1).
 		reserved[strings.ToLower(snapshot.Sheet.SheetName)] = true
 	}
-	file := excelize.NewFile()
+	file := excelize.NewFile(excelize.Options{TmpDir: workDir})
 	defer file.Close()
 	styles, err := newReportExportStyles(file, "")
 	if err != nil {
