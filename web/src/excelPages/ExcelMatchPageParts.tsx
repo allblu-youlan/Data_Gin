@@ -69,7 +69,6 @@ export function ExcelJobDetailContent({ job, logs, progress, autoRefreshText, lo
       {job.status === 'failed' && <div className={styles.errorBanner} role="alert">{failure || `任务 #${job.id} 执行失败，尚无可展示的原因，请凭任务编号查询服务端日志。`}</div>}
       <dl className={styles.jobDetailMeta}><div><dt>{oracleExport ? 'Oracle 数据表' : '源文件'}</dt><dd>{job.source_file_name || '-'}</dd></div><div><dt>类型</dt><dd>{excelJobOperationLabel(excelJobOperation(job))}</dd></div></dl>
       <div className={styles.jobDetailCounts}>{oracleExport ? <Metric label="已导出行" value={job.processed_rows.toLocaleString('en-US')} /> : <><Metric label="匹配行" value={job.matched_rows.toLocaleString('en-US')} /><Metric label="未匹配行" value={job.unmatched_rows.toLocaleString('en-US')} /></>}</div>
-      {oracleExport && <p className={styles.modeNote}>所有数据导出为同一个 XLSX。每张表超过 100 万行时，按向上取整后的 Sheet 数均分，余数分配给前几个 Sheet；小表仅保留一个 Sheet。例如 120 万行分为 2 个各 60 万行的 Sheet。</p>}
       <div className={styles.jobProgress}><strong>处理进度</strong><span>{streaming ? `已导出 ${job.processed_rows.toLocaleString('en-US')} 行，正在读取…` : `${job.processed_rows.toLocaleString('en-US')} / ${job.total_rows.toLocaleString('en-US')}（${progress}%）`}</span><progress value={streaming ? undefined : progress} max="100" aria-label={`Excel 任务 #${job.id} 处理进度`} /></div>
       <dl className={styles.jobExpiry}><dt>过期时间</dt><dd>{formatDate(job.expires_at)}</dd></dl>
       <OracleImportProgressPanel job={job} logs={logs} />

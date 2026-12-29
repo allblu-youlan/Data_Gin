@@ -104,10 +104,10 @@ export function OracleExportSchemeBar({ client, canManage, disabled, canSave, re
   }
 
   const blocked = disabled || busy || listLoading
-  return <ExcelWorkspace className={styles.configuration} title="导出配置" description={active ? `当前配置：${active.name}。修改表单后可更新当前配置，或另存为新配置。` : '保存各 Sheet 的名称、数据表、导出字段、Excel 列名和筛选条件，便于下次直接加载。'}>
+  return <ExcelWorkspace className={styles.configuration} title="导出配置" description={active ? `当前配置：${active.name}。修改表单后可更新当前配置，或另存为新配置。` : '保存文件格式、分卷行数和各工作表的配置，便于下次直接加载。'}>
     <div className={styles.stack}>
       <div className={styles.schemeBar}>
-        <label>已保存配置<select aria-label="已保存导出配置" value={selectedID} disabled={blocked || listLoading} onChange={(event) => setSelectedID(event.currentTarget.value)}><option value="">{listLoading ? '正在读取配置…' : '选择已保存配置'}</option>{schemes.map((scheme) => <option key={scheme.id} value={scheme.id}>{scheme.name} · {scheme.config.sheets.length} 个 Sheet</option>)}</select></label>
+        <label>已保存配置<select aria-label="已保存导出配置" value={selectedID} disabled={blocked || listLoading} onChange={(event) => setSelectedID(event.currentTarget.value)}><option value="">{listLoading ? '正在读取配置…' : '选择已保存配置'}</option>{schemes.map((scheme) => <option key={scheme.id} value={scheme.id}>{scheme.name} · {scheme.config.output_format.toUpperCase()} · {scheme.config.sheets.length} 个 Sheet</option>)}</select></label>
         <div className={styles.actions}><button type="button" disabled={blocked || !selected} onClick={() => void loadSelected()}>加载配置</button>{canManage && <><button type="button" disabled={blocked || !canSave} onClick={() => { setName(''); setError(''); setSaveOpen(true) }}>{active ? '另存为新配置' : '保存配置'}</button>{active && <button type="button" disabled={blocked || !canSave} onClick={updateCurrent}>更新当前配置</button>}<button type="button" disabled={blocked || !selected} onClick={() => { setError(''); setPendingDelete(selected ?? null) }}>删除配置</button></>}</div>
       </div>
       {notice && <p className={styles.hint} role="status">{notice}</p>}

@@ -42,7 +42,7 @@ function parseScheme(value: unknown): OracleExportScheme {
   const rawConfig = record(item.config)
   if (!Number.isInteger(item.id) || Number(item.id) <= 0 || typeof item.name !== 'string' || !item.name || item.operation !== 'oracle_export') throw new Error('导出配置内容不完整，请重试。')
   const sheets = rawConfig.sheets === undefined ? [parseSheet(rawConfig, true)] : Array.isArray(rawConfig.sheets) ? rawConfig.sheets.map((sheet) => parseSheet(sheet)) : []
-  return { id: Number(item.id), name: item.name, operation: 'oracle_export', config: buildOracleExportWorkbookRequest(sheets), updatedAt: typeof item.updated_at === 'number' ? item.updated_at : 0 }
+  return { id: Number(item.id), name: item.name, operation: 'oracle_export', config: buildOracleExportWorkbookRequest(sheets, rawConfig), updatedAt: typeof item.updated_at === 'number' ? item.updated_at : 0 }
 }
 
 export function parseOracleExportSchemes(payload: unknown) {

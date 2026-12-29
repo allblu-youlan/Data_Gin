@@ -10,7 +10,10 @@ export type OracleExportFilter = { field: string; op: OracleExportFilterOperator
 export type OracleExportFilterDraft = OracleExportFilter & { id: number }
 export type OracleExportTableConfig = { owner: string; tableName: string; columns: Array<{ field: string; title: string }>; filters: OracleExportFilter[] }
 export type OracleExportSheetConfig = OracleExportTableConfig & { sheetName: string }
-export type OracleExportWorkbookConfig = { sheets: OracleExportSheetConfig[] }
+type OracleExportOutput = { output_format: 'xlsx' } | { output_format: 'zip'; rows_per_file: number }
+export type OracleExportWorkbookConfig = OracleExportOutput & { sheets: OracleExportSheetConfig[] }
+export const oracleExportDefaultRowsPerFile = 1_000_000
+export const oracleExportRowsPerFileChoices = Array.from({ length: 10 }, (_, i) => (i + 1) * 100_000)
 export const oracleExportSheetLimit = 20
 
 const invalidSheetName = /[[\]:*?/\\]|\p{Cc}/u
@@ -27,10 +30,22 @@ export function defaultOracleExportSheetName(tableName: string, existingNames: r
   return candidate
 }
 
-export function buildOracleExportWorkbookRequest(sheets: OracleExportSheetConfig[]): OracleExportWorkbookConfig {
+type OracleExportOutputInput = { output_format?: unknown; rows_per_file?: unknown }
+
+function oracleExportOutput(settings: OracleExportOutputInput): OracleExportOutput {
+  const { output_format = 'xlsx', rows_per_file = oracleExportDefaultRowsPerFile } = settings
+  if (output_format === 'xlsx') return { output_format }
+  if (output_format !== 'zip') throw new Error('请选择有效的导出文件格式。')
+  if (typeof rows_per_file !== 'number' || !Number.isInteger(rows_per_file) || rows_per_file < 100_000 || rows_per_file > oracleExportDefaultRowsPerFile) {
+    throw new Error('每个文件的数据行数应为 10 万至 100 万之间的整数。')
+  }
+  return { output_format, rows_per_file }
+}
+
+export function buildOracleExportWorkbookRequest(sheets: OracleExportSheetConfig[], settings: OracleExportOutputInput = {}): OracleExportWorkbookConfig {
   if (!sheets.length || sheets.length > oracleExportSheetLimit) throw new Error(`请配置 1 至 ${oracleExportSheetLimit} 个 Sheet。`)
   const names = new Set<string>()
-  return { sheets: sheets.map((sheet, index) => {
+  return { ...oracleExportOutput(settings), sheets: sheets.map((sheet, index) => {
     const sheetName = sheet.sheetName.trim()
     if (!sheetName || sheetName.length > 31 || invalidSheetName.test(sheetName) || sheetName.startsWith("'") || sheetName.endsWith("'")) throw new Error(`第 ${index + 1} 个 Sheet 名称不能为空，最多 31 个字符，不能包含 []:*?/\\ 或控制字符，且首尾不能是单引号。`)
     const key = sheetName.toLocaleLowerCase()

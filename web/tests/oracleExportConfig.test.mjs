@@ -117,7 +117,7 @@ test('builds independent table columns and date filters for each workbook sheet'
   const first = { sheetName: ' 订单 ', ...buildOracleExportRequest(table, columns, [{ id: 1, field: 'TOTAL', op: 'gte', value: '100' }]) }
   const second = { sheetName: '订单汇总', ...buildOracleExportRequest({ ...table, name: 'ORDER_SUMMARY' }, columns.map((column) => ({ ...column, selected: column.name === 'TOTAL', title: '合计' })), []) }
   const workbook = buildOracleExportWorkbookRequest([first, second])
-  assert.deepEqual(workbook, { sheets: [{ ...first, sheetName: '订单' }, second] })
+  assert.deepEqual(workbook, { output_format: 'xlsx', sheets: [{ ...first, sheetName: '订单' }, second] })
   assert.equal(workbook.sheets[0].filters.length, 1)
   assert.equal(workbook.sheets[1].filters.length, 0)
   assert.deepEqual(workbook.sheets[1].columns, [{ field: 'TOTAL', title: '合计' }])
@@ -209,4 +209,18 @@ test('date format switching preserves the date and rejects wrong formats or impo
   for (const value of ['2026/10/01', '20260230', '20261301']) assert.throws(() => normalizeOracleExportDate(value, 'yyyyMMdd'), /日期筛选值/)
   assert.match(oracleExportFormattedTimePreview({ kind: 'TIME_RANGE', code: 'CURRENT_MONTH' }, 'yyyy/MM/dd', new Date('2026-10-26T03:00:00Z')), /2026\/10\/01 至 2026\/10\/31/)
   assert.match(oracleExportFormattedTimePreview({ kind: 'TIME', code: 'PREVIOUS_MONTH' }, 'yyyy-MM-dd', new Date('2026-10-26T03:00:00Z')), /2026-09-01/)
+})
+
+test('validates ZIP file sizes and sends only the selected output settings', () => {
+  const sheets = [{ sheetName: '订单', owner: table.owner, tableName: table.name, columns: [], filters: [] }]
+  for (const rows_per_file of [100000, 450001, 1000000]) {
+    assert.deepEqual(buildOracleExportWorkbookRequest(sheets, { output_format: 'zip', rows_per_file }),
+      { sheets, output_format: 'zip', rows_per_file })
+  }
+  for (const rows_per_file of [0, '', null, '100000', 100000.5, 99999, 1000001]) {
+    assert.throws(() => buildOracleExportWorkbookRequest(sheets, { output_format: 'zip', rows_per_file }), /数据行数/)
+  }
+  assert.equal(buildOracleExportWorkbookRequest(sheets, { output_format: 'zip' }).rows_per_file, 1000000)
+  assert.deepEqual(buildOracleExportWorkbookRequest(sheets, { output_format: 'xlsx', rows_per_file: 200000 }), { sheets, output_format: 'xlsx' })
+  assert.throws(() => buildOracleExportWorkbookRequest(sheets, { output_format: 'csv' }), /文件格式/)
 })

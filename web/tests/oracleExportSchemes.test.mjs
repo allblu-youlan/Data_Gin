@@ -13,7 +13,7 @@ test('loads persisted export configuration through its dedicated API and retains
   const schemes = await getOracleExportSchemes(client)
   assert.deepEqual(requests, [{ path: '/v1/excel-match-jobs/oracle-export-schemes', method: 'GET' }])
   assert.equal(schemes[0].config.sheets[0].tableName, 'OLD_ORDERS')
-  assert.deepEqual(schemes[0].config, { sheets: [{ sheetName: 'OLD_ORDERS', ...config }] })
+  assert.deepEqual(schemes[0].config, { output_format: 'xlsx', sheets: [{ sheetName: 'OLD_ORDERS', ...config }] })
 })
 
 test('restores exactly saved selection and titles without selecting newly added columns', () => {
@@ -98,4 +98,15 @@ test('date filter format survives saved scheme parsing, restoration and saving',
   assert.deepEqual(submitted.config, workbook)
   assert.deepEqual(saved.config.sheets[0].filters, filters)
   assert.deepEqual(restoreOracleExportConfig(saved.config.sheets[0], metadata).filters, filters.map((filter, index) => ({ ...filter, id: index + 1 })))
+})
+
+test('ZIP settings survive scheme parsing and saving for single-table and multi-sheet configurations', async () => {
+  const output = { output_format: 'zip', rows_per_file: 450001 }
+  for (const item of [{ ...config, ...output }, { sheets: [{ sheetName: 'OLD_ORDERS', ...config }], ...output }]) {
+    const [loaded] = parseOracleExportSchemes({ schemes: [{ ...scheme, config: item }] })
+    assert.deepEqual(loaded.config, { sheets: [{ sheetName: 'OLD_ORDERS', ...config }], ...output })
+    const client = async (_path, options) => ({ ok: true, data: { scheme: { ...scheme, config: options.body.config } } })
+    const saved = await saveOracleExportScheme(client, scheme.name, loaded.config)
+    assert.deepEqual(saved.config, loaded.config)
+  }
 })

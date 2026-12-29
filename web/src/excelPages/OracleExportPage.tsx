@@ -5,7 +5,7 @@ import { FeedbackState, PageCanvas, PageHeader, Section } from '../ui'
 import { ExcelJobDetailContent } from './ExcelMatchPageParts'
 import { ExcelEditor, ExcelEditorSection, ExcelWorkspace } from './ExcelWorkspace'
 import { excelJobProgressPercent } from './excelPageSupport'
-import { buildOracleExportWorkbookRequest, defaultOracleExportSheetName, oracleExportSheetLimit, type OracleExportSheetConfig } from './oracleExportConfig'
+import { buildOracleExportWorkbookRequest, defaultOracleExportSheetName, oracleExportDefaultRowsPerFile, oracleExportRowsPerFileChoices, oracleExportSheetLimit, type OracleExportSheetConfig } from './oracleExportConfig'
 import { OracleExportSchemeBar } from './OracleExportSchemeBar'
 import { OracleExportSheetEditor, type OracleExportSheetSnapshot } from './OracleExportSheetEditor'
 import { useExcelJobs } from './useExcelJobs'
@@ -28,6 +28,8 @@ export function OracleExportPage({ client, token, loading, refreshVersion, canEx
   const jobs = useExcelJobs({ section: 'schemes', client, token, refreshVersion, setLoading, setResult })
   const nextID = useRef(1)
   const [sheets, setSheets] = useState<SheetDraft[]>([{ id: 1, sheetName: '', defaultName: true }])
+  const [outputFormat, setOutputFormat] = useState<'xlsx' | 'zip'>('xlsx')
+  const [rowsPerFile, setRowsPerFile] = useState(oracleExportDefaultRowsPerFile)
   const [activeID, setActiveID] = useState(1)
   const [snapshots, setSnapshots] = useState<Record<number, OracleExportSheetSnapshot>>({})
   const [submitting, setSubmitting] = useState(false)
@@ -42,7 +44,7 @@ export function OracleExportPage({ client, token, loading, refreshVersion, canEx
       const snapshot = snapshots[sheet.id]
       if (!snapshot?.config) throw new Error(`第 ${index + 1} 个 Sheet（${sheet.sheetName || '未命名'}）：${snapshot?.issue || '请先选择数据表'}。`)
       return { ...snapshot.config, sheetName: sheet.sheetName }
-    }))
+    }), { output_format: outputFormat, rows_per_file: rowsPerFile })
   }
 
   function addSheet() {
@@ -83,12 +85,31 @@ export function OracleExportPage({ client, token, loading, refreshVersion, canEx
     <PageHeader title="导出 Excel" actions={<><button type="button" onClick={onNavigateToJobs}>工具任务记录</button><button className={styles.primary} type="button" disabled={!canExecute || busy || Boolean(configIssue)} onClick={() => void createExport()}><Download aria-hidden="true" />{submitting ? '正在创建…' : '创建导出任务'}</button></>} />
     <OracleExportSchemeBar client={client} canManage={canManage} disabled={busy || reading} canSave={!configIssue} refreshVersion={refreshVersion} getConfig={currentConfig} onLoad={async (scheme) => {
       const restored = scheme.config.sheets.map((initial) => ({ id: ++nextID.current, sheetName: initial.sheetName, defaultName: false, initial }))
+      setOutputFormat(scheme.config.output_format)
+      setRowsPerFile(scheme.config.output_format === 'zip' ? scheme.config.rows_per_file : oracleExportDefaultRowsPerFile)
       setSnapshots({})
       setSheets(restored)
       setActiveID(restored[0].id)
       setSubmitError('')
       return true
     }} />
+    <Section title="结果文件" description="任务完成后可在 24 小时内下载。">
+      <div className={styles.stack}>
+        <div className={styles.outputFields}>
+          <label>文件格式<select value={outputFormat} disabled={busy} onChange={(event) => setOutputFormat(event.currentTarget.value === 'zip' ? 'zip' : 'xlsx')}>
+            <option value="xlsx">单个 Excel 文件（.xlsx）</option>
+            <option value="zip">分卷 Excel 压缩包（.zip）</option>
+          </select></label>
+          {outputFormat === 'zip' && <label>每个 Excel 的数据行数上限<select value={rowsPerFile} disabled={busy} onChange={(event) => setRowsPerFile(Number(event.currentTarget.value))}>
+            {oracleExportRowsPerFileChoices.map((n) => <option key={n} value={n}>{n / 10_000} 万行</option>)}
+            {!oracleExportRowsPerFileChoices.includes(rowsPerFile) && <option value={rowsPerFile}>{rowsPerFile.toLocaleString('zh-CN')} 行（已保存）</option>}
+          </select></label>}
+        </div>
+        <p className={styles.hint}>{outputFormat === 'zip'
+          ? '各工作表的数据行数合计达到上限后，后续数据写入下一个 Excel。每卷保留表头，表头不计入上限。'
+          : '所有工作表写入同一个 Excel。每张表超过 100 万行时，数据均分到多个工作表。'}</p>
+      </div>
+    </Section>
     <ExcelWorkspace className={styles.configuration} title={`工作表（${sheets.length} / ${oracleExportSheetLimit}）`} description="切换 Sheet 会保留当前编辑内容。每个 Sheet 对应一张 Oracle 表。">
       <ExcelEditor>
         <ExcelEditorSection title="Sheet 目录" description="选择要编辑的工作表，独立设置数据表、导出字段和筛选条件。">
@@ -100,9 +121,6 @@ export function OracleExportPage({ client, token, loading, refreshVersion, canEx
         {sheets.map((sheet) => <OracleExportSheetEditor key={sheet.id} id={sheet.id} active={activeID === sheet.id} client={client} initial={sheet.initial} sheetName={sheet.sheetName} disabled={busy} refreshVersion={refreshVersion} onNameChange={onNameChange} onTableSelected={onTableSelected} onSnapshot={onSnapshot} />)}
       </ExcelEditor>
     </ExcelWorkspace>
-    <Section title="Sheet 均分规则" description="所有数据写入同一个 XLSX 文件，每个 Sheet 最多 100 万行，结果保留 24 小时。">
-      <div className={styles.stack}><p className={styles.hint}>每张表独立处理：超过 100 万行时，按“行数 ÷ 100 万，向上取整”确定 Sheet 数，再均分数据；有余数时，前几个 Sheet 各多 1 行。不超过 100 万行的表只保留一个 Sheet。</p><p className={styles.hint}>例如：120 万行均分为 2 个各 60 万行的 Sheet；A 表 150 万行、B 表 20 万行，会在同一个文件中生成 A_1、A_2（各 75 万行）和 B（20 万行）。拆分后的名称使用原 Sheet 名加序号，并自动截断和避开重名。</p></div>
-    </Section>
     {submitError && <FeedbackState kind="error" title="导出任务未创建" description={submitError} />}
     <div className={styles.submit}><p>共 {sheets.length} 个 Sheet。{configIssue || '全部 Sheet 已就绪，可保存配置或创建导出任务。'}</p></div>
     {!canExecute && <p className={styles.hint}>当前账号没有执行 Excel 任务的权限。</p>}
