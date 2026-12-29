@@ -2,6 +2,7 @@ package data_svc
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"context"
 	"encoding/binary"
 	"fmt"
@@ -16,9 +17,21 @@ import (
 // writer retains the entire compressed archive in a bytes.Buffer even when
 // the sheets themselves were produced with StreamWriter.
 func writeOracleExcelArchive(ctx context.Context, workbook *excelize.File, output *os.File) error {
+	// Level 2 favors throughput on large worksheet XML while retaining compression.
+	// A ZIP writer closes each entry before opening the next, so its deflater
+	// can be reused across sheets and the smaller workbook metadata entries.
+	compressor, err := flate.NewWriter(io.Discard, 2)
+	if err != nil {
+		return err
+	}
 	workbook.Path = output.Name()
 	workbook.SetZipWriter(func(io.Writer) excelize.ZipWriter {
-		return &oracleExcelZipWriter{Writer: zip.NewWriter(output), ctx: ctx}
+		archive := zip.NewWriter(output)
+		archive.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) {
+			compressor.Reset(w)
+			return compressor, nil
+		})
+		return &oracleExcelZipWriter{Writer: archive, ctx: ctx}
 	})
 	if err := workbook.Write(io.Discard); err != nil {
 		return err
