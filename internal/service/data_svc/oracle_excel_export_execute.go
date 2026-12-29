@@ -20,6 +20,10 @@ type oracleExcelExportConnection interface {
 // Shared by normal export tasks and the serial Excel workflow. Cursors are
 // opened and closed one at a time; a single-connection Oracle pool also works.
 func executeOracleExcelExport(ctx context.Context, connection oracleExcelExportConnection, config OracleExcelExportConfig, workDir string, rowsPerSheet int, progress func(int) error) (string, int, error) {
+	options, err := config.OracleExcelOutputOptions.normalized()
+	if err != nil {
+		return "", 0, err
+	}
 	sheets, _, err := oracleExcelExportSheets(config)
 	if err != nil {
 		return "", 0, err
@@ -60,6 +64,9 @@ func executeOracleExcelExport(ctx context.Context, connection oracleExcelExportC
 				return "", total, err
 			}
 		}
+	}
+	if options.OutputFormat == oracleExcelOutputZip {
+		return renderOracleExcelVolumes(ctx, snapshots, workDir, *options.RowsPerFile, progress)
 	}
 	return renderOracleExcelSnapshots(ctx, snapshots, workDir, rowsPerSheet, progress)
 }

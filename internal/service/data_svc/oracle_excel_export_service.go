@@ -50,7 +50,11 @@ func (s *ExcelMatchJobService) CreateOracleExportJob(ctx context.Context, input 
 		_ = s.jobDAO.MarkFailed(ctx, export.ID, "投递 Oracle 导出任务失败", expiresAt)
 		return nil, err
 	}
-	s.logJob(ctx, export.ID, "info", "Oracle Excel 导出任务已创建，超过 100 万行的表将在同一 Excel 内均分为多个 Sheet", nil)
+	message := "Oracle Excel 导出任务已创建，超过 100 万行的表将在同一 Excel 内均分为多个 Sheet"
+	if normalized.OutputFormat == oracleExcelOutputZip {
+		message = fmt.Sprintf("Oracle Excel 分卷导出任务已创建，每个文件最多 %d 行，结果以 ZIP 下载", *normalized.RowsPerFile)
+	}
+	s.logJob(ctx, export.ID, "info", message, nil)
 	return export, nil
 }
 
@@ -117,7 +121,11 @@ func (s *ExcelMatchJobService) processOracleExportJob(ctx context.Context, expor
 		return err
 	}
 	defer os.RemoveAll(scratch)
-	if err := s.jobDAO.UpdatePaths(ctx, export.ID, export.WorkDir, "", filepath.Join(export.WorkDir, excelMatchResultFileName)); err != nil {
+	resultName := excelMatchResultFileName
+	if config.OutputFormat == oracleExcelOutputZip {
+		resultName = "result.zip"
+	}
+	if err := s.jobDAO.UpdatePaths(ctx, export.ID, export.WorkDir, "", filepath.Join(export.WorkDir, resultName)); err != nil {
 		return err
 	}
 	s.logJob(ctx, export.ID, "info", "开始流式导出 Oracle 表数据", nil)

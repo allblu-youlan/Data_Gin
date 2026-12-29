@@ -31,6 +31,7 @@ type OracleExcelExportValueSource struct {
 }
 
 type OracleExcelExportConfig struct {
+	OracleExcelOutputOptions
 	Operation string                    `json:"operation"`
 	Owner     string                    `json:"owner"`
 	TableName string                    `json:"tableName"`

@@ -13,6 +13,30 @@ import (
 )
 
 const oracleExcelMaxSheets = 20
+const oracleExcelOutputZip = "zip"
+
+type OracleExcelOutputOptions struct {
+	OutputFormat string `json:"output_format,omitempty"`
+	RowsPerFile  *int   `json:"rows_per_file,omitempty"`
+}
+
+func (options OracleExcelOutputOptions) normalized() (OracleExcelOutputOptions, error) {
+	switch options.OutputFormat {
+	case "", "xlsx":
+		return OracleExcelOutputOptions{OutputFormat: "xlsx"}, nil
+	case oracleExcelOutputZip:
+		if options.RowsPerFile == nil {
+			rows := oracleExcelRowsPerSheet
+			options.RowsPerFile = &rows
+		}
+		if *options.RowsPerFile < 100_000 || *options.RowsPerFile > oracleExcelRowsPerSheet {
+			return options, fmt.Errorf("每个 Excel 文件的数据行数须在 10 万至 100 万之间")
+		}
+		return options, nil
+	default:
+		return options, fmt.Errorf("Oracle 导出格式须为 xlsx 或 zip")
+	}
+}
 
 type OracleExcelExportSheet struct {
 	SheetName string                    `json:"sheetName"`
@@ -65,6 +89,10 @@ func oracleExcelExportSheets(input OracleExcelExportConfig) ([]OracleExcelExport
 }
 
 func normalizeOracleExcelExportWithMetadata(ctx context.Context, input OracleExcelExportConfig, inspect func(context.Context, reportoracle.ResultTableRef) ([]reportoracle.ResultColumn, error)) (OracleExcelExportConfig, error) {
+	options, err := input.OracleExcelOutputOptions.normalized()
+	if err != nil {
+		return input, err
+	}
 	sheets, legacy, err := oracleExcelExportSheets(input)
 	if err != nil {
 		return input, err
@@ -80,11 +108,12 @@ func normalizeOracleExcelExportWithMetadata(ctx context.Context, input OracleExc
 			return input, fmt.Errorf("Sheet %s: %w", sheet.SheetName, err)
 		}
 		if legacy {
+			normalized.OracleExcelOutputOptions = options
 			return normalized, nil
 		}
 		sheet.Owner, sheet.TableName, sheet.Columns, sheet.Filters = normalized.Owner, normalized.TableName, normalized.Columns, normalized.Filters
 	}
-	return OracleExcelExportConfig{Operation: excelOperationOracleExport, Sheets: sheets}, nil
+	return OracleExcelExportConfig{OracleExcelOutputOptions: options, Operation: excelOperationOracleExport, Sheets: sheets}, nil
 }
 
 func oracleExcelExportSourceName(config OracleExcelExportConfig) string {
