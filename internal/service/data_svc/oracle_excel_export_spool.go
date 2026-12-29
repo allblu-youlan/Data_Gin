@@ -173,14 +173,29 @@ func renderOracleExcelSnapshots(ctx context.Context, snapshots []oracleExcelShee
 			return "", total, err
 		}
 	}
-	output := filepath.Join(workDir, excelMatchResultFileName)
-	if err := file.SaveAs(output); err != nil {
+	partial, err := os.CreateTemp(workDir, ".oracle-export-*.xlsx")
+	if err != nil {
+		return "", total, err
+	}
+	defer os.Remove(partial.Name())
+	if err := writeOracleExcelArchive(ctx, file, partial); err != nil {
+		_ = partial.Close()
+		return "", total, err
+	}
+	if err := partial.Close(); err != nil {
 		return "", total, err
 	}
 	if progress != nil {
 		if err := progress(total); err != nil {
 			return "", total, err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", total, err
+	}
+	output := filepath.Join(workDir, excelMatchResultFileName)
+	if err := os.Rename(partial.Name(), output); err != nil {
+		return "", total, err
 	}
 	return output, total, nil
 }
