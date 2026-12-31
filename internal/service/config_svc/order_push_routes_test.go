@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/orderpush"
 )
 
@@ -81,5 +82,14 @@ func TestStoreRouteSnapshotCanDisableAllWithoutRestoringDefaults(t *testing.T) {
 	cfg, err = service.GetRoutes(t.Context())
 	if err != nil || len(cfg.Routes) != 0 {
 		t.Fatalf("failed save changed active config: %+v err=%v", cfg, err)
+	}
+}
+
+func TestStoreRouteCannotReuseDeliveryTaskPolicyCode(t *testing.T) {
+	store := routeConfigStore{}
+	service := OrderPushSkipConfigService{configDAO: store, destinationDAO: fakePushDestinationLister{destinations: []model.DestinationDefinition{{Code: "BRANCH"}}}}
+	cfg := orderpush.RouteConfig{Routes: []orderpush.Route{{Code: "branch", Name: "二店", Source: "bojun", Method: "panlong", Store: "S1", Enabled: true}}}
+	if _, err := service.SaveRoutes(t.Context(), cfg); err == nil || len(store) != 0 {
+		t.Fatal("a new route must not inherit a delivery task's skip policy")
 	}
 }

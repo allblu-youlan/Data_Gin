@@ -3,6 +3,7 @@ package config_svc
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	"gin-biz-web-api/pkg/config"
 	"gin-biz-web-api/pkg/orderpush"
 )
+
+var ErrInvalidOrderPushRoutes = errors.New("店铺推送配置无效")
 
 const orderPushRoutesKey = "order_push_routes"
 
@@ -75,7 +78,12 @@ func (s *OrderPushSkipConfigService) GetRoutes(ctx context.Context) (orderpush.R
 func (s *OrderPushSkipConfigService) SaveRoutes(ctx context.Context, cfg orderpush.RouteConfig) (orderpush.RouteConfig, error) {
 	normalized, err := cfg.Normalized()
 	if err != nil {
-		return orderpush.RouteConfig{}, err
+		return orderpush.RouteConfig{}, fmt.Errorf("%w，%v", ErrInvalidOrderPushRoutes, err)
+	}
+	if s.destinationDAO != nil {
+		if err := s.checkDestinationCodes(ctx, normalized); err != nil {
+			return orderpush.RouteConfig{}, err
+		}
 	}
 	data, err := json.Marshal(normalized)
 	if err != nil {
@@ -85,4 +93,33 @@ func (s *OrderPushSkipConfigService) SaveRoutes(ctx context.Context, cfg orderpu
 		return orderpush.RouteConfig{}, err
 	}
 	return normalized, nil
+}
+
+// Both kinds of delivery consume the same policy namespace. Preserve legacy
+// overlaps but do not let a new store inherit an unrelated task's skip policy.
+func (s *OrderPushSkipConfigService) checkDestinationCodes(ctx context.Context, next orderpush.RouteConfig) error {
+	destinations, err := s.destinationDAO.FindAll(ctx)
+	if err != nil {
+		return err
+	}
+	if len(destinations) == 0 {
+		return nil
+	}
+	current, err := s.GetRoutes(ctx)
+	if err != nil {
+		return err
+	}
+	reserved := map[string]bool{}
+	for _, d := range destinations {
+		reserved[strings.ToLower(strings.TrimSpace(d.Code))] = true
+	}
+	for _, r := range current.Routes {
+		delete(reserved, strings.ToLower(r.Code))
+	}
+	for _, r := range next.Routes {
+		if reserved[strings.ToLower(r.Code)] {
+			return fmt.Errorf("%w，目标编码 %s 已用于其他推送任务", ErrInvalidOrderPushRoutes, r.Code)
+		}
+	}
+	return nil
 }

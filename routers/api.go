@@ -42,6 +42,7 @@ func RegisterAPIRoutes(r *gin.Engine) {
 	apiAuth(api)
 	// 数据存储相关
 	apiData(api)
+	registerOrderPushRoutes(api, data_ctrl.NewOrderPushConfigController())
 	registerSalesSummaryRoutes(api, data_ctrl.NewSalesSummaryController())
 	registerOpenTmallRoutes(api, data_ctrl.NewOpenTmallController())
 	registerOpenMonitoringRoutes(api, data_ctrl.NewOpenMonitoringController())
@@ -171,4 +172,10 @@ func apiAuth(api *gin.RouterGroup) {
 		tokenDataGroup.POST("/update/:id", tokenDataCtrl.UpdateTokenData)
 		tokenDataGroup.POST("/delete/:id", tokenDataCtrl.DeleteTokenData)
 	}
+}
+
+func registerOrderPushRoutes(api *gin.RouterGroup, ctrl *data_ctrl.OrderPushConfigController) {
+	group := api.Group("/v1/order-push-routes", middleware.AuthJWT())
+	group.GET("", middleware.RequirePermission(model.PermissionDeliveryRead), ctrl.GetRoutes)
+	group.PUT("", middleware.RequirePermission(model.PermissionDeliveryManage), ctrl.SaveRoutes)
 }

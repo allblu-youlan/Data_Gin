@@ -28,10 +28,11 @@ type OrderPushSkipConfigService struct {
 }
 
 func NewOrderPushSkipConfigService() *OrderPushSkipConfigService {
-	return &OrderPushSkipConfigService{
-		configDAO:      data_dao.NewRuntimeConfigDAO(),
-		destinationDAO: data_dao.NewDestinationDefinitionDAO(),
-	}
+	return NewOrderPushConfigWithStore(data_dao.NewRuntimeConfigDAO(), data_dao.NewDestinationDefinitionDAO())
+}
+
+func NewOrderPushConfigWithStore(store RuntimeConfigStore, destinations pushDestinationLister) *OrderPushSkipConfigService {
+	return &OrderPushSkipConfigService{configDAO: store, destinationDAO: destinations}
 }
 
 func (s *OrderPushSkipConfigService) Get(ctx context.Context) (orderpush.SkipConfig, error) {
