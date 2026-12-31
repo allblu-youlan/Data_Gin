@@ -160,3 +160,56 @@ func TestNoticeIngestConcurrentReplayAndRollback(t *testing.T) {
 		t.Fatal("missing last report")
 	}
 }
+
+func TestNoticeMaintenancePreservesActiveWork(t *testing.T) {
+	db := noticeIngestDB(t)
+	if err := db.AutoMigrate(&model.NoticeEvent{}, &model.OfficePushRun{}); err != nil {
+		t.Fatal(err)
+	}
+	tx := db.Begin()
+	defer tx.Rollback()
+	now := time.Now().UTC().Truncate(time.Second)
+	old := now.AddDate(0, 0, -91)
+	expired, active := now.Add(-time.Minute), now.Add(time.Minute)
+	addRun := func(status, trigger string, lease *time.Time) uint {
+		t.Helper()
+		run := model.OfficePushRun{RunUUID: uuid.NewString(), Status: status, TriggerType: trigger, LeaseExpiresAt: lease}
+		if err := tx.Create(&run).Error; err != nil {
+			t.Fatal(err)
+		}
+		return run.ID
+	}
+	stale := addRun("RUNNING", "DEVICE_EVENT", &expired)
+	running := addRun("RUNNING", "DEVICE_EVENT", &active)
+	manual := addRun("RUNNING", "MANUAL", &expired)
+	done := addRun("SUCCEEDED", "DEVICE_EVENT", nil)
+	queued := addRun("QUEUED", "DEVICE_EVENT", nil)
+	var rows []model.NoticeEvent
+	for _, r := range []struct {
+		id *uint
+		at time.Time
+	}{{nil, old}, {&done, old}, {&queued, old}, {&running, old}, {&stale, now}, {nil, now}} {
+		event := model.NoticeEvent{EventID: uuid.NewString(), AcceptedAt: r.at, RunID: r.id}
+		if err := tx.Create(&event).Error; err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, event)
+	}
+	for range 2 {
+		if err := maintainNotices(t.Context(), tx, now, 90); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, r := range rows {
+		var count int64
+		if err := tx.Model(&model.NoticeEvent{}).Where("id = ?", r.ID).Count(&count).Error; err != nil || (count == 1) != (i >= 2) {
+			t.Fatalf("retention case %d count %d err %v", i, count, err)
+		}
+	}
+	for id, status := range map[uint]string{stale: "UNKNOWN", running: "RUNNING", manual: "RUNNING", queued: "QUEUED", done: "SUCCEEDED"} {
+		var run model.OfficePushRun
+		if err := tx.Take(&run, id).Error; err != nil || run.Status != status {
+			t.Fatalf("run %d: got %s want %s err %v", id, run.Status, status, err)
+		}
+	}
+}

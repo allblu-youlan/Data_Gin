@@ -76,6 +76,7 @@ func setupQueueJob() {
 	}
 	officePushProcessor := data_svc.NewOfficePushProcessor()
 	mux.HandleFunc(job.TypeOfficePush, newOfficePushHandler(officePushProcessor))
+	mux.HandleFunc(job.TypeNoticeMaintenance, handleNoticeMaintenance)
 	officePushSchedulePlanner, err := data_svc.NewOfficePushSchedulePlanner()
 	if err != nil {
 		console.Exit("Office Push Schedule Planner Init Failed %v", err)
