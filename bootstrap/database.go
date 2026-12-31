@@ -27,7 +27,8 @@ import (
 	"go.uber.org/zap"
 )
 
-const schemaMigrationVersion = "2026-10-28-kaiyu-passenger-v27"
+const schemaMigrationVersion = "2026-12-31-company-notice-v28"
+const noticePreviousMigrationVersion = "2026-10-28-kaiyu-passenger-v27"
 const kaiyuPreviousMigrationVersion = "2026-10-28-table-email-notification-v26"
 const bojunCustomReportMigrationVersion = "2026-10-20-bojun-custom-report-v25"
 const feishuManualReportMigrationVersion = "2026-10-14-feishu-manual-report-v24"
@@ -124,6 +125,22 @@ func ApplySchemaMigrations() (resultErr error) {
 	if baselineApplied {
 		console.Info("applying incremental database schema migration: %s -> %s", baselineVersion, schemaMigrationVersion)
 	}
+	// A v27 database already has the office and access schemas. Avoid
+	// replaying legacy account backfills or changing unrelated grants.
+	if baselineVersion == noticePreviousMigrationVersion {
+		if err := db.AutoMigrate(noticeMigrationModels()...); err != nil {
+			return fmt.Errorf("migrate notice tables: %w", err)
+		}
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := auth_svc.SyncNoticePermissions(tx); err != nil {
+				return err
+			}
+			return tx.Create(&schemaMigrationRecord{Version: schemaMigrationVersion, AppliedAt: time.Now().UTC()}).Error
+		}); err != nil {
+			return fmt.Errorf("migrate notice permissions: %w", err)
+		}
+		return applyOpenMonitoringPermissionMigration(db)
+	}
 	if err := runPendingSchemaMigration(
 		baselineApplied,
 		func() error {
@@ -199,6 +216,7 @@ func bojunOracleMigrationModels() []interface{} {
 
 func schemaIncrementalMigrationBaselines() []string {
 	return []string{
+		noticePreviousMigrationVersion,
 		kaiyuPreviousMigrationVersion,
 		bojunCustomReportMigrationVersion,
 		feishuManualReportMigrationVersion,
@@ -227,9 +245,14 @@ func feishuMentionMigrationModels() []interface{} {
 	}
 }
 
+func noticeMigrationModels() []interface{} {
+	return []interface{}{&model.NoticeDevice{}, &model.NoticeRule{}, &model.NoticeEvent{}}
+}
+
 func incrementalSchemaMigrationModels() []interface{} {
 	models := append([]interface{}{}, officeMessageMigrationModels()...)
 	models = append(models, &model.ReportBojunCatalog{}, &model.ReportBojunTable{}, &model.ReportBojunColumn{}, &model.ReportBojunTableConfig{}, &model.ReportBojunSyncRun{}, &model.ReportBojunSyncStaging{}, &model.ReportVersion{}, &model.ReportColumn{}, &model.ReportRun{})
+	models = append(models, noticeMigrationModels()...)
 	return append(models,
 		&model.ReportCategoryAccess{},
 		&model.ReportCategoryGrant{},
@@ -480,6 +503,7 @@ func autoMigrateTables() error {
 		// 有赞分销订单表
 		&model.YouzanDistributionOrder{},
 	}
+	models = append(models, noticeMigrationModels()...)
 	models = append(models, mallWeatherMigrationModels()...)
 	models = append(models, reportCenterMigrationModels()...)
 	models = append(models, officeMessageMigrationModels()...)

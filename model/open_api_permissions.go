@@ -1,6 +1,7 @@
 package model
 
 const (
+	PermissionNoticeReport            = "notice.report"
 	PermissionTmallRead               = "tmall.read"
 	PermissionBojunRead               = "bojun.read"
 	PermissionWeatherAPIRead          = "weather.api.read"
@@ -24,7 +25,7 @@ type PermissionGroup struct {
 	Children    []PermissionDefinition `json:"children"`
 }
 
-// Only public API read permissions belong here. Administrative capabilities
+// Public queries and the standalone, exclusive device grant belong here. Administrative capabilities
 // must be granted separately and never inherit access from an API module.
 var openAPIPermissionGroups = []PermissionGroup{
 	{
@@ -64,6 +65,7 @@ var openAPIPermissionGroups = []PermissionGroup{
 			{Code: PermissionMonitoringAreaRead, Name: "区域监控查询", Description: "查询单日区域曝光和停留数据"},
 		},
 	},
+	{Code: PermissionNoticeReport, Name: "专机事件上报", Description: "仅上报绑定设备的预定义通知，与数据查询权限互斥"},
 }
 
 // OpenAPIPermissionGroups is the shared catalog for authorization and API docs.
@@ -72,7 +74,7 @@ func OpenAPIPermissionGroups() []PermissionGroup {
 	groups := make([]PermissionGroup, len(openAPIPermissionGroups))
 	copy(groups, openAPIPermissionGroups)
 	for i := range groups {
-		groups[i].Children = append([]PermissionDefinition(nil), groups[i].Children...)
+		groups[i].Children = append([]PermissionDefinition{}, groups[i].Children...)
 	}
 	return groups
 }

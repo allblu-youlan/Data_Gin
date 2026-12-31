@@ -65,6 +65,10 @@ func handlerLimit(c *gin.Context, key, limit string) bool {
 	// 获取限流结果
 	rate, err := limiter.CheckRate(c, key, limit)
 	if err != nil {
+		if responses.IsNoticeRequest(c.Request) {
+			response.ToSafeErrorResponse(errcode.ServiceUnavailable, "限流服务暂时不可用")
+			return false
+		}
 		logger.LogErrorIf(err)
 		response.ToErrorResponse(errcode.InternalServerError.WithDetails(err.Error()))
 		return false
@@ -78,6 +82,10 @@ func handlerLimit(c *gin.Context, key, limit string) bool {
 	// 如果请求已经超额
 	if rate.Reached {
 		// 提示用户已经超额
+		if responses.IsNoticeRequest(c.Request) {
+			response.ToSafeErrorResponse(errcode.TooManyRequests, "请求过于频繁")
+			return false
+		}
 		response.ToErrorResponse(errcode.TooManyRequests)
 		return false
 	}

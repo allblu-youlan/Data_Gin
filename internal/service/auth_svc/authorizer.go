@@ -51,6 +51,9 @@ func (a *Authorizer) HasPermission(ctx context.Context, user model.User, code st
 
 	switch user.AccountType {
 	case model.AccountTypeConsole:
+		if code == model.PermissionNoticeReport {
+			return false, nil
+		}
 		roles, err := a.repository.ActiveConsoleRoles(ctx, user.ID)
 		if err != nil {
 			return false, fmt.Errorf("authorizer: load console roles: %w", err)
@@ -80,6 +83,9 @@ func (a *Authorizer) HasPermission(ctx context.Context, user model.User, code st
 		}
 		return false, nil
 	case model.AccountTypeOpenAPI:
+		if code == model.PermissionNoticeRead || code == model.PermissionNoticeManage {
+			return false, nil
+		}
 		allowed, err := a.repository.OpenAPIHasAnyPermission(ctx, user.ID, permissionCandidates(code), a.now().UTC())
 		if err != nil {
 			return false, fmt.Errorf("authorizer: check open api permission: %w", err)

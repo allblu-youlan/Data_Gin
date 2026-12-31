@@ -199,6 +199,10 @@ func writeAuthServiceUnavailable(
 	authMethod string,
 	err error,
 ) {
+	if responses.IsNoticeRequest(c.Request) {
+		response.ToSafeErrorResponse(errcode.ServiceUnavailable, "认证服务暂时不可用")
+		return
+	}
 	zap.L().Error(
 		"authentication user lookup failed",
 		zap.String("auth_method", authMethod),

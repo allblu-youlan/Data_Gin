@@ -23,6 +23,10 @@ func Recovery() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
 			if err := recover(); err != nil {
+				if responses.IsNoticeRequest(c.Request) {
+					responses.New(c).ToSafeErrorResponse(errcode.InternalServerError, "服务暂时不可用")
+					return
+				}
 
 				// 仅记录脱敏后的请求行和请求头，禁止 panic 日志读取请求体。
 				httpRequest := recoveryRequestSummary(c.Request)

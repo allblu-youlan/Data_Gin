@@ -40,7 +40,7 @@ func TestReportCenterMigrationModelsAreUnique(t *testing.T) {
 }
 
 func TestSchemaMigrationVersionIncludesFeishuMention(t *testing.T) {
-	if schemaMigrationVersion != "2026-10-28-kaiyu-passenger-v27" {
+	if schemaMigrationVersion != "2026-12-31-company-notice-v28" || schemaIncrementalMigrationBaselines()[0] != "2026-10-28-kaiyu-passenger-v27" {
 		t.Fatalf("schemaMigrationVersion = %q", schemaMigrationVersion)
 	}
 	if feishuMentionMigrationVersion != "2026-10-13-feishu-mention-v23" {
@@ -195,6 +195,7 @@ func TestIncrementalSchemaMigrationIncludesReportCategoryAccessTables(t *testing
 		reflect.TypeOf(&model.ReportVersion{}),
 		reflect.TypeOf(&model.ReportColumn{}),
 		reflect.TypeOf(&model.ReportRun{}),
+		reflect.TypeOf(&model.NoticeDevice{}), reflect.TypeOf(&model.NoticeRule{}), reflect.TypeOf(&model.NoticeEvent{}),
 		reflect.TypeOf(&model.ReportCategoryAccess{}),
 		reflect.TypeOf(&model.ReportCategoryGrant{}),
 		reflect.TypeOf(&model.TableEmailRule{}),

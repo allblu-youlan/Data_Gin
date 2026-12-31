@@ -86,7 +86,7 @@ func checkOpenAPIRate(c *gin.Context, key, limit string, checker openAPIRateChec
 	c.Set("rate-limiter-once", false)
 	rate, err := checker(c, key, limit)
 	if err != nil {
-		if logger.Logger != nil {
+		if !responses.IsNoticeRequest(c.Request) && logger.Logger != nil {
 			logger.LogErrorIf(err)
 		}
 		c.Header("Retry-After", "1")

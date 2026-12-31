@@ -31,6 +31,9 @@ const accessLogRedactedValue = "[REDACTED]"
 // ConsoleAccessLog uses the same credential redaction as structured logs.
 func ConsoleAccessLog() gin.HandlerFunc {
 	return gin.LoggerWithFormatter(func(p gin.LogFormatterParams) string {
+		if responses.IsNoticeRequest(p.Request) {
+			return ""
+		}
 		_, uri, _ := sanitizedAccessLogURL(p.Request)
 		return fmt.Sprintf("[GIN] %s | %3d | %13v | %15s | %-7s %s\n", p.TimeStamp.Format("2006/01/02 - 15:04:05"), p.StatusCode, p.Latency, p.ClientIP, p.Method, uri)
 	})
@@ -91,7 +94,7 @@ func AccessLog() gin.HandlerFunc {
 	return func(c *gin.Context) {
 
 		// 如果是访问静态资源，那么不记录请求日志
-		if strings.HasPrefix(c.Request.URL.Path, config.GetString("cfg.upload.static_fs_relative_path")) {
+		if responses.IsNoticeRequest(c.Request) || strings.HasPrefix(c.Request.URL.Path, config.GetString("cfg.upload.static_fs_relative_path")) {
 			c.Next()
 			return
 		}

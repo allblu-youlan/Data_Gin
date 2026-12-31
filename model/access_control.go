@@ -44,6 +44,8 @@ const (
 	PermissionReportManage         = "report.manage"
 	PermissionReportExecute        = "report.execute"
 	PermissionReportExport         = "report.export"
+	PermissionNoticeRead           = "notice.read"
+	PermissionNoticeManage         = "notice.manage"
 	PermissionOfficeMessageRead    = "office_message.read"
 	PermissionOfficeMessageManage  = "office_message.manage"
 	PermissionOfficeMessagePush    = "office_message.push"
