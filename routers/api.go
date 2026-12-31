@@ -46,6 +46,7 @@ func RegisterAPIRoutes(r *gin.Engine) {
 	registerSalesSummaryRoutes(api, data_ctrl.NewSalesSummaryController())
 	registerOpenTmallRoutes(api, data_ctrl.NewOpenTmallController())
 	registerOpenMonitoringRoutes(api, data_ctrl.NewOpenMonitoringController())
+	registerOpenNoticeRoutes(api)
 	// 开放接口账号与数据授权，仅可信管理员可用
 	registerDataAuthorizationRoutes(api)
 	registerAccessRoutes(api)

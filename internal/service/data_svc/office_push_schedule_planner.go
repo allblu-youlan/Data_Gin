@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"time"
 
-	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/database"
 
@@ -127,15 +126,8 @@ func (planner *OfficePushSchedulePlanner) planLocked(ctx context.Context, tx *go
 		ScheduleID: &scheduleID, ScheduledFor: &scheduledFor, RequestedBy: schedule.UpdatedBy,
 		ParametersJSON: parameters, SnapshotJSON: snapshot,
 	}
-	if err := tx.Create(&run).Error; err != nil {
-		return fmt.Errorf("office message schedule planner: create scheduled run: %w", err)
-	}
-	outbox, err := newOfficePushOutbox(run.ID, run.RunUUID, now)
-	if err != nil {
+	if err := createOfficeRunWithOutbox(ctx, tx, &run, now); err != nil {
 		return err
-	}
-	if err := data_dao.NewAsyncJobOutboxDAO(tx).Create(ctx, &outbox); err != nil {
-		return fmt.Errorf("office message schedule planner: create push outbox: %w", err)
 	}
 	return planner.advanceSchedule(tx, schedule, scheduledFor, nextRunAt, "")
 }

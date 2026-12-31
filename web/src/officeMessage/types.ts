@@ -77,7 +77,7 @@ export type OfficePushRun = {
   attemptCount: number
   rowCount: number
   errorMessage: string
-  triggerType: 'MANUAL' | 'SCHEDULE'
+  triggerType: 'MANUAL' | 'SCHEDULE' | 'DEVICE_EVENT'
   scheduleId: number
   scheduledFor: string
   createdAt: string

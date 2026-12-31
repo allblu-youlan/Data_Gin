@@ -122,7 +122,7 @@ test('office push schedule contract keeps Cron, time zone and scheduled date par
   assert.deepEqual(schedule.parameters.store_code, { mode: 'LITERAL', value: 'SH001', offsetDays: 0 })
 })
 
-test('office push run contract distinguishes manual and scheduled triggers', () => {
+test('office push run contract distinguishes manual, scheduled and device triggers', () => {
   const runs = parseOfficeRuns({ data: { items: [{
     id: 21, runUuid: 'schedule-run', targetId: 3, messageId: 8, status: 'SUCCEEDED', attemptCount: 1, rowCount: 14,
     errorMessage: '', triggerType: 'SCHEDULE', scheduleId: 12, scheduledFor: '2026-09-01T01:00:00Z',
@@ -130,11 +130,15 @@ test('office push run contract distinguishes manual and scheduled triggers', () 
   }, {
     id: 22, runUuid: 'manual-run', targetId: 3, messageId: 8, status: 'QUEUED', attemptCount: 0, rowCount: 0,
     errorMessage: '', triggerType: 'MANUAL', createdAt: '2026-09-01T02:00:00Z', finishedAt: '',
+  }, {
+    id: 23, runUuid: 'device-run', targetId: 4, messageId: 9, status: 'UNKNOWN', attemptCount: 1, rowCount: 0,
+    errorMessage: '', triggerType: 'DEVICE_EVENT', createdAt: '2026-09-01T02:00:01Z', finishedAt: '',
   }] } })
 
   assert.deepEqual(runs.map(({ triggerType, scheduleId, scheduledFor }) => ({ triggerType, scheduleId, scheduledFor })), [
     { triggerType: 'SCHEDULE', scheduleId: 12, scheduledFor: '2026-09-01T01:00:00Z' },
     { triggerType: 'MANUAL', scheduleId: 0, scheduledFor: '' },
+    { triggerType: 'DEVICE_EVENT', scheduleId: 0, scheduledFor: '' },
   ])
 })
 
