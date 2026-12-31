@@ -282,9 +282,10 @@ func TestBojunOracleSyncFailsBeforeAdvancingPastUnreachedSourceHead(t *testing.T
 	}
 }
 
-func (pusher *fakeBojunOraclePusher) PushNewOrderWithPolicy(
+func (pusher *fakeBojunOraclePusher) pushRoutedOrder(
 	_ context.Context,
 	order *model.BojunRetailOrder,
+	_ bojunOrderPushTarget,
 	_ int,
 	_ OrderPushSkipPolicy,
 ) bojunOrderPushResult {

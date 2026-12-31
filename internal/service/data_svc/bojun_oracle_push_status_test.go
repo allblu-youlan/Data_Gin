@@ -122,7 +122,7 @@ func TestBojunOraclePushPersistsStatusForOtherPushers(t *testing.T) {
 		}
 		err := service.pushAndWriteBack(t.Context(), &fakeBojunOracleConnection{}, reportoracle.BojunRetailRow{RetailID: 11},
 			&model.BojunRetailOrder{BaseModel: model.BaseModel{ID: 11}, DocNo: "STATUS-11"},
-			&BojunOrderSyncResult{}, OrderPushSkipConfig{})
+			&BojunOrderSyncResult{}, bojunPushPlan{})
 		wantStatus := 1
 		if !success {
 			wantStatus = 2
@@ -180,7 +180,7 @@ func TestBojunOraclePolicySkipRetriesLocalStatusBeforeAdvancing(t *testing.T) {
 				pipelineRunDAO: &fakeBojunPipelineRunRecorder{},
 			}
 			service.skipPolicy = bojunPageTestSkipConfig{config: OrderPushSkipConfig{Targets: []orderpush.TargetSkipPolicy{
-				{TargetCode: bojunPushTargetHangzhouHenglong, Cycle: 2, Skip: 1},
+				{TargetCode: orderpush.TargetBojunHangzhouHenglong, Cycle: 2, Skip: 1},
 			}}}
 
 			result, err := service.SyncIncremental(t.Context())

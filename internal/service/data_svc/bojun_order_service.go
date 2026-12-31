@@ -43,7 +43,7 @@ type pipelineRunRecorder interface {
 }
 
 type bojunOrderPusher interface {
-	PushNewOrderWithPolicy(ctx context.Context, order *model.BojunRetailOrder, position int, policy OrderPushSkipPolicy) bojunOrderPushResult
+	pushRoutedOrder(ctx context.Context, order *model.BojunRetailOrder, target bojunOrderPushTarget, position int, policy OrderPushSkipPolicy) bojunOrderPushResult
 }
 
 type BojunOrderService struct {
@@ -51,7 +51,7 @@ type BojunOrderService struct {
 	retailOrderDAO bojunRetailOrderWriter
 	pipelineRunDAO pipelineRunRecorder
 	pushService    bojunOrderPusher
-	skipPolicy     orderPushSkipConfigGetter
+	skipPolicy     bojunPushConfigGetter
 }
 
 type BojunOrderSyncResult struct {
@@ -143,6 +143,11 @@ func (s *BojunOrderService) runOrders(ctx context.Context, startTime, endTime st
 	result.PageSize = pageSize
 	result.MaxPages = maxPages
 
+	plan, err := loadBojunPushPlan(ctx, s.skipPolicy, confirmWrite)
+	if err != nil {
+		return result, err
+	}
+
 	var runID uint
 	if confirmWrite {
 		runID, err = s.createBojunOrderRun(ctx, normalizedStart, normalizedEnd)
@@ -150,11 +155,6 @@ func (s *BojunOrderService) runOrders(ctx context.Context, startTime, endTime st
 			return result, err
 		}
 	}
-	pushSkipConfig, err := s.bojunPushSkipConfig(ctx, confirmWrite)
-	if err != nil {
-		return result, err
-	}
-
 	windowExhausted := false
 	for page := 1; page <= maxPages; page++ {
 		if err := ctx.Err(); err != nil {
@@ -186,7 +186,7 @@ func (s *BojunOrderService) runOrders(ctx context.Context, startTime, endTime st
 			if err := ctx.Err(); err != nil {
 				return result, s.finishBojunOrderRunIfNeeded(ctx, runID, result, err)
 			}
-			if err := pageService.processBojunOrderRecord(ctx, record, method, normalizedStart, normalizedEnd, pageInfo.Current, confirmWrite, result, pushSkipConfig); err != nil {
+			if err := pageService.processBojunOrderRecord(ctx, record, method, normalizedStart, normalizedEnd, pageInfo.Current, confirmWrite, result, plan); err != nil {
 				return result, s.finishBojunOrderRunIfNeeded(ctx, runID, result, err)
 			}
 		}
@@ -242,7 +242,7 @@ func (s *BojunOrderService) processBojunOrderRecord(
 	page int,
 	confirmWrite bool,
 	result *BojunOrderSyncResult,
-	pushSkipConfig OrderPushSkipConfig,
+	plan bojunPushPlan,
 ) error {
 	result.TotalCount++
 	sample := buildBojunOrderPreviewItem(record)
@@ -360,11 +360,7 @@ func (s *BojunOrderService) processBojunOrderRecord(
 	sample.Reason = "已写入"
 	addBojunOrderSample(result, sample)
 	if s.pushService != nil {
-		pushSkipPolicy := OrderPushSkipPolicy{}
-		if target, ok := bojunTargetForStore(retailOrder.StoreCode); ok {
-			pushSkipPolicy = pushSkipConfig.PolicyForTarget(target.Code)
-		}
-		pushResult := s.pushService.PushNewOrderWithPolicy(ctx, retailOrder, result.nextPushPosition(), pushSkipPolicy)
+		pushResult := plan.push(ctx, s.pushService, retailOrder, result.nextPushPosition())
 		if pushResult.Error != nil && !pushResult.Skipped {
 			result.FailedCount++
 			failedSample := sample
@@ -471,13 +467,6 @@ func sameBojunTime(left, right *time.Time) bool {
 func (r *BojunOrderSyncResult) nextPushPosition() int {
 	r.pushPosition++
 	return r.pushPosition
-}
-
-func (s *BojunOrderService) bojunPushSkipConfig(ctx context.Context, confirmWrite bool) (OrderPushSkipConfig, error) {
-	if !confirmWrite || s.skipPolicy == nil {
-		return OrderPushSkipConfig{}, nil
-	}
-	return s.skipPolicy.Get(ctx)
 }
 
 func normalizeBojunOrderTimeRange(startTime, endTime string) (string, string, error) {

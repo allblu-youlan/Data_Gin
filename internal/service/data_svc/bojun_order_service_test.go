@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"gin-biz-web-api/internal/service/config_svc"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/orderpush"
 	"gin-biz-web-api/pkg/shanghaimall"
@@ -415,7 +416,7 @@ func TestProcessBojunOrderRecordPreviewDoesNotWrite(t *testing.T) {
 		"totAmtActual": float64(99.5),
 	}
 
-	service.processBojunOrderRecord(context.Background(), record, defaultBojunOrderMethod, "2026-07-08 10:00:00", "2026-07-08 10:30:00", 1, false, result, OrderPushSkipConfig{})
+	service.processBojunOrderRecord(context.Background(), record, defaultBojunOrderMethod, "2026-07-08 10:00:00", "2026-07-08 10:30:00", 1, false, result, bojunPushPlan{})
 
 	if result.TotalCount != 1 || result.PreviewCount != 1 || result.WritableCount != 1 || result.RetailCount != 0 {
 		t.Fatalf("result = %+v, want preview without retail write", result)
@@ -443,7 +444,7 @@ func TestProcessBojunOrderRecordReturnsInfrastructureError(t *testing.T) {
 		1,
 		true,
 		result,
-		OrderPushSkipConfig{},
+		bojunPushPlan{},
 	)
 
 	if err == nil || !strings.Contains(err.Error(), "find failed") {
@@ -471,7 +472,7 @@ func TestProcessBojunOrderRecordConfirmWritesOnlyNewRows(t *testing.T) {
 		"totAmtActual": float64(99.5),
 	}
 
-	service.processBojunOrderRecord(context.Background(), record, defaultBojunOrderMethod, "2026-07-08 10:00:00", "2026-07-08 10:30:00", 1, true, result, OrderPushSkipConfig{})
+	service.processBojunOrderRecord(context.Background(), record, defaultBojunOrderMethod, "2026-07-08 10:00:00", "2026-07-08 10:30:00", 1, true, result, bojunPushPlan{})
 
 	if result.TotalCount != 1 || result.SavedCount != 1 || result.RetailCount != 1 || result.FailedCount != 0 {
 		t.Fatalf("result = %+v, want saved retail row", result)
@@ -501,7 +502,7 @@ func TestProcessBojunOrderRecordSkipsExistingRows(t *testing.T) {
 	}
 	result := &BojunOrderSyncResult{}
 
-	service.processBojunOrderRecord(context.Background(), map[string]interface{}{"docno": "B001"}, defaultBojunOrderMethod, "", "", 1, true, result, OrderPushSkipConfig{})
+	service.processBojunOrderRecord(context.Background(), map[string]interface{}{"docno": "B001"}, defaultBojunOrderMethod, "", "", 1, true, result, bojunPushPlan{})
 
 	if result.SkippedCount != 1 || result.ExistingCount != 1 || result.RetailCount != 0 {
 		t.Fatalf("result = %+v, want existing skip", result)
@@ -523,7 +524,7 @@ func TestProcessBojunOrderRecordInvalidDocNoDoesNotWriteRawData(t *testing.T) {
 	}
 	result := &BojunOrderSyncResult{}
 
-	service.processBojunOrderRecord(context.Background(), map[string]interface{}{"cStoreCode": "ABCN001P012"}, defaultBojunOrderMethod, "", "", 1, true, result, OrderPushSkipConfig{})
+	service.processBojunOrderRecord(context.Background(), map[string]interface{}{"cStoreCode": "ABCN001P012"}, defaultBojunOrderMethod, "", "", 1, true, result, bojunPushPlan{})
 
 	if result.FailedCount != 1 || len(result.FailedSamples) != 1 {
 		t.Fatalf("result = %+v, want failed sample", result)
@@ -631,7 +632,7 @@ func TestProcessBojunOrderRecordCountsInvalidCompletedAtWithoutDroppingOrder(t *
 	service.processBojunOrderRecord(
 		context.Background(),
 		map[string]interface{}{"docno": "B001", "extendedFields1": map[string]interface{}{"bad": true}},
-		defaultBojunOrderMethod, "", "", 1, true, result, OrderPushSkipConfig{},
+		defaultBojunOrderMethod, "", "", 1, true, result, bojunPushPlan{},
 	)
 	if result.InvalidCompletedAtCount != 1 || result.RetailCount != 1 || result.FailedCount != 0 {
 		t.Fatalf("result=%+v", result)
@@ -645,7 +646,7 @@ func TestProcessBojunOrderRecordBackfillsExistingCompletedAt(t *testing.T) {
 	service.processBojunOrderRecord(
 		context.Background(),
 		map[string]interface{}{"docno": "B001", "extendedFields1": "2026-07-03 12:40:27"},
-		defaultBojunOrderMethod, "", "", 1, true, result, OrderPushSkipConfig{},
+		defaultBojunOrderMethod, "", "", 1, true, result, bojunPushPlan{},
 	)
 	if result.UpdatedCount != 1 || result.ExistingCount != 0 || result.FailedCount != 0 {
 		t.Fatalf("result=%+v", result)
@@ -675,7 +676,7 @@ func TestProcessBojunOrderRecordReconcilesExistingBusinessFields(t *testing.T) {
 			"items":    []interface{}{map[string]interface{}{"no": "NEW", "totAmtActual": 20.5}},
 			"payItems": []interface{}{map[string]interface{}{"cPaywayName": "支付宝", "payamount": 20.5}},
 		},
-		defaultBojunOrderMethod, "", "", 1, true, result, OrderPushSkipConfig{},
+		defaultBojunOrderMethod, "", "", 1, true, result, bojunPushPlan{},
 	)
 	if err != nil {
 		t.Fatalf("processBojunOrderRecord() error=%v", err)
@@ -703,7 +704,7 @@ func TestProcessBojunOrderRecordDoesNotClearFieldsMissingFromPayload(t *testing.
 	result := &BojunOrderSyncResult{}
 	err := service.processBojunOrderRecord(
 		context.Background(), map[string]interface{}{"docno": "B001"},
-		defaultBojunOrderMethod, "", "", 1, true, result, OrderPushSkipConfig{},
+		defaultBojunOrderMethod, "", "", 1, true, result, bojunPushPlan{},
 	)
 	if err != nil {
 		t.Fatalf("processBojunOrderRecord() error=%v", err)
@@ -726,7 +727,7 @@ func TestProcessBojunOrderRecordUpdatesRelatedOrderFromO2OSODocNo(t *testing.T) 
 		context.Background(), map[string]interface{}{
 			"docno": "R001", "retailsaletype": "RET", "o2oSoDocno": "NEW",
 		},
-		defaultBojunOrderMethod, "", "", 1, true, result, OrderPushSkipConfig{},
+		defaultBojunOrderMethod, "", "", 1, true, result, bojunPushPlan{},
 	)
 	if err != nil || result.UpdatedCount != 1 || orderWriter.orders["R001"].RelatedNormalNo != "NEW" {
 		t.Fatalf("error=%v result=%+v order=%+v", err, result, orderWriter.orders["R001"])
@@ -787,11 +788,11 @@ func TestBojunTargetForStoreMapsPushUnits(t *testing.T) {
 		"ABCN001A005": string(shanghaimall.TargetPanlong),
 		"ABCN001A003": string(shanghaimall.TargetXintiandi),
 		"ABCN001P012": string(shanghaimall.TargetQiantan),
-		"ABCN002A001": bojunPushTargetHangzhouHenglong,
+		"ABCN002A001": orderpush.TargetBojunHangzhouHenglong,
 	}
 
 	for storeCode, wantTarget := range cases {
-		target, ok := bojunTargetForStore(storeCode)
+		target, ok := config_svc.DefaultOrderPushRoutes().ForStore(orderpush.SourceBojun, storeCode)
 		if !ok {
 			t.Fatalf("store %s did not resolve target", storeCode)
 		}
@@ -804,7 +805,7 @@ func TestBojunTargetForStoreMapsPushUnits(t *testing.T) {
 func TestBojunTargetForStoreRejectsUnknownStore(t *testing.T) {
 	t.Setenv("SHANGHAI_XINJIA_CENTER_BOJUN_STORE_CODE", "")
 
-	if _, ok := bojunTargetForStore("UNKNOWN"); ok {
+	if _, ok := config_svc.DefaultOrderPushRoutes().ForStore(orderpush.SourceBojun, "UNKNOWN"); ok {
 		t.Fatal("unknown store unexpectedly resolved target")
 	}
 }
@@ -812,7 +813,7 @@ func TestBojunTargetForStoreRejectsUnknownStore(t *testing.T) {
 func TestBojunTargetForStoreMapsConfiguredXinjiaCenter(t *testing.T) {
 	t.Setenv("SHANGHAI_XINJIA_CENTER_BOJUN_STORE_CODE", " abcn001p014 ")
 
-	target, ok := bojunTargetForStore("ABCN001P014")
+	target, ok := config_svc.DefaultOrderPushRoutes().ForStore(orderpush.SourceBojun, "ABCN001P014")
 	if !ok {
 		t.Fatal("configured xinjia center store did not resolve target")
 	}
@@ -824,7 +825,7 @@ func TestBojunTargetForStoreMapsConfiguredXinjiaCenter(t *testing.T) {
 func TestBojunTargetForStoreDoesNotOverrideBuiltinStore(t *testing.T) {
 	t.Setenv("SHANGHAI_XINJIA_CENTER_BOJUN_STORE_CODE", "ABCN001P012")
 
-	target, ok := bojunTargetForStore("ABCN001P012")
+	target, ok := config_svc.DefaultOrderPushRoutes().ForStore(orderpush.SourceBojun, "ABCN001P012")
 	if !ok || target.Code != string(shanghaimall.TargetQiantan) {
 		t.Fatalf("target = %+v, resolved = %v", target, ok)
 	}
@@ -852,17 +853,11 @@ func TestRetailOrderForXinjiaCenterUsesCompletedAt(t *testing.T) {
 }
 
 func TestBojunHangzhouHenglongCodesAreSeparatedFromQimai(t *testing.T) {
-	if bojunPushTargetHangzhouHenglong != orderpush.TargetBojunHangzhouHenglong {
-		t.Fatalf("bojun hangzhou target = %s, want %s", bojunPushTargetHangzhouHenglong, orderpush.TargetBojunHangzhouHenglong)
-	}
-	if bojunPushTargetHangzhouHenglong == orderpush.TargetQimaiHangzhouHenglong {
-		t.Fatalf("bojun and qimai hangzhou target codes must differ: %s", bojunPushTargetHangzhouHenglong)
-	}
-	if bojunHangzhouHenglongStoreCode != "416201" {
-		t.Fatalf("bojun hangzhou henglong store code = %s, want 416201", bojunHangzhouHenglongStoreCode)
-	}
-	if bojunHangzhouHenglongItemCode != "E6600000099" {
-		t.Fatalf("bojun hangzhou henglong item code = %s, want E6600000099", bojunHangzhouHenglongItemCode)
+	cfg := config_svc.DefaultOrderPushRoutes()
+	target, ok := cfg.ForStore(orderpush.SourceBojun, "ABCN002A001")
+	if !ok || target.Code != orderpush.TargetBojunHangzhouHenglong || target.Code == orderpush.TargetQimaiHangzhouHenglong ||
+		target.Params["mall_store_code"] != "416201" || target.Params["mall_item_code"] != "E6600000099" {
+		t.Fatalf("unexpected Henglong route: %+v", target)
 	}
 }
 

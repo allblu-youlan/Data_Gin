@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"testing"
 
+	"gin-biz-web-api/internal/service/config_svc"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/config"
 	"gin-biz-web-api/pkg/orderpush"
@@ -107,13 +108,17 @@ type bojunPageTestSkipConfig struct {
 	config OrderPushSkipConfig
 }
 
+func (bojunPageTestSkipConfig) GetRoutes(context.Context) (orderpush.RouteConfig, error) {
+	return config_svc.DefaultOrderPushRoutes(), nil
+}
+
 func (getter bojunPageTestSkipConfig) Get(context.Context) (OrderPushSkipConfig, error) {
 	return getter.config, nil
 }
 
 type bojunPageTestPusher func(*model.BojunRetailOrder, int, OrderPushSkipPolicy) bojunOrderPushResult
 
-func (push bojunPageTestPusher) PushNewOrderWithPolicy(_ context.Context, order *model.BojunRetailOrder, position int, policy OrderPushSkipPolicy) bojunOrderPushResult {
+func (push bojunPageTestPusher) pushRoutedOrder(_ context.Context, order *model.BojunRetailOrder, _ bojunOrderPushTarget, position int, policy OrderPushSkipPolicy) bojunOrderPushResult {
 	return push(order, position, policy)
 }
 

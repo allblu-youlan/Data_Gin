@@ -240,11 +240,16 @@ func (s *DeliveryService) RetryDeliveryLog(ctx context.Context, id uint) (*Deliv
 	if err != nil {
 		return nil, fmt.Errorf("find bojun retail order: %w", err)
 	}
+	sender := NewBojunOrderPushService()
+	target, err := sender.resolveTarget(ctx, order.StoreCode, log.DestinationCode)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.logDAO.IncrementRetryCount(ctx, id); err != nil {
 		return nil, fmt.Errorf("increment retry count: %w", err)
 	}
 
-	pushResult := NewBojunOrderPushService().PushNewOrder(ctx, order)
+	pushResult := sender.pushRoutedOrder(ctx, order, target, 0, OrderPushSkipPolicy{})
 	result := &DeliveryLogRetryResult{
 		LogID:       id,
 		SourceCode:  log.SourceCode,
