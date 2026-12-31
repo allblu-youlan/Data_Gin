@@ -166,3 +166,19 @@ func TestScheduledLegacyTaskDefinitionsExcludeStoppedYouzanTriggers(t *testing.T
 		t.Fatal("scheduled definitions must include youzan distribution order fetch")
 	}
 }
+
+func TestScheduledQimaiPushDoesNotPinStoreOrStatus(t *testing.T) {
+	found := make(map[string]bool)
+	for _, def := range ScheduledLegacyTaskDefinitions() {
+		if def.Code != "qimai_sales_push" && def.Code != "xian_order_push" {
+			continue
+		}
+		found[def.Code] = true
+		if len(def.DefaultPayload) != 0 {
+			t.Errorf("scheduled %s pins payload %v instead of resolving routes at execution", def.Code, def.DefaultPayload)
+		}
+	}
+	if len(found) != 2 {
+		t.Fatalf("scheduled Qimai push tasks = %v", found)
+	}
+}

@@ -1,10 +1,10 @@
 package send
 
 import (
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -37,6 +37,16 @@ func createSign(shopId, appSecret, timestamp, dealNo, timeStr string) string {
 }
 
 func PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discountMoney, receivableMoney string, goodsList []string) (bool, error) {
+	return PostSaleContext(context.Background(), url, shopId, appSecret, shopName, timeStr, dealNo, money, discountMoney, receivableMoney, goodsList)
+}
+
+func PostSaleContext(
+	ctx context.Context,
+	url, shopId, appSecret, shopName, timeStr, dealNo, money, discountMoney, receivableMoney string,
+	goodsList []string,
+) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, salesRequestTimeout)
+	defer cancel()
 	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 	signature := createSign(shopId, appSecret, timestamp, dealNo, timeStr)
 
@@ -57,7 +67,7 @@ func PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discount
 		return false, err
 	}
 
-	req, err := http.NewRequest("POST", url, strings.NewReader(string(jsonData)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(string(jsonData)))
 	if err != nil {
 		return false, err
 	}
@@ -67,8 +77,7 @@ func PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discount
 	req.Header.Set("timestamp", timestamp)
 	req.Header.Set("signature", signature)
 
-	client := &http.Client{}
-	resp, err := client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return false, err
 	}
@@ -86,24 +95,4 @@ func PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discount
 	}
 
 	return result.ErrorCode == "0", nil
-}
-
-func main() {
-	url := "http://39.108.179.120:8585/posbox/sendKukumaoDetail"
-	shopId := "69d8ba436febc0a6fbf0f885"
-	appSecret := "ad8ba436febc0a6f"
-	shopName := "西岸野选"
-	timeStr := "2026-04-10 00:00:00"
-	dealNo := "TEST0410"
-	money := "0.01"
-	discountMoney := "0"
-	receivableMoney := "0.01"
-	goodsList := []string{}
-
-	success, err := PostSale(url, shopId, appSecret, shopName, timeStr, dealNo, money, discountMoney, receivableMoney, goodsList)
-	if err != nil {
-		fmt.Println("请求失败:", err)
-		return
-	}
-	fmt.Println("发送成功:", success)
 }

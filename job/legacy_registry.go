@@ -318,6 +318,10 @@ func ScheduledLegacyTaskDefinitions() []LegacyTaskDefinition {
 	scheduled := make([]LegacyTaskDefinition, 0, len(definitions))
 	for _, definition := range definitions {
 		if definition.CronExpr != "" {
+			// Resolve stores when the worker runs. A shop code in the payload selects a single store.
+			if definition.Code == "qimai_sales_push" || definition.Code == "xian_order_push" {
+				definition.DefaultPayload = map[string]interface{}{}
+			}
 			scheduled = append(scheduled, definition)
 		}
 	}
