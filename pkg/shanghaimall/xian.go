@@ -11,7 +11,7 @@ import (
 )
 
 func PushQiantan(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushXian(ctx, qiantanConfig(), order)
+	return Push(ctx, TargetQiantan, order)
 }
 
 func pushXian(ctx context.Context, cfg xianConfig, order RetailOrder) (*PushResult, error) {

@@ -6,19 +6,24 @@ import (
 )
 
 func Push(ctx context.Context, target Target, order RetailOrder) (*PushResult, error) {
+	return PushWithParams(ctx, target, order, nil)
+}
+
+// PushWithParams uses request-local store identifiers. URLs and credentials
+// always come from the server configuration, never the route payload.
+func PushWithParams(ctx context.Context, target Target, order RetailOrder, params map[string]string) (*PushResult, error) {
+	settings := newStoreSettings(target, params)
 	switch target {
 	case TargetJialiCheng:
-		return PushJialiCheng(ctx, order)
-	case TargetPanlong:
-		return PushPanlong(ctx, order)
+		return pushKerry(ctx, settings.kerry(), order)
+	case TargetPanlong, TargetXintiandi:
+		return pushSyandata(ctx, target, settings.syandata(), order)
 	case TargetQiantan:
-		return PushQiantan(ctx, order)
+		return pushXian(ctx, settings.qiantan(), order)
 	case TargetShangsheng:
-		return PushShangsheng(ctx, order)
+		return pushShangsheng(ctx, settings.shangsheng(), order)
 	case TargetXinjiaCenter:
-		return PushXinjiaCenter(ctx, order)
-	case TargetXintiandi:
-		return PushXintiandi(ctx, order)
+		return pushXinjiaCenter(ctx, settings.xinjia(), order)
 	default:
 		return nil, fmt.Errorf("unsupported shanghai mall target %q", target)
 	}

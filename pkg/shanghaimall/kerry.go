@@ -19,7 +19,7 @@ type kerrySalesResponse struct {
 }
 
 func PushJialiCheng(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushKerry(ctx, kerryConfigFromEnv(), order)
+	return Push(ctx, TargetJialiCheng, order)
 }
 
 func pushKerry(ctx context.Context, cfg kerryConfig, order RetailOrder) (*PushResult, error) {

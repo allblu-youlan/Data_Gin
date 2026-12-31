@@ -41,7 +41,7 @@ type xinjiaCenterSalesRequest struct {
 }
 
 func PushXinjiaCenter(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushXinjiaCenter(ctx, xinjiaCenterConfigFromEnv(), order)
+	return Push(ctx, TargetXinjiaCenter, order)
 }
 
 func pushXinjiaCenter(ctx context.Context, cfg xinjiaCenterConfig, order RetailOrder) (*PushResult, error) {

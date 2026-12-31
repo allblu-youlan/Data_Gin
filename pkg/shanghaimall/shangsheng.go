@@ -11,7 +11,7 @@ import (
 )
 
 func PushShangsheng(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushShangsheng(ctx, shangshengConfigFromEnv(), order)
+	return Push(ctx, TargetShangsheng, order)
 }
 
 func pushShangsheng(ctx context.Context, cfg shangshengConfig, order RetailOrder) (*PushResult, error) {

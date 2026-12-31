@@ -64,78 +64,94 @@ type xinjiaCenterConfig struct {
 	Now           func() time.Time
 }
 
-func syandataTargetConfig(target Target) syandataConfig {
-	prefix := targetEnvPrefix(target)
+type storeSettings struct {
+	prefix string
+	params map[string]string
+}
+
+func newStoreSettings(target Target, params map[string]string) storeSettings {
+	prefix := params["env_prefix"]
+	if prefix == "" {
+		prefix = "SHANGHAI_" + strings.ToUpper(string(target))
+	}
+	return storeSettings{prefix: prefix, params: params}
+}
+
+func (s storeSettings) env(suffix, fallback string) string {
+	// A separate profile may never inherit credentials or identifiers from another store.
+	if s.params["env_prefix"] != "" && suffix != "KERRY_TENDER_CODE" {
+		fallback = ""
+	}
+	return envString(s.prefix+"_"+suffix, fallback)
+}
+
+func (s storeSettings) field(name, suffix, fallback string) string {
+	if v := s.params[name]; v != "" {
+		return v
+	}
+	return s.env(suffix, fallback)
+}
+
+func (s storeSettings) syandata() syandataConfig {
 	return syandataConfig{
-		URL:            envString(prefix+"_SYANDATA_URL", config.GetString("ShanghaiMall.Syandata.URL", "http://api.syandata.com/oapi/rest")),
-		AppKey:         envString(prefix+"_SYANDATA_APP_KEY", ""),
-		AppID:          envString(prefix+"_SYANDATA_APP_ID", ""),
-		AppSecret:      envString(prefix+"_SYANDATA_APP_SECRET", ""),
-		TerminalNumber: envString(prefix+"_SYANDATA_TERMINAL_NUMBER", ""),
+		URL:            s.env("SYANDATA_URL", config.GetString("ShanghaiMall.Syandata.URL", "http://api.syandata.com/oapi/rest")),
+		AppKey:         s.env("SYANDATA_APP_KEY", ""),
+		AppID:          s.env("SYANDATA_APP_ID", ""),
+		AppSecret:      s.env("SYANDATA_APP_SECRET", ""),
+		TerminalNumber: s.field("terminal_number", "SYANDATA_TERMINAL_NUMBER", ""),
 		Client:         defaultClient(),
 	}
 }
 
-func qiantanConfig() xianConfig {
+func (s storeSettings) qiantan() xianConfig {
 	return xianConfig{
-		TokenURL: envString("SHANGHAI_QIANTAN_XIAN_TOKEN_URL", config.GetString("ShanghaiMall.Qiantan.TokenURL", "")),
-		PostURL:  envString("SHANGHAI_QIANTAN_XIAN_POST_URL", config.GetString("ShanghaiMall.Qiantan.PostURL", "")),
-		Account:  envString("SHANGHAI_QIANTAN_XIAN_ACCOUNT", ""),
-		Password: envString("SHANGHAI_QIANTAN_XIAN_PASSWORD", ""),
-		ShopID:   envString("SHANGHAI_QIANTAN_XIAN_SHOP_ID", ""),
-		BranchID: envString("SHANGHAI_QIANTAN_XIAN_BRANCH_ID", ""),
-		Num:      envString("SHANGHAI_QIANTAN_XIAN_NUM", ""),
+		TokenURL: s.env("XIAN_TOKEN_URL", config.GetString("ShanghaiMall.Qiantan.TokenURL", "")),
+		PostURL:  s.env("XIAN_POST_URL", config.GetString("ShanghaiMall.Qiantan.PostURL", "")),
+		Account:  s.env("XIAN_ACCOUNT", ""),
+		Password: s.env("XIAN_PASSWORD", ""),
+		ShopID:   s.field("shop_id", "XIAN_SHOP_ID", ""),
+		BranchID: s.field("branch_id", "XIAN_BRANCH_ID", ""),
+		Num:      s.field("num", "XIAN_NUM", ""),
 		Client:   defaultClient(),
 	}
 }
 
-func shangshengConfigFromEnv() shangshengConfig {
+func (s storeSettings) shangsheng() shangshengConfig {
 	return shangshengConfig{
-		URL:    envString("SHANGHAI_SHANGSHENG_URL", config.GetString("ShanghaiMall.Shangsheng.URL", "")),
-		GID:    envString("SHANGHAI_SHANGSHENG_GID", ""),
-		MID:    envString("SHANGHAI_SHANGSHENG_MID", ""),
-		VSN:    envString("SHANGHAI_SHANGSHENG_VSN", ""),
+		URL:    s.env("URL", config.GetString("ShanghaiMall.Shangsheng.URL", "")),
+		GID:    s.field("gid", "GID", ""),
+		MID:    s.field("mid", "MID", ""),
+		VSN:    s.field("vsn", "VSN", ""),
 		Client: defaultClient(),
 	}
 }
 
-func kerryConfigFromEnv() kerryConfig {
+func (s storeSettings) kerry() kerryConfig {
 	return kerryConfig{
-		LoginURL:       envString("SHANGHAI_JIALICHENG_KERRY_LOGIN_URL", config.GetString("ShanghaiMall.Jialicheng.LoginURL", "")),
-		SalesURL:       envString("SHANGHAI_JIALICHENG_KERRY_SALES_URL", config.GetString("ShanghaiMall.Jialicheng.SalesURL", "")),
-		ProgramName:    envString("SHANGHAI_JIALICHENG_KERRY_PROGRAM_NAME", ""),
-		DeviceID:       envString("SHANGHAI_JIALICHENG_KERRY_DEVICE_ID", ""),
-		ActivationCode: envString("SHANGHAI_JIALICHENG_KERRY_ACTIVATION_CODE", ""),
-		LocationCode:   envString("SHANGHAI_JIALICHENG_KERRY_LOCATION_CODE", ""),
-		ItemCode:       envString("SHANGHAI_JIALICHENG_KERRY_ITEM_CODE", ""),
-		Cashier:        envString("SHANGHAI_JIALICHENG_KERRY_CASHIER", ""),
-		StoreCode:      envString("SHANGHAI_JIALICHENG_KERRY_STORE_CODE", ""),
-		TillID:         envString("SHANGHAI_JIALICHENG_KERRY_TILL_ID", ""),
-		StaffCode:      envString("SHANGHAI_JIALICHENG_KERRY_STAFF_CODE", ""),
-		TenderCode:     envString("SHANGHAI_JIALICHENG_KERRY_TENDER_CODE", "OT"),
+		LoginURL:       s.env("KERRY_LOGIN_URL", config.GetString("ShanghaiMall.Jialicheng.LoginURL", "")),
+		SalesURL:       s.env("KERRY_SALES_URL", config.GetString("ShanghaiMall.Jialicheng.SalesURL", "")),
+		ProgramName:    s.env("KERRY_PROGRAM_NAME", ""),
+		DeviceID:       s.env("KERRY_DEVICE_ID", ""),
+		ActivationCode: s.env("KERRY_ACTIVATION_CODE", ""),
+		LocationCode:   s.field("location_code", "KERRY_LOCATION_CODE", ""),
+		ItemCode:       s.field("mall_item_code", "KERRY_ITEM_CODE", ""),
+		Cashier:        s.field("cashier", "KERRY_CASHIER", ""),
+		StoreCode:      s.field("mall_store_code", "KERRY_STORE_CODE", ""),
+		TillID:         s.field("till_id", "KERRY_TILL_ID", ""),
+		StaffCode:      s.field("staff_code", "KERRY_STAFF_CODE", ""),
+		TenderCode:     s.env("KERRY_TENDER_CODE", "OT"),
 		Client:         defaultClient(),
 	}
 }
 
-func xinjiaCenterConfigFromEnv() xinjiaCenterConfig {
+func (s storeSettings) xinjia() xinjiaCenterConfig {
 	return xinjiaCenterConfig{
-		URL:           envString("SHANGHAI_XINJIA_CENTER_URL", config.GetString("ShanghaiMall.XinjiaCenter.URL", "")),
-		ProductCode:   envString("SHANGHAI_XINJIA_CENTER_PRODUCT_CODE", config.GetString("ShanghaiMall.XinjiaCenter.ProductCode", "")),
-		StoreCode:     envString("SHANGHAI_XINJIA_CENTER_STORE_CODE", config.GetString("ShanghaiMall.XinjiaCenter.StoreCode", "")),
-		TenantCode:    envString("SHANGHAI_XINJIA_CENTER_TENANT_CODE", config.GetString("ShanghaiMall.XinjiaCenter.TenantCode", "")),
-		Authorization: envString("SHANGHAI_XINJIA_CENTER_AUTHORIZATION", config.GetString("ShanghaiMall.XinjiaCenter.Authorization", "")),
+		URL:           s.env("URL", config.GetString("ShanghaiMall.XinjiaCenter.URL", "")),
+		ProductCode:   s.field("product_code", "PRODUCT_CODE", config.GetString("ShanghaiMall.XinjiaCenter.ProductCode", "")),
+		StoreCode:     s.field("mall_store_code", "STORE_CODE", config.GetString("ShanghaiMall.XinjiaCenter.StoreCode", "")),
+		TenantCode:    s.field("tenant_code", "TENANT_CODE", config.GetString("ShanghaiMall.XinjiaCenter.TenantCode", "")),
+		Authorization: s.env("AUTHORIZATION", config.GetString("ShanghaiMall.XinjiaCenter.Authorization", "")),
 		Client:        defaultClient(),
-	}
-}
-
-func targetEnvPrefix(target Target) string {
-	switch target {
-	case TargetPanlong:
-		return "SHANGHAI_PANLONG"
-	case TargetXintiandi:
-		return "SHANGHAI_XINTIANDI"
-	default:
-		return "SHANGHAI_UNKNOWN"
 	}
 }
 

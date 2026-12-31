@@ -15,11 +15,11 @@ import (
 )
 
 func PushPanlong(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushSyandata(ctx, TargetPanlong, syandataTargetConfig(TargetPanlong), order)
+	return Push(ctx, TargetPanlong, order)
 }
 
 func PushXintiandi(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushSyandata(ctx, TargetXintiandi, syandataTargetConfig(TargetXintiandi), order)
+	return Push(ctx, TargetXintiandi, order)
 }
 
 func pushSyandata(ctx context.Context, target Target, cfg syandataConfig, order RetailOrder) (*PushResult, error) {
