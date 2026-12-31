@@ -235,3 +235,18 @@ test('updates method status through partial enabled endpoints only', async () =>
     assert.deepEqual(Object.keys(calls.at(-1).options.body), ['enabled'])
   }
 })
+
+test('method catalog uses configured store identities and statuses', async () => {
+  const { buildStoreMethodDisplays } = await import('../.test-dist/configurationPages/MethodsPage/methodCatalog.js')
+  const methods = [{ code: 'henglong', name: '恒隆销售', sources: ['qimai', 'bojun'], fields: [] }]
+  const routes = [
+    { source: 'bojun', code: 'my_branch', store_code: 'A01', name: '东店', method: 'henglong', enabled: true },
+    { source: 'qimai', code: 'q_branch', store_code: 'Q02', name: '西店', method: 'henglong', enabled: false },
+  ]
+  const items = buildStoreMethodDisplays({ routes, methods })
+  assert.deepEqual(items.map(item => [item.code, item.enabled]), [['my_branch', true], ['q_branch', false]])
+  assert.match(items[0].description, /A01/)
+  assert.match(items[0].description, /恒隆销售/)
+  assert.match(items[1].name, /西店/)
+  assert.equal(items[1].toggle, undefined)
+})

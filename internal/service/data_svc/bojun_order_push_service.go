@@ -236,24 +236,7 @@ func (s *BojunOrderPushService) pushHenglong(
 	order *model.BojunRetailOrder,
 	target bojunOrderPushTarget,
 ) (bool, error) {
-	retailOrder := shanghaimall.RetailOrderFromBojun(*order)
-	salesType := "SA"
-	storeCode := target.Params["mall_store_code"]
-	mallItemCode := target.Params["mall_item_code"]
-	if retailOrder.IsRefund() {
-		salesType = "SR"
-	}
-	issuedAt := app.TimeNowInTimezone()
-
-	result, err := send.SendSalesDataWithResultContext(
-		ctx,
-		retailOrder.Amount,
-		order.DocNo,
-		&issuedAt,
-		storeCode,
-		mallItemCode,
-		salesType,
-	)
+	result, err := sendHenglongRetailOrder(ctx, target, shanghaimall.RetailOrderFromBojun(*order))
 	requestBody := ""
 	responseBody := ""
 	httpStatus := 0
@@ -263,9 +246,6 @@ func (s *BojunOrderPushService) pushHenglong(
 		responseBody = result.ResponseBody
 		httpStatus = result.HTTPStatus
 		success = result.Success
-	}
-	if err == nil && !success {
-		err = fmt.Errorf("%s henglong push failed: %s", target.Name, responseBody)
 	}
 
 	s.writeDeliveryLog(ctx, deliveryLogPayload{
@@ -280,6 +260,37 @@ func (s *BojunOrderPushService) pushHenglong(
 		DeliveryError: err,
 	})
 	return success, err
+}
+
+func sendHenglongRetailOrder(ctx context.Context, target orderpush.Route, retailOrder shanghaimall.RetailOrder) (*send.SalesDataResult, error) {
+	if strings.TrimSpace(retailOrder.DocNo) == "" {
+		return nil, fmt.Errorf("retail order docno is required")
+	}
+	salesType := "SA"
+	storeCode := target.Params["mall_store_code"]
+	mallItemCode := target.Params["mall_item_code"]
+	if retailOrder.IsRefund() {
+		salesType = "SR"
+	}
+	issuedAt := app.TimeNowInTimezone()
+
+	result, err := send.SendSalesDataWithResultContext(
+		ctx,
+		retailOrder.Amount,
+		retailOrder.DocNo,
+		&issuedAt,
+		storeCode,
+		mallItemCode,
+		salesType,
+	)
+	if err == nil && (result == nil || !result.Success) {
+		response := ""
+		if result != nil {
+			response = result.ResponseBody
+		}
+		err = fmt.Errorf("%s henglong push failed: %s", target.Name, response)
+	}
+	return result, err
 }
 
 type deliveryLogPayload struct {

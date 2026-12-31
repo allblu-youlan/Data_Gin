@@ -1,5 +1,6 @@
 import type { ClientResponse } from '../../api/client'
 import type { PipelineStepDetail, PipelineSummary } from '../../pipelineComposer'
+import type { OrderPushRoutes } from '../orderPushRouteContracts'
 import type { TransformRule } from '../ruleContracts'
 import type { DeliveryTask, DestinationDefinition, SourceDefinition } from '../types'
 
@@ -65,17 +66,24 @@ const builtins: MethodDisplay[] = [
   { key: 'builtin-http-push', kind: 'builtin', name: 'HTTP 推送方法', code: 'http_delivery', methodType: 'delivery', category: '推送方法', owner: '系统内置', description: '根据推送目标配置发送 HTTP 请求并记录响应。', enabled: true },
   { key: 'builtin-api-pull', kind: 'builtin', name: 'API 拉取方法', code: 'api_poll', methodType: 'request', category: '数据拉取方法', owner: '系统内置', description: '按数据源配置请求第三方 API 并落原始数据。', enabled: true },
   { key: 'builtin-bojun-signed-request', kind: 'builtin', name: '伯俊签名请求', code: 'bojun_signed_request', methodType: 'bojun_signed_request', category: '数据拉取方法', owner: '系统内置', description: 'Go 系统方法 pkg/bojun.SendSignedRequest，凭据从 BOJUN_* 环境变量读取。', enabled: true },
-  ...[
-    ['builtin-push-jialicheng', '推送嘉里城', 'push_jialicheng', 'jialicheng'],
-    ['builtin-push-panlong', '推送蟠龙', 'push_panlong', 'panlong'],
-    ['builtin-push-qiantan', '推送前滩', 'push_qiantan', 'qiantan'],
-    ['builtin-push-shangsheng', '推送上生新所', 'push_shangsheng', 'shangsheng'],
-    ['builtin-push-xintiandi', '推送新天地', 'push_xintiandi', 'xintiandi'],
-  ].map(([key, name, code, target]) => ({
-    key, kind: 'builtin' as const, name, code, methodType: 'shanghai_mall_push', category: '商场推送方法', owner: '系统内置',
-    description: `Go 系统方法 pkg/shanghaimall.Push，target=${target}，按正常单、换货和退货生成对应商场请求。`, enabled: true,
-  })),
+  {
+    key: 'builtin-store-push', kind: 'builtin', name: '按店铺推送伯俊订单', code: 'shanghai_mall_push',
+    methodType: 'shanghai_mall_push', category: '商场推送方法', owner: '系统内置', enabled: true,
+    description: '流水线通过 target 指定推送目标编码，也可按订单的 c_store_code 匹配「推送策略」中启用的店铺。',
+  },
 ]
+
+export function buildStoreMethodDisplays({ routes, methods }: OrderPushRoutes): MethodDisplay[] {
+  return routes.map((route) => {
+    const source = route.source === 'bojun' ? '伯俊' : '企迈'
+    const provider = methods.find((item) => item.code === route.method)?.name ?? route.method
+    return {
+      key: `store-push-${route.code}`, kind: 'configured', name: `推送${route.name}`, code: route.code,
+      methodType: provider, category: '商场推送方法', owner: '推送策略', enabled: route.enabled,
+      description: `${source}店铺 ${route.store_code || '未配置'}，使用${provider}。在「推送策略」中管理。`,
+    }
+  })
+}
 
 export const builtinMethods = Object.freeze(builtins)
 
@@ -142,7 +150,7 @@ export function methodTypeLabel(type: string): string {
   const labels: Record<string, string> = {
     request: 'Request 请求', bojun_signed_request: '伯俊签名请求', extract: 'Extract 提取', mapping: 'Mapping 清洗', validate: 'Validate 校验',
     db_query: 'DB Query 查询', db_write: 'DB Write 写入', template: 'Template 模板', delivery: 'Delivery 推送',
-    shanghai_mall_push: '上海商场推送', log: 'Log 记录', utility: 'Utility 工具',
+    shanghai_mall_push: '商场订单推送', log: 'Log 记录', utility: 'Utility 工具',
   }
   return labels[type] ?? type
 }
