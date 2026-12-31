@@ -1,6 +1,9 @@
 package orderpush
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestRouteConfigMatchesEachSourceAndStoreIndependently(t *testing.T) {
 	cfg, err := (RouteConfig{Routes: []Route{
@@ -50,5 +53,12 @@ func TestRouteConfigRejectsAmbiguousOrUnsafeRoutes(t *testing.T) {
 				t.Fatal("invalid route accepted")
 			}
 		})
+	}
+}
+
+func TestQimaiNameLeavesRoomForDeliveryLogPrefix(t *testing.T) {
+	cfg := RouteConfig{Routes: []Route{{Code: "q", Name: strings.Repeat("店", 98), Source: SourceQimai, Method: MethodXian}}}
+	if _, err := cfg.Normalized(); err == nil {
+		t.Fatal("oversized prefixed delivery name accepted")
 	}
 }

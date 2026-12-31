@@ -94,7 +94,11 @@ func (cfg RouteConfig) Normalized() (RouteConfig, error) {
 		r.Name = strings.TrimSpace(r.Name)
 		r.Store = strings.TrimSpace(r.Store)
 		r.Status = strings.TrimSpace(r.Status)
-		if !routeCodePattern.MatchString(r.Code) || r.Name == "" || utf8.RuneCountInString(r.Name) > 100 {
+		nameLimit := 100
+		if r.Source == SourceQimai {
+			nameLimit -= utf8.RuneCountInString("企迈-")
+		}
+		if !routeCodePattern.MatchString(r.Code) || r.Name == "" || utf8.RuneCountInString(r.Name) > nameLimit {
 			return RouteConfig{}, fmt.Errorf("第 %d 行店铺名或目标编码无效", i+1)
 		}
 		if codes[strings.ToLower(r.Code)] {

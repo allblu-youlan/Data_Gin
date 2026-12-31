@@ -146,7 +146,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { key: 'destinations', label: '推送目标', description: '目标接口配置', icon: <Send aria-hidden="true" /> },
       { key: 'tasks', label: '推送任务', description: '任务与目标关系', icon: <ArrowUpFromLine aria-hidden="true" /> },
-      { key: 'push_policy', label: '推送策略', description: '订单少推送设置', icon: <ListChecks aria-hidden="true" /> },
+      { key: 'push_policy', label: '推送策略', description: '店铺推送与少推策略', icon: <ListChecks aria-hidden="true" /> },
     ],
   },
   {

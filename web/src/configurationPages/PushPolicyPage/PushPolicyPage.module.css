@@ -14,3 +14,102 @@
 .contractNote { margin:0; padding:var(--space-3); border-inline-start:3px solid var(--color-brand); color:var(--color-text-secondary); background:var(--color-brand-soft); font-size:12px; line-height:1.6; }
 @media (max-width:900px) { .policyRow { grid-template-columns:minmax(200px,1fr) 130px 130px; } .ratio { grid-column:1 / -1; display:flex; align-items:center; } }
 @media (max-width:599px) { .policyRow { grid-template-columns:1fr 1fr; } .identity,.ratio { grid-column:1 / -1; } }
+
+.routes td {
+  max-width: 260px;
+  overflow-wrap: anywhere;
+}
+
+.routes code {
+  display: block;
+  margin-block-start: 2px;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.routeActions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.routeFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.routeFields small {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.profileNote {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+}
+
+.enableRoute {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.routeError {
+  color: var(--color-danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.identity, .identity > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 740px) {
+  table.routes {
+    display: block;
+    min-width: 0;
+  }
+
+  .routes thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .routes tbody { display: block; }
+  .routes tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .routes tbody tr:last-child { border: 0; }
+  .routes tbody tr td {
+    height: auto;
+    max-width: none;
+    padding: 0;
+    border: 0;
+  }
+
+  .routes td:last-child { grid-column: 1 / -1; }
+  .routeActions { flex-wrap: wrap; }
+}
+
+@media (max-width: 540px) {
+  .routeFields { grid-template-columns: minmax(0, 1fr); }
+}

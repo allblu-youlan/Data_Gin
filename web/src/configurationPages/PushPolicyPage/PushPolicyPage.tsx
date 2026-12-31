@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react'
 import { FeedbackState, MetricStrip, PageCanvas, PageHeader, Section, StatusTag } from '../../ui'
 import { buildOrderPushPolicyDraft, buildOrderPushPolicyPayload, parseOrderPushPolicyEnvelope, parseSavedOrderPushPolicy, policyDeliveryRatio, policyEnabled, type OrderPushPolicyDraft, type OrderPushTargetOption } from '../orderPushPolicyContracts'
 import type { ConfigurationClient } from '../types'
+import { OrderPushRoutesSection } from './OrderPushRoutesSection'
 import styles from './PushPolicyPage.module.css'
 
 export function PushPolicyPage({ client, canManage, refreshVersion }: { client: ConfigurationClient; canManage: boolean; refreshVersion: number }) {
+  const [routeVersion, setRouteVersion] = useState(0)
   const [options, setOptions] = useState<OrderPushTargetOption[]>([])
   const [draft, setDraft] = useState<OrderPushPolicyDraft[]>([])
   const [loading, setLoading] = useState(true)
@@ -38,7 +40,7 @@ export function PushPolicyPage({ client, canManage, refreshVersion }: { client: 
     }
     void load()
     return () => controller.abort()
-  }, [client, refreshVersion])
+  }, [client, refreshVersion, routeVersion])
 
   async function reloadDiscardingDraft() {
     if (saving) return
@@ -78,13 +80,28 @@ export function PushPolicyPage({ client, canManage, refreshVersion }: { client: 
   const enabledCount = draft.filter(policyEnabled).length
   const pageBusy = loading || saving
   return <PageCanvas>
-    <PageHeader eyebrow="DELIVERY POLICY" title="推送策略" description="按真实推送目标配置周期少推规则；任务自身的策略 JSON 优先于这里的全局目标策略。" actions={canManage ? <button className={styles.primary} type="button" disabled={saving || loading || !dirty || remoteChanged} onClick={() => void save()}><Save aria-hidden="true" />{saving ? '保存中…' : remoteChanged ? '请先同步' : '保存策略'}</button> : <StatusTag tone="neutral">只读权限</StatusTag>} />
-    {notice ? <p className={styles.notice} role="status" aria-live="polite">{notice}</p> : null}
-    <MetricStrip label="少推策略概览" items={[{ key: 'targets', label: '可配置目标', value: options.length }, { key: 'enabled', label: '已启用少推', value: enabledCount }, { key: 'scope', label: '计数范围', value: '单次任务', detail: '每次最多 100 条并重新计数' }]} />
-    {error ? <FeedbackState kind="error" title="推送策略提示" description={error} /> : null}
-    <Section title="订单少推配置" description="每个周期跳过最后 N 单；0 / 0 表示不启用。保存会以当前目标列表完整覆盖全局策略。" actions={dirty ? <button type="button" disabled={saving || loading} onClick={() => void reloadDiscardingDraft()}>放弃修改</button> : undefined}>
+    <PageHeader eyebrow="DELIVERY POLICY" title="推送策略" description="为伯俊和企迈店铺选择推送方法，按目标编码配置订单少推规则。"
+      actions={!canManage && <StatusTag tone="neutral">只读权限</StatusTag>} />
+    <OrderPushRoutesSection client={client} canManage={canManage} refreshVersion={refreshVersion} policyDirty={dirty}
+      onSaved={() => {
+        setOptions([])
+        setDraft([])
+        setNotice('')
+        setLoading(true)
+        setRouteVersion((value) => value + 1)
+      }} />
+    <Section title="订单少推配置" description="每个周期跳过最后 N 单，0 / 0 表示不启用。保存会覆盖全部目标的少推策略。"
+      actions={canManage && <>
+        {dirty && <button type="button" disabled={pageBusy} onClick={() => void reloadDiscardingDraft()}>放弃修改</button>}
+        <button className={styles.primary} type="button" disabled={pageBusy || !dirty || remoteChanged} onClick={() => void save()}>
+          <Save aria-hidden="true" />{saving ? '保存中…' : remoteChanged ? '请先同步' : '保存策略'}
+        </button>
+      </>}>
+      <MetricStrip label="少推策略概览" items={[{ key: 'targets', label: '可配置目标', value: options.length }, { key: 'enabled', label: '已启用少推', value: enabledCount }, { key: 'scope', label: '计数范围', value: '单次任务', detail: '每次运行重新计数' }]} />
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
+      {error && <FeedbackState kind="error" title="推送策略提示" description={error} />}
       {loading && draft.length === 0 ? <FeedbackState kind="loading" title="正在加载推送策略" /> : options.length === 0 ? <FeedbackState kind="empty" title="暂无可配置推送目标" /> : <fieldset className={styles.policyList} disabled={!canManage || pageBusy}>{draft.map((item, index) => <div className={styles.policyRow} key={item.code}><div className={styles.identity}><ListChecks aria-hidden="true" /><span><strong>{item.name}</strong><code>{item.code}</code></span></div><label>循环总单数<input inputMode="numeric" value={item.cycle} onChange={(event) => update(index, 'cycle', event.currentTarget.value)} /></label><label>少推单数<input inputMode="numeric" value={item.skip} onChange={(event) => update(index, 'skip', event.currentTarget.value)} /></label><div className={styles.ratio}><StatusTag tone={policyEnabled(item) ? 'warning' : 'neutral'}>{policyEnabled(item) ? '已启用' : '不启用'}</StatusTag><span>预计推送 {policyDeliveryRatio(item)}</span></div></div>)}</fieldset>}
-      <p className={styles.contractNote}>规则只对匹配目标编码的数据生效；每次任务运行从第 1 条重新计数，任务策略 JSON 中的少推配置优先。</p>
+      <p className={styles.contractNote}>少推规则按目标编码匹配。伯俊按任务内的订单顺序计数，企迈按店铺分别计数。通用推送任务优先使用任务策略 JSON 中的少推配置。</p>
     </Section>
   </PageCanvas>
 }
