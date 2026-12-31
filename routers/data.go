@@ -38,6 +38,7 @@ func apiData(api *gin.RouterGroup) {
 	registerMallWeatherMetricsRoutes(api, data_ctrl.NewMallWeatherMetricsController())
 	registerReportCenterRoutes(api, global.ReportCenterEnabledAtStartup)
 	registerOfficeMessageRoutes(api, data_ctrl.NewOfficeMessageController())
+	registerNoticeManagementRoutes(api)
 	registerFeishuMentionRoutes(api, data_ctrl.NewFeishuMentionController())
 	registerFeishuMentionViewRoutes(api, data_ctrl.NewFeishuMentionViewController())
 
