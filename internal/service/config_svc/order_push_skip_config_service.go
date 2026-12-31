@@ -40,7 +40,7 @@ func (s *OrderPushSkipConfigService) Get(ctx context.Context) (orderpush.SkipCon
 		return orderpush.SkipConfig{}, err
 	}
 	if !exists {
-		return orderpush.SkipConfig{}, nil
+		return orderpush.SkipConfig{Targets: []orderpush.TargetSkipPolicy{}}, nil
 	}
 	return orderpush.ParseSkipConfigJSON(value)
 }
@@ -61,7 +61,18 @@ func (s *OrderPushSkipConfigService) Save(ctx context.Context, config orderpush.
 }
 
 func (s *OrderPushSkipConfigService) ListTargets(ctx context.Context) ([]orderpush.TargetOption, error) {
-	targets := builtinOrderPushTargets()
+	routes, err := s.GetRoutes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	targets := []orderpush.TargetOption{}
+	for _, r := range routes.Routes {
+		prefix := "伯俊-"
+		if r.Source == orderpush.SourceQimai {
+			prefix = "企迈-"
+		}
+		targets = appendOrderPushTarget(targets, r.Code, prefix+r.Name)
+	}
 	if s.destinationDAO == nil {
 		return targets, nil
 	}
@@ -73,20 +84,6 @@ func (s *OrderPushSkipConfigService) ListTargets(ctx context.Context) ([]orderpu
 		targets = appendOrderPushTarget(targets, destination.Code, destination.Name)
 	}
 	return targets, nil
-}
-
-func builtinOrderPushTargets() []orderpush.TargetOption {
-	targets := []orderpush.TargetOption{}
-	targets = appendOrderPushTarget(targets, orderpush.TargetQimaiHangzhouHenglong, "企迈-杭州恒隆")
-	targets = appendOrderPushTarget(targets, orderpush.TargetQimaiXian, "企迈-西岸野选")
-	targets = appendOrderPushTarget(targets, "jialicheng", "伯俊-嘉里城")
-	targets = appendOrderPushTarget(targets, "panlong", "伯俊-蟠龙")
-	targets = appendOrderPushTarget(targets, "qiantan", "伯俊-前滩")
-	targets = appendOrderPushTarget(targets, "shangsheng", "伯俊-上生新所")
-	targets = appendOrderPushTarget(targets, "xinjia_center", "伯俊-新嘉中心")
-	targets = appendOrderPushTarget(targets, "xintiandi", "伯俊-新天地")
-	targets = appendOrderPushTarget(targets, orderpush.TargetBojunHangzhouHenglong, "伯俊-杭州恒隆")
-	return targets
 }
 
 func appendOrderPushTarget(targets []orderpush.TargetOption, code, name string) []orderpush.TargetOption {
