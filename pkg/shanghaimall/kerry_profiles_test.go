@@ -275,7 +275,7 @@ func TestPushJialiChengKeepsLegacyPayloadAndRejectionContract(t *testing.T) {
 		}
 		return kerryProfileResponse(request, 200, `{"error":true,"errorCode":551511}`), nil
 	})
-	result, err := PushJialiCheng(t.Context(), kerryProfileOrder())
+	result, err := PushWithParams(t.Context(), TargetKerry, kerryProfileOrder(), map[string]string{"env_prefix": "SHANGHAI_JIALICHENG"})
 	if result == nil || result.Success || err == nil {
 		t.Fatalf("legacy rejection result=%+v error=%v", result, err)
 	}
@@ -291,7 +291,7 @@ func TestPushJialiChengAcceptsLegacySuccessWithoutErrorCode(t *testing.T) {
 		}
 		return kerryProfileResponse(request, 200, `{"error":false}`), nil
 	})
-	result, err := PushJialiCheng(t.Context(), kerryProfileOrder())
+	result, err := PushWithParams(t.Context(), TargetKerry, kerryProfileOrder(), map[string]string{"env_prefix": "SHANGHAI_JIALICHENG"})
 	if err != nil || result == nil || !result.Success {
 		t.Fatalf("legacy successful response result=%+v error=%v", result, err)
 	}

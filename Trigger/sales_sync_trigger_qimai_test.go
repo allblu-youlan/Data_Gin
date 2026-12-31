@@ -14,23 +14,18 @@ type fakeQimaiDeliveryLogCreator struct {
 }
 
 func TestWriteXianSkippedLogRecordsQimaiXianTarget(t *testing.T) {
-	logCreator := &fakeQimaiDeliveryLogCreator{}
-	trigger := &XianOrderTrigger{logDAO: logCreator}
-	policy := orderpush.SkipPolicy{Cycle: 5, Skip: 1}
-
-	trigger.writeXianSkippedLog(context.Background(), 12, "X005", policy, 5)
-
-	if len(logCreator.logs) != 1 {
-		t.Fatalf("logs length = %d, want 1", len(logCreator.logs))
+	batch := qimaiPushBatch{
+		route:  orderpush.Route{Code: "custom_xian", Name: "自定义甲店"},
+		policy: orderpush.SkipPolicy{Cycle: 5, Skip: 1},
 	}
-	log := logCreator.logs[0]
+	log := batch.deliveryLog(model.QIMAI_ORDER_DATA{ID: 12, OrderNo: "X005"}, 5)
 	if !log.Success {
 		t.Fatal("skip log success = false, want true")
 	}
-	if log.SourceCode != "qimai_order" || log.DestinationCode != orderpush.TargetQimaiXian {
+	if log.SourceCode != "qimai_order" || log.DestinationCode != "custom_xian" {
 		t.Fatalf("log source/destination = %s/%s", log.SourceCode, log.DestinationCode)
 	}
-	if log.DestinationName != "企迈-西岸野选" {
+	if log.DestinationName != "企迈-自定义甲店" {
 		t.Fatalf("destination name = %s", log.DestinationName)
 	}
 }
@@ -42,20 +37,15 @@ func (f *fakeQimaiDeliveryLogCreator) Create(ctx context.Context, log *model.Del
 }
 
 func TestWriteQimaiSkippedLogRecordsPolicySkipAsSuccessfulDeliveryLog(t *testing.T) {
-	logCreator := &fakeQimaiDeliveryLogCreator{}
-	trigger := &SalesSyncTrigger{logDAO: logCreator}
-	policy := orderpush.SkipPolicy{Cycle: 5, Skip: 1}
-
-	trigger.writeQimaiSkippedLog(context.Background(), "trace-1", 9, 11, "Q005", policy, 5)
-
-	if len(logCreator.logs) != 1 {
-		t.Fatalf("logs length = %d, want 1", len(logCreator.logs))
+	batch := qimaiPushBatch{
+		route:  orderpush.Route{Code: "custom_henglong", Name: "自定义乙店"},
+		policy: orderpush.SkipPolicy{Cycle: 5, Skip: 1},
 	}
-	log := logCreator.logs[0]
+	log := batch.deliveryLog(model.QIMAI_ORDER_DATA{ID: 11, OrderNo: "Q005"}, 5)
 	if !log.Success {
 		t.Fatal("skip log success = false, want true")
 	}
-	if log.SourceCode != "qimai_order" || log.DestinationCode != orderpush.TargetQimaiHangzhouHenglong {
+	if log.SourceCode != "qimai_order" || log.DestinationCode != "custom_henglong" {
 		t.Fatalf("log source/destination = %s/%s", log.SourceCode, log.DestinationCode)
 	}
 	if log.ResponseBody != "skipped_by_order_push_policy" {

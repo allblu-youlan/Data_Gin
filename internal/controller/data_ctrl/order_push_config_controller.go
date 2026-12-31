@@ -1,6 +1,9 @@
 package data_ctrl
 
 import (
+	"errors"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 
 	"gin-biz-web-api/internal/msg"
@@ -51,5 +54,38 @@ func (ctrl *OrderPushConfigController) SaveSkipPolicy(c *gin.Context) {
 
 	c.JSON(200, msg.SuccessResponse("保存订单少推送配置成功", &map[string]any{
 		"config": config,
+	}))
+}
+
+func (ctrl *OrderPushConfigController) GetRoutes(c *gin.Context) {
+	cfg, err := ctrl.service.GetRoutes(c.Request.Context())
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, msg.ErrResponse("读取店铺推送配置失败", err))
+		return
+	}
+	writeOrderPushRoutes(c, cfg)
+}
+
+func (ctrl *OrderPushConfigController) SaveRoutes(c *gin.Context) {
+	var request orderpush.RouteConfig
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, msg.ErrResponse("店铺推送配置格式无效", err))
+		return
+	}
+	cfg, err := ctrl.service.SaveRoutes(c.Request.Context(), request)
+	if errors.Is(err, config_svc.ErrInvalidOrderPushRoutes) {
+		c.JSON(http.StatusBadRequest, msg.ErrResponseStr(err.Error()))
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, msg.ErrResponse("保存店铺推送配置失败", err))
+		return
+	}
+	writeOrderPushRoutes(c, cfg)
+}
+
+func writeOrderPushRoutes(c *gin.Context, cfg orderpush.RouteConfig) {
+	c.JSON(http.StatusOK, msg.SuccessResponse("店铺推送配置", &map[string]any{
+		"configured": cfg.Configured, "routes": cfg.Routes, "methods": orderpush.Methods(),
 	}))
 }

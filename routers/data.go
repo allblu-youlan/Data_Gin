@@ -112,6 +112,7 @@ func apiData(api *gin.RouterGroup) {
 		deliveryLogGroup.POST("/:id/retry", middleware.RequirePermission(model.PermissionDeliveryManage), deliveryCtrl.RetryLog)
 	}
 
+	registerOrderPushRoutes(api, data_ctrl.NewOrderPushConfigController())
 	orderPushConfigGroup := api.Group("/v1/order-push-skip-config")
 	orderPushConfigGroup.Use(middleware.AuthJWT())
 	{
@@ -669,4 +670,10 @@ func registerFeishuMentionViewRoutes(api *gin.RouterGroup, controller *data_ctrl
 	group := api.Group("/v1/feishu-mention-view")
 	group.GET("/reports/:id", controller.Report)
 	group.GET("/callback", controller.Callback)
+}
+
+func registerOrderPushRoutes(api *gin.RouterGroup, ctrl *data_ctrl.OrderPushConfigController) {
+	group := api.Group("/v1/order-push-routes", middleware.AuthJWT())
+	group.GET("", middleware.RequirePermission(model.PermissionDeliveryRead), ctrl.GetRoutes)
+	registerPOSTWriteRoute(group, http.MethodPut, "", middleware.RequirePermission(model.PermissionDeliveryManage), ctrl.SaveRoutes)
 }

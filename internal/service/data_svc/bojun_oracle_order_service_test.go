@@ -75,7 +75,7 @@ func (connection *fakeBojunOracleConnection) QueryBojunRetailByIDs(context.Conte
 	return nil, nil
 }
 
-func (store *fakeBojunOracleRetailStore) FindPendingHangzhouKerryOrders(context.Context, time.Time, time.Time, uint, uint64, int) ([]model.BojunRetailOrder, error) {
+func (store *fakeBojunOracleRetailStore) FindPendingBojunOrders(context.Context, string, string, time.Time, time.Time, uint, uint64, int) ([]model.BojunRetailOrder, error) {
 	return nil, nil
 }
 
@@ -291,9 +291,10 @@ func TestBojunOracleSyncFailsBeforeAdvancingPastUnreachedSourceHead(t *testing.T
 	}
 }
 
-func (pusher *fakeBojunOraclePusher) PushNewOrderWithPolicy(
+func (pusher *fakeBojunOraclePusher) pushRoutedOrder(
 	_ context.Context,
 	order *model.BojunRetailOrder,
+	_ bojunOrderPushTarget,
 	_ int,
 	_ OrderPushSkipPolicy,
 ) bojunOrderPushResult {
@@ -1000,6 +1001,7 @@ func TestBojunOraclePreviewQueriesStatusTimeWithoutWritingOrAdvancing(t *testing
 
 func newTestBojunOracleOrderService(connection bojunOracleConnection, state bojunOracleSyncStateStore) *BojunOracleOrderService {
 	return &BojunOracleOrderService{
+		skipPolicy: bojunPageTestSkipConfig{},
 		datasourceStore: &fakeBojunOracleDatasourceStore{datasource: model.ReportDatasource{
 			Code: bojunOracleDatasourceCode, Driver: model.ReportDatasourceDriverOracle, Enabled: true,
 			CredentialKeyVersion: "v1", PasswordCiphertext: "ciphertext", QueryTimeoutSeconds: 1,

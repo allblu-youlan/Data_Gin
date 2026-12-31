@@ -30,7 +30,7 @@ func TestBojunHenglongPushCancelsHTTPRequest(t *testing.T) {
 			return nil, errors.New("HTTP request ignored task cancellation")
 		}
 	})
-	service := &BojunOrderPushService{
+	service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{},
 		retailOrderDAO: &fakeBojunSyncUpdater{},
 		logDAO:         &fakeDeliveryLogCreator{},
 		pipelineRunDAO: &fakeBojunPipelineRunRecorder{},
@@ -56,7 +56,7 @@ func TestBojunHenglongPushDeadlineStopsResponseBodyRead(t *testing.T) {
 	}))
 	defer server.Close()
 	setupBojunHenglongContextTestConfig(t, server.URL)
-	service := &BojunOrderPushService{
+	service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{},
 		retailOrderDAO: &fakeBojunSyncUpdater{},
 		logDAO:         &fakeDeliveryLogCreator{},
 		pipelineRunDAO: &fakeBojunPipelineRunRecorder{},

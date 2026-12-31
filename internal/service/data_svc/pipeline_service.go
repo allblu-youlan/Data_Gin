@@ -17,13 +17,16 @@ import (
 	transformconnector "gin-biz-web-api/connector/transform"
 	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/internal/requestbody"
+	"gin-biz-web-api/internal/service/config_svc"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/bojun"
 	"gin-biz-web-api/pkg/config"
+	"gin-biz-web-api/pkg/orderpush"
 	"gin-biz-web-api/pkg/shanghaimall"
 )
 
 type PipelineService struct {
+	routes         bojunRouteGetter
 	pipelineDAO    *data_dao.PipelineDefinitionDAO
 	stageDAO       *data_dao.PipelineStageDAO
 	stepDAO        *data_dao.MethodStepDAO
@@ -40,6 +43,7 @@ type PipelineService struct {
 
 func NewPipelineService() *PipelineService {
 	return &PipelineService{
+		routes:         config_svc.NewOrderPushSkipConfigService(),
 		pipelineDAO:    data_dao.NewPipelineDefinitionDAO(),
 		stageDAO:       data_dao.NewPipelineStageDAO(),
 		stepDAO:        data_dao.NewMethodStepDAO(),
@@ -732,7 +736,7 @@ func (s *PipelineService) runStep(ctx context.Context, runID, pipelineID uint, d
 		return nil, err
 	}
 
-	outputs, err := executeMethodStep(ctx, detail, inputs)
+	outputs, err := s.executeMethodStep(ctx, detail, inputs)
 	outputJSON, _ := json.Marshal(outputs)
 	if err != nil {
 		_ = s.stepRunDAO.Finish(ctx, stepRunID, "failed", string(outputJSON), err.Error())
@@ -744,7 +748,7 @@ func (s *PipelineService) runStep(ctx context.Context, runID, pipelineID uint, d
 	return outputs, nil
 }
 
-func executeMethodStep(ctx context.Context, detail MethodStepDetail, inputs map[string]interface{}) (map[string]interface{}, error) {
+func (s *PipelineService) executeMethodStep(ctx context.Context, detail MethodStepDetail, inputs map[string]interface{}) (map[string]interface{}, error) {
 	switch detail.Step.MethodType {
 	case "request":
 		return executeRequestStep(ctx, detail, inputs)
@@ -757,7 +761,7 @@ func executeMethodStep(ctx context.Context, detail MethodStepDetail, inputs map[
 	case "delivery":
 		return executeDeliveryStep(ctx, detail, inputs)
 	case "shanghai_mall_push":
-		return executeShanghaiMallPushStep(ctx, inputs)
+		return s.executeShanghaiMallPushStep(ctx, inputs)
 	default:
 		return inputs, nil
 	}
@@ -893,7 +897,7 @@ func executeDeliveryStep(ctx context.Context, detail MethodStepDetail, inputs ma
 	return outputs, err
 }
 
-func executeShanghaiMallPushStep(ctx context.Context, inputs map[string]interface{}) (map[string]interface{}, error) {
+func (s *PipelineService) executeShanghaiMallPushStep(ctx context.Context, inputs map[string]interface{}) (map[string]interface{}, error) {
 	target := stringValue(inputs, "target", "")
 	if target == "" {
 		target = stringValue(scopedMap(inputs, "request"), "target", "")
@@ -910,17 +914,54 @@ func executeShanghaiMallPushStep(ctx context.Context, inputs map[string]interfac
 		ListAmount:    firstFloat(orderData, "list_amount", "tot_amt_list", "total_amt_list", "total_fee"),
 		Quantity:      firstInt(orderData, "quantity", "tot_qty", "total_qty"),
 	}
-	result, err := shanghaimall.Push(ctx, shanghaimall.Target(target), order)
-	outputs := map[string]interface{}{}
+	routes, err := s.routes.GetRoutes(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load pipeline store routes: %w", err)
+	}
+	store := firstString(orderData, "c_store_code", "cStoreCode")
+	if store == "" && target == "" {
+		store = firstString(orderData, "store_code")
+	}
+	route, err := pipelineMallRoute(routes, strings.TrimSpace(target), strings.TrimSpace(store))
+	if err != nil {
+		return nil, err
+	}
+	outputs := map[string]any{"target": route.Code}
+	if route.Method == orderpush.MethodHenglong {
+		result, err := sendHenglongRetailOrder(ctx, route, order)
+		if result != nil {
+			outputs["success"] = result.Success
+			outputs["http_status"] = result.HTTPStatus
+			outputs["request_body"] = result.RequestBody
+			outputs["response_body"] = result.ResponseBody
+		}
+		return outputs, err
+	}
+	result, err := shanghaimall.PushWithParams(ctx, shanghaimall.Target(route.Method), order, route.Params)
 	if result != nil {
-		outputs["target"] = result.Target
 		outputs["success"] = result.Success
 		outputs["http_status"] = result.HTTPStatus
-		outputs["request_body"] = result.RequestBody
+		outputs["request_body"] = redactLogValue(result.RequestBody)
 		outputs["response_body"] = result.ResponseBody
 		outputs["response_json"] = result.ResponseJSON
 	}
 	return outputs, err
+}
+
+func pipelineMallRoute(cfg orderpush.RouteConfig, target, store string) (orderpush.Route, error) {
+	if target == "" && store == "" {
+		return orderpush.Route{}, fmt.Errorf("商场推送需要目标编码或来源店铺编码")
+	}
+	for _, r := range cfg.Routes {
+		if r.Source != orderpush.SourceBojun || (target != "" && !strings.EqualFold(target, r.Code)) {
+			continue
+		}
+		if !r.Enabled || (store != "" && !strings.EqualFold(store, r.Store)) {
+			continue
+		}
+		return r, nil
+	}
+	return orderpush.Route{}, fmt.Errorf("未找到匹配且已启用的伯俊店铺推送配置（目标 %s，店铺 %s）", target, store)
 }
 
 func resolveStepInputs(params []model.MethodParam, runtime map[string]map[string]interface{}) (map[string]interface{}, error) {

@@ -91,8 +91,8 @@ func TestAllWriteRoutesHaveAuthenticatedPOSTAliases(t *testing.T) {
 			}
 		})
 	}
-	if writeCount != 58 {
-		t.Fatalf("registered write route count = %d, want 58", writeCount)
+	if writeCount != 59 {
+		t.Fatalf("registered write route count = %d, want 59", writeCount)
 	}
 }
 

@@ -10,10 +10,6 @@ import (
 	"time"
 )
 
-func PushShangsheng(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushShangsheng(ctx, shangshengConfigFromEnv(), order)
-}
-
 func pushShangsheng(ctx context.Context, cfg shangshengConfig, order RetailOrder) (*PushResult, error) {
 	if err := order.validate(); err != nil {
 		return nil, err

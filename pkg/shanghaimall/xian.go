@@ -10,10 +10,6 @@ import (
 	"net/url"
 )
 
-func PushQiantan(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushXian(ctx, qiantanConfig(), order)
-}
-
 func pushXian(ctx context.Context, cfg xianConfig, order RetailOrder) (*PushResult, error) {
 	if err := order.validate(); err != nil {
 		return nil, err

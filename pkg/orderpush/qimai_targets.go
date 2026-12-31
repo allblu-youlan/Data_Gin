@@ -1,14 +1,12 @@
 package orderpush
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strconv"
 	"strings"
 
-	settings "gin-biz-web-api/pkg/config"
 	"gin-biz-web-api/pkg/shanghaimall"
 )
 
@@ -36,96 +34,65 @@ func QimaiTableDeliveryRequested() bool {
 	return value
 }
 
-// QimaiMallTargets resolves the configured store mappings used for delivery and skip policies.
-func QimaiMallTargets() ([]QimaiMallTarget, error) {
-	var targets []QimaiMallTarget
-	if raw := strings.TrimSpace(os.Getenv("QIMAI_DELIVERY_TARGETS_JSON")); raw != "" {
-		decoder := json.NewDecoder(strings.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&targets); err != nil || decoder.Decode(new(any)) != io.EOF {
-			return nil, fmt.Errorf("invalid QIMAI_DELIVERY_TARGETS_JSON")
-		}
-	} else {
-		if settings.Instance() != nil {
-			h := QimaiMallTarget{Code: TargetQimaiHangzhouHenglong, Name: "企迈-杭州恒隆", Protocol: "henglong",
-				ShopCode:  settings.GetString("cfg.henglong.sync.shop_code"),
-				StoreCode: settings.GetString("cfg.henglong.sync.store_code"), MallItemCode: settings.GetString("cfg.henglong.sync.mall_item_code")}
-			x := QimaiMallTarget{Code: TargetQimaiXian, Name: "企迈-西岸野选", Protocol: "xian",
-				ShopCode: settings.GetString("cfg.xian.sync.shop_code")}
-			for _, t := range []QimaiMallTarget{h, x} {
-				if t.ShopCode != "" {
-					targets = append(targets, t)
+// ErrQimaiTargetRemoved indicates a queued task or retry that is no longer eligible.
+var ErrQimaiTargetRemoved = errors.New("企迈目标未配置或已停用")
+
+// QimaiTableTarget resolves a single queued identity against a fresh API snapshot.
+// Missing credentials on another store must not prevent this store from running.
+func (cfg RouteConfig) QimaiTableTarget(code string) (QimaiMallTarget, error) {
+	if cfg.Configured {
+		for _, r := range cfg.Routes {
+			if r.Code == code && r.Source == SourceQimai && r.Enabled {
+				if r.Params["refund_status"] == "" {
+					return QimaiMallTarget{}, fmt.Errorf("企迈目标 %s 未配置退款状态", code)
 				}
-			}
-		}
-		for _, t := range []QimaiMallTarget{
-			{Code: "qimai_hangzhou_kerry_yexuan_1f", Name: "企迈-杭州嘉里城野选1楼", Protocol: "kerry", KerryEnvPrefix: "QIMAI_KERRY_YEXUAN_1F"},
-			{Code: "qimai_hangzhou_kerry_yexuan_2f", Name: "企迈-杭州嘉里城野选2楼", Protocol: "kerry", KerryEnvPrefix: "QIMAI_KERRY_YEXUAN_2F"},
-			{Code: "qimai_hangzhou_kerry_xiaoye_tea", Name: "企迈-杭州嘉里城小野茶坊", Protocol: "kerry", KerryEnvPrefix: "QIMAI_KERRY_XIAOYE_TEA"},
-		} {
-			t.ShopCode = strings.TrimSpace(os.Getenv(t.KerryEnvPrefix + "_SHOP_CODE"))
-			if t.ShopCode != "" {
-				targets = append(targets, t)
+				return r.QimaiTarget()
 			}
 		}
 	}
-	if len(targets) == 0 {
-		return nil, fmt.Errorf("no Qimai delivery targets configured")
+	return QimaiMallTarget{}, fmt.Errorf("%w: %s", ErrQimaiTargetRemoved, code)
+}
+
+// QimaiTarget translates a validated store route into the existing protocol adapter.
+func (r Route) QimaiTarget() (QimaiMallTarget, error) {
+	if !r.Enabled || r.Source != SourceQimai || r.Store == "" || r.Status == "" || r.Code == "" || r.Name == "" {
+		return QimaiMallTarget{}, ErrQimaiTargetRemoved
 	}
-	codes, stores := map[string]bool{}, map[string]bool{}
-	xianStores := make(map[string]bool)
-	henglongStores := make(map[string]bool)
-	for i := range targets {
-		t := &targets[i]
-		t.Code = strings.TrimSpace(t.Code)
-		t.ShopCode = strings.TrimSpace(t.ShopCode)
-		if t.Code == "" || len(t.Code) > 100 || t.ShopCode == "" || codes[strings.ToLower(t.Code)] || stores[t.ShopCode] {
-			return nil, fmt.Errorf("Qimai target %d requires a unique code and shop_code", i+1)
-		}
-		codes[strings.ToLower(t.Code)], stores[t.ShopCode] = true, true
-		if t.Name == "" {
-			t.Name = t.Code
-		}
-		if t.SaleStatus == "" {
-			// ORDER_STATUS_CODE in the polled sales table: 50 = completed, 70 = closed.
-			t.SaleStatus = "50"
-		}
-		if t.RefundStatus == "" {
-			t.RefundStatus = "30"
-		}
-		switch t.Protocol {
-		case "henglong":
-			t.StoreCode = strings.TrimSpace(t.StoreCode)
-			t.MallItemCode = strings.TrimSpace(t.MallItemCode)
-			if t.StoreCode == "" || t.MallItemCode == "" {
-				return nil, fmt.Errorf("Qimai target %s requires store_code and mall_item_code", t.Code)
-			}
-			if henglongStores[t.StoreCode] {
-				return nil, fmt.Errorf("Henglong store_code is already mapped when registering %s", t.Code)
-			}
-			henglongStores[t.StoreCode] = true
-		case "xian":
-			t.XianShopID = strings.TrimSpace(t.XianShopID)
-			storeID := t.XianShopID
-			if t.XianShopID != "" || t.XianShopName != "" || t.XianAppSecretEnv != "" {
-				if t.XianShopID == "" || t.XianShopName == "" || os.Getenv(t.XianAppSecretEnv) == "" {
-					return nil, fmt.Errorf("incomplete Xian shop credentials for %s", t.Code)
-				}
-			} else if settings.Instance() != nil {
-				storeID = strings.TrimSpace(settings.GetString("cfg.xian.shop_id"))
-			}
-			if xianStores[storeID] {
-				return nil, fmt.Errorf("Xian shop identity is already mapped when registering %s", t.Code)
-			}
-			xianStores[storeID] = true
-		case "kerry":
-			t.KerryEnvPrefix = strings.TrimSpace(t.KerryEnvPrefix)
-			if err := shanghaimall.ValidateKerryPrefix(t.KerryEnvPrefix); err != nil {
-				return nil, fmt.Errorf("invalid Kerry configuration for %s: %w", t.Code, err)
-			}
-		default:
-			return nil, fmt.Errorf("unsupported Qimai mall protocol for %s", t.Code)
-		}
+	target := QimaiMallTarget{
+		Code: r.Code, Name: "企迈-" + r.Name, ShopCode: r.Store, Protocol: r.Method,
+		SaleStatus: r.Status, RefundStatus: r.Params["refund_status"],
 	}
-	return targets, nil
+	switch r.Method {
+	case MethodHenglong:
+		target.StoreCode, target.MallItemCode = r.Params["mall_store_code"], r.Params["mall_item_code"]
+		if target.StoreCode == "" || target.MallItemCode == "" {
+			return QimaiMallTarget{}, fmt.Errorf("企迈目标 %s 缺少商场店铺或商品编码", r.Code)
+		}
+	case MethodXian:
+		target.XianShopID, target.XianShopName = r.Params["shop_id"], r.Params["shop_name"]
+		if target.XianShopID == "" {
+			return QimaiMallTarget{}, fmt.Errorf("企迈目标 %s 缺少西岸店铺 ID", r.Code)
+		}
+		if target.XianShopName == "" {
+			target.XianShopName = r.Name
+		}
+		target.XianAppSecretEnv = r.Params["xian_app_secret_env"]
+		if target.XianAppSecretEnv != "" && os.Getenv(target.XianAppSecretEnv) == "" {
+			return QimaiMallTarget{}, fmt.Errorf("企迈目标 %s 的西岸密钥未配置", r.Code)
+		}
+		if key := r.Params["xian_url_env"]; key != "" {
+			target.XianURL = strings.TrimSpace(os.Getenv(key))
+			if target.XianURL == "" {
+				return QimaiMallTarget{}, fmt.Errorf("企迈目标 %s 的西岸接口地址未配置", r.Code)
+			}
+		}
+	case MethodKerry:
+		target.KerryEnvPrefix = r.Params["kerry_env_prefix"]
+		if err := shanghaimall.ValidateKerryPrefix(target.KerryEnvPrefix); err != nil {
+			return QimaiMallTarget{}, fmt.Errorf("企迈目标 %s 的嘉里配置无效: %w", r.Code, err)
+		}
+	default:
+		return QimaiMallTarget{}, fmt.Errorf("企迈目标 %s 不支持该推送方法", r.Code)
+	}
+	return target, nil
 }

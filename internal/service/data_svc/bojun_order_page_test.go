@@ -107,13 +107,17 @@ type bojunPageTestSkipConfig struct {
 	config OrderPushSkipConfig
 }
 
+func (bojunPageTestSkipConfig) GetRoutes(context.Context) (orderpush.RouteConfig, error) {
+	return bojunTestRoutes(), nil
+}
+
 func (getter bojunPageTestSkipConfig) Get(context.Context) (OrderPushSkipConfig, error) {
 	return getter.config, nil
 }
 
 type bojunPageTestPusher func(*model.BojunRetailOrder, int, OrderPushSkipPolicy) bojunOrderPushResult
 
-func (push bojunPageTestPusher) PushNewOrderWithPolicy(_ context.Context, order *model.BojunRetailOrder, position int, policy OrderPushSkipPolicy) bojunOrderPushResult {
+func (push bojunPageTestPusher) pushRoutedOrder(_ context.Context, order *model.BojunRetailOrder, _ bojunOrderPushTarget, position int, policy OrderPushSkipPolicy) bojunOrderPushResult {
 	return push(order, position, policy)
 }
 
@@ -154,6 +158,9 @@ func TestBojunAPIPagePrefetchPreservesPushPositionsAcrossPages(t *testing.T) {
 
 func runBojunAPIPageForTest(t *testing.T, service *BojunOrderService, pages ...[]map[string]interface{}) (*BojunOrderSyncResult, error) {
 	t.Helper()
+	if service.skipPolicy == nil {
+		service.skipPolicy = bojunPageTestSkipConfig{}
+	}
 	configDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(configDir, "config.yaml"), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)

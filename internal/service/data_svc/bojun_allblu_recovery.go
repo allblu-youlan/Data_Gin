@@ -13,15 +13,15 @@ import (
 	"gorm.io/gorm"
 )
 
-// recoverPendingHangzhouKerry runs under the incremental sync's existing lease.
-func (service *BojunOracleOrderService) recoverPendingHangzhouKerry(
+// recoverPendingOrders runs under the incremental sync's existing lease.
+func (service *BojunOracleOrderService) recoverPendingOrders(
 	ctx context.Context,
 	connection bojunOracleConnection,
 	datasource model.ReportDatasource,
 	watermark uint64,
 	runTime time.Time,
 	result *BojunOrderSyncResult,
-	pushSkipConfig OrderPushSkipConfig,
+	plan bojunPushPlan, route bojunOrderPushTarget,
 	renewLease func() error,
 ) error {
 	now := runTime.In(time.FixedZone("Asia/Shanghai", 8*60*60))
@@ -36,9 +36,9 @@ func (service *BojunOracleOrderService) recoverPendingHangzhouKerry(
 		if err := ctx.Err(); err != nil {
 			return errors.Join(append(failures, err)...)
 		}
-		candidates, err := service.retailOrderDAO.FindPendingHangzhouKerryOrders(ctx, start, end, afterID, watermark, service.batchSize)
+		candidates, err := service.retailOrderDAO.FindPendingBojunOrders(ctx, route.Store, route.Code, start, end, afterID, watermark, service.batchSize)
 		if err != nil {
-			return errors.Join(append(failures, fmt.Errorf("find pending Hangzhou allblu orders: %w", err))...)
+			return errors.Join(append(failures, fmt.Errorf("find pending Bojun orders: %w", err))...)
 		}
 		if len(candidates) == 0 {
 			break
@@ -46,7 +46,7 @@ func (service *BojunOracleOrderService) recoverPendingHangzhouKerry(
 		afterID = candidates[len(candidates)-1].ID
 		ids := make([]uint64, 0, len(candidates))
 		for _, order := range candidates {
-			if pendingHangzhouKerryOrder(&order, start, end, watermark) {
+			if pendingBojunOrder(&order, route.Store, start, end, watermark) {
 				ids = append(ids, *order.OracleRetailID)
 			}
 		}
@@ -60,18 +60,18 @@ func (service *BojunOracleOrderService) recoverPendingHangzhouKerry(
 		rows, err := connection.QueryBojunRetailByIDs(queryCtx, ids)
 		cancel()
 		if err != nil {
-			return errors.Join(append(failures, fmt.Errorf("revalidate pending Hangzhou allblu orders: %w", err))...)
+			return errors.Join(append(failures, fmt.Errorf("revalidate pending Bojun orders: %w", err))...)
 		}
 		rowsByID := make(map[uint64]reportoracle.BojunRetailRow, len(rows))
 		for _, row := range rows {
 			rowsByID[row.RetailID] = row
 		}
 		for _, candidate := range candidates {
-			if !pendingHangzhouKerryOrder(&candidate, start, end, watermark) {
+			if !pendingBojunOrder(&candidate, route.Store, start, end, watermark) {
 				continue
 			}
 			row, ok := rowsByID[*candidate.OracleRetailID]
-			if !ok || row.DocNo != candidate.DocNo || strings.TrimSpace(row.StoreCode) != "ABCN002A002" || row.StatusTime.Before(start) || !row.StatusTime.Before(end) {
+			if !ok || row.DocNo != candidate.DocNo || !strings.EqualFold(strings.TrimSpace(row.StoreCode), route.Store) || row.StatusTime.Before(start) || !row.StatusTime.Before(end) {
 				continue
 			}
 			if err := renewLease(); err != nil {
@@ -85,18 +85,18 @@ func (service *BojunOracleOrderService) recoverPendingHangzhouKerry(
 				failures = append(failures, err)
 				continue
 			}
-			if !pendingHangzhouKerryOrder(existing, start, end, watermark) {
+			if !pendingBojunOrder(existing, route.Store, start, end, watermark) {
 				continue
 			}
 			incoming, err := buildBojunRetailOrderFromOracle(row)
 			if err != nil {
 				result.FailedCount++
-				failures = append(failures, fmt.Errorf("build pending Hangzhou allblu order %s: %w", row.DocNo, err))
+				failures = append(failures, fmt.Errorf("build pending Bojun order %s: %w", row.DocNo, err))
 				continue
 			}
 			result.TotalCount++
 			result.ExistingCount++
-			if err := service.processExistingRow(ctx, connection, row, incoming, existing, result, pushSkipConfig, bojunOraclePreviewItem(incoming)); err != nil {
+			if err := service.processExistingRow(ctx, connection, row, incoming, existing, result, plan, bojunOraclePreviewItem(incoming)); err != nil {
 				failures = append(failures, err)
 			}
 		}
@@ -107,8 +107,8 @@ func (service *BojunOracleOrderService) recoverPendingHangzhouKerry(
 	return errors.Join(failures...)
 }
 
-func pendingHangzhouKerryOrder(order *model.BojunRetailOrder, start, end time.Time, watermark uint64) bool {
-	return order != nil && strings.TrimSpace(order.StoreCode) == "ABCN002A002" &&
+func pendingBojunOrder(order *model.BojunRetailOrder, store string, start, end time.Time, watermark uint64) bool {
+	return order != nil && strings.EqualFold(strings.TrimSpace(order.StoreCode), store) &&
 		(order.Synced == 0 || order.Synced == 2) && strings.ToUpper(strings.TrimSpace(order.IsToShop)) == "Y" &&
 		order.OracleRetailID != nil && *order.OracleRetailID > 0 && *order.OracleRetailID <= watermark &&
 		order.CompletedAt != nil && !order.CompletedAt.Before(start) && order.CompletedAt.Before(end)

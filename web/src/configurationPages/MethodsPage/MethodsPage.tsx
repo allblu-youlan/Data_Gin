@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { PipelineComposerPanel } from '../../PipelineComposerPanel'
 import { parsePipelineDetail, type PipelineSummary } from '../../pipelineComposer'
 import { DataTable, Dialog, Drawer, FeedbackState, FilterToolbar, MetricStrip, PageCanvas, PageHeader, Section, StatusTag } from '../../ui'
+import { parseOrderPushRoutes, type OrderPushRoutes } from '../orderPushRouteContracts'
 import { parseDeliveryTaskDetail, parseLegacyDeliveryTasks } from '../deliveryTaskContracts'
 import { parseDestinationDetail, parseLegacyDestinationList } from '../destinationContracts'
 import { parseLegacyTransformRules as parseConfiguredRules, parseTransformRuleDetail } from '../ruleContracts'
@@ -11,6 +12,7 @@ import type { ConfigurationClient, DeliveryTask, DestinationDefinition, SourceDe
 import type { TransformRule } from '../ruleContracts'
 import {
   buildConfiguredMethodDisplays,
+  buildStoreMethodDisplays,
   buildCoreMethods,
   buildLegacyMethodDisplays,
   builtinMethods,
@@ -35,10 +37,11 @@ type CatalogData = {
   tasks: DeliveryTask[]
   legacyTasks: LegacyTask[]
   legacyRules: LegacyTransformRule[]
+  stores: OrderPushRoutes
   pipelineMethods: Record<number, MethodDisplay[]>
 }
 
-const emptyData: CatalogData = { pipelines: [], sources: [], rules: [], destinations: [], tasks: [], legacyTasks: [], legacyRules: [], pipelineMethods: {} }
+const emptyData: CatalogData = { pipelines: [], sources: [], rules: [], destinations: [], tasks: [], legacyTasks: [], legacyRules: [], pipelineMethods: {}, stores: { configured: false, methods: [], routes: [] } }
 
 export function MethodsPage({ client, permissions, refreshVersion }: { client: ConfigurationClient; permissions: readonly string[]; refreshVersion: number }) {
   const [data, setData] = useState<CatalogData>(emptyData)
@@ -71,6 +74,7 @@ export function MethodsPage({ client, permissions, refreshVersion }: { client: C
         requests.push(request(client, '/v1/destinations', controller.signal, parseLegacyDestinationList, '推送目标'))
         requests.push(request(client, '/v1/delivery-tasks', controller.signal, parseLegacyDeliveryTasks, '推送任务'))
       }
+      if (permissions.includes('delivery.read')) requests.push(request(client, '/v1/order-push-routes', controller.signal, parseOrderPushRoutes, '店铺推送'))
       if (permissions.includes('pipeline.execute')) requests.push(request(client, '/v1/legacy-tasks', controller.signal, parseLegacyTasks, '旧任务'))
 
       try {
@@ -91,6 +95,7 @@ export function MethodsPage({ client, permissions, refreshVersion }: { client: C
         if (detailResults.some((item) => item === null)) failures.push('流水线步骤')
         setData((current) => ({
           pipelines: pick('流水线', current.pipelines),
+          stores: pick('店铺推送', emptyData.stores),
           sources: pick('数据源', current.sources),
           rules: pick('清洗规则', current.rules),
           destinations: pick('推送目标', current.destinations),
@@ -113,10 +118,11 @@ export function MethodsPage({ client, permissions, refreshVersion }: { client: C
   const methods = useMemo(() => [
     ...buildConfiguredMethodDisplays(data.sources, data.rules, data.destinations, data.tasks),
     ...buildLegacyMethodDisplays(data.legacyTasks, data.legacyRules),
+    ...buildStoreMethodDisplays(data.stores),
     ...Object.values(data.pipelineMethods).flat(),
     ...builtinMethods,
   ], [data])
-  const coreMethods = useMemo(() => buildCoreMethods({ sources: data.sources, transformRules: data.rules, destinations: data.destinations, deliveryTasks: data.tasks, legacyTasks: data.legacyTasks, legacyRules: data.legacyRules }), [data])
+  const coreMethods = useMemo(() => buildCoreMethods({ sources: data.sources, transformRules: data.rules, destinations: data.destinations, deliveryTasks: data.tasks, legacyTasks: data.legacyTasks, legacyRules: data.legacyRules, routes: data.stores.routes }), [data])
   const categories = useMemo(() => Array.from(new Set(methods.map((method) => method.category))).sort((left, right) => left.localeCompare(right, 'zh-CN')), [methods])
   const filtered = methods.filter((method) => includesQuery([method.name, method.code, method.description, method.owner], applied.query)
     && (applied.category === 'all' || method.category === applied.category)

@@ -20,10 +20,6 @@ type kerrySalesResponse struct {
 	ErrorCode *int  `json:"errorCode"`
 }
 
-func PushJialiCheng(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushKerry(ctx, kerryConfigFromEnv(), order)
-}
-
 func pushKerry(ctx context.Context, cfg kerryConfig, order RetailOrder) (*PushResult, error) {
 	txSerial, err := strconv.Atoi(time.Now().Format("150405"))
 	if err != nil {
@@ -153,7 +149,7 @@ func postKerrySales(ctx context.Context, cfg kerryConfig, body map[string]interf
 
 func legacyKerryResult(result *PushResult, err error) (*PushResult, error) {
 	if result == nil && err != nil {
-		return loginFailureResult(TargetJialiCheng, err), err
+		return loginFailureResult(TargetKerry, err), err
 	}
 	if err == nil && result != nil && !result.Success {
 		return result, fmt.Errorf("kerry sales push failed: %s", result.ResponseBody)
@@ -173,7 +169,7 @@ func sendKerrySales(ctx context.Context, cfg kerryConfig, body map[string]interf
 	req.Header.Set("Content-Type", "application/json")
 	apiKey, _ := body["apiKey"].(string)
 	redact := func(value string) string { return redactKerryCredentials(value, apiKey, cfg.ActivationCode) }
-	result := &PushResult{Target: TargetJialiCheng}
+	result := &PushResult{Target: TargetKerry}
 	if err := json.Unmarshal([]byte(redact(string(bodyBytes))), &result.RequestBody); err != nil {
 		return nil, fmt.Errorf("kerry sales log payload is invalid")
 	}
@@ -238,14 +234,10 @@ func kerrySalesFailure(reason string, cause error) error {
 }
 
 func validateKerryConfig(cfg kerryConfig) error {
-	if cfg.LoginURL == "" || cfg.SalesURL == "" || cfg.ProgramName == "" || cfg.DeviceID == "" {
-		return fmt.Errorf("jialicheng kerry config is incomplete")
-	}
-	if cfg.ActivationCode == "" || cfg.LocationCode == "" || cfg.ItemCode == "" || cfg.Cashier == "" {
-		return fmt.Errorf("jialicheng kerry config is incomplete")
-	}
-	if cfg.StoreCode == "" || cfg.TillID == "" || cfg.StaffCode == "" {
-		return fmt.Errorf("jialicheng kerry config is incomplete")
+	if cfg.LoginURL == "" || cfg.SalesURL == "" || cfg.ProgramName == "" || cfg.DeviceID == "" ||
+		cfg.ActivationCode == "" || cfg.LocationCode == "" || cfg.ItemCode == "" || cfg.Cashier == "" ||
+		cfg.StoreCode == "" || cfg.TillID == "" || cfg.StaffCode == "" {
+		return fmt.Errorf("kerry config is incomplete")
 	}
 	return nil
 }

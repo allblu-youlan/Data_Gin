@@ -55,12 +55,7 @@ func HandleSalesSyncTask(ctx context.Context, t *asynq.Task) error {
 	)
 
 	trigger := Trigger.NewSalesSyncTrigger()
-	var err error
-	if payload.ShopCode != "" && payload.Status != "" && payload.StoreCode != "" && payload.MallItemCode != "" {
-		err = trigger.TriggerWithParams(ctx, payload.ShopCode, payload.Status, payload.StoreCode, payload.MallItemCode)
-	} else {
-		err = trigger.Trigger(ctx)
-	}
+	err := trigger.TriggerWithParams(ctx, payload.ShopCode, payload.Status, payload.StoreCode, payload.MallItemCode)
 
 	if err != nil {
 		return fmt.Errorf("sync sales shop_code=%q status=%q: %w", payload.ShopCode, payload.Status, err)

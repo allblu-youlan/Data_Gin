@@ -14,9 +14,11 @@ import (
 	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/internal/reportoracle"
 	"gin-biz-web-api/internal/service/auth_svc"
+	"gin-biz-web-api/internal/service/config_svc"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/cache"
 	"gin-biz-web-api/pkg/database"
+	"gin-biz-web-api/pkg/orderpush"
 	"gin-biz-web-api/pkg/shanghaimall"
 
 	"gorm.io/gorm"
@@ -72,6 +74,7 @@ type salesSummaryOracle interface {
 }
 
 type SalesSummaryService struct {
+	routes       bojunRouteGetter
 	oracle       salesSummaryOracle
 	store        salesSummaryStore
 	mallScope    businessOverviewMallScope
@@ -87,6 +90,7 @@ type salesSummaryCacheKey struct {
 
 func NewSalesSummaryService() *SalesSummaryService {
 	return &SalesSummaryService{
+		routes:       config_svc.NewOrderPushSkipConfigService(),
 		oracle:       NewOpenBojunOracleProvider(),
 		store:        &salesSummaryDBStore{db: database.DB},
 		mallScope:    auth_svc.NewMallScopeService(database.DB),
@@ -144,7 +148,14 @@ func (service *SalesSummaryService) Query(
 
 func (service *SalesSummaryService) readMetrics(ctx context.Context, key salesSummaryCacheKey) (SalesSummaryMetrics, error) {
 	return service.metricsCache.GetOrLoad(ctx, key, func(loadCtx context.Context) (SalesSummaryMetrics, error) {
-		if _, requiresPush := bojunTargetForStore(key.MallCode); !requiresPush {
+		routes, err := service.routes.GetRoutes(loadCtx)
+		if err != nil {
+			return SalesSummaryMetrics{}, err
+		}
+		if !routes.Configured {
+			return SalesSummaryMetrics{}, errBojunRoutesMissing
+		}
+		if _, requiresPush := routes.ForStore(orderpush.SourceBojun, key.MallCode); !requiresPush {
 			// Stores without a delivery channel report the source order amount
 			// for the business day; they do not have successful delivery logs.
 			location := time.FixedZone("Asia/Shanghai", 8*60*60)
@@ -159,7 +170,7 @@ func (service *SalesSummaryService) readMetrics(ctx context.Context, key salesSu
 			}, err
 		}
 		var metrics SalesSummaryMetrics
-		err := service.store.ReadPushedOrders(loadCtx, key.MallCode, key.Start, key.End, func(order model.BojunRetailOrder) error {
+		err = service.store.ReadPushedOrders(loadCtx, key.MallCode, key.Start, key.End, func(order model.BojunRetailOrder) error {
 			return addSalesSummaryOrder(&metrics, order)
 		})
 		return metrics, err

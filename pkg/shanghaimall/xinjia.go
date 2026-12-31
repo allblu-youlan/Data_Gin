@@ -40,10 +40,6 @@ type xinjiaCenterSalesRequest struct {
 	Payments    []xinjiaCenterPayment `json:"payments"`
 }
 
-func PushXinjiaCenter(ctx context.Context, order RetailOrder) (*PushResult, error) {
-	return pushXinjiaCenter(ctx, xinjiaCenterConfigFromEnv(), order)
-}
-
 func pushXinjiaCenter(ctx context.Context, cfg xinjiaCenterConfig, order RetailOrder) (*PushResult, error) {
 	if err := order.validate(); err != nil {
 		return nil, err

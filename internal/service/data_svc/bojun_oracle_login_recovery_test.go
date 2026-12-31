@@ -73,7 +73,7 @@ func bojunRecoveryTestLoginError(t *testing.T) error {
 	}))
 	t.Cleanup(server.Close)
 	setupBojunKerryLoginTestConfig(t, server.URL)
-	_, err := shanghaimall.PushJialiCheng(t.Context(), shanghaimall.RetailOrder{DocNo: "LOGIN-ERROR", SaleTime: "2026-11-06 18:00:00"})
+	_, err := shanghaimall.PushWithParams(t.Context(), shanghaimall.TargetKerry, shanghaimall.RetailOrder{DocNo: "LOGIN-ERROR", SaleTime: "2026-11-06 18:00:00"}, map[string]string{"env_prefix": "SHANGHAI_JIALICHENG"})
 	if err == nil {
 		t.Fatal("HTTP 502 did not produce a login failure")
 	}

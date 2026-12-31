@@ -163,12 +163,10 @@ func sendQimaiXian(ctx context.Context, target QimaiMallTarget, data SaleData) (
 	}
 	secret := ""
 	data.ShopID, data.ShopName = target.XianShopID, target.XianShopName
-	if data.ShopID == "" && data.ShopName == "" && target.XianAppSecretEnv == "" {
-		data.ShopID = config.GetString("cfg.xian.shop_id")
-		data.ShopName = config.GetString("cfg.xian.shop_name")
-		secret = config.GetString("cfg.xian.app_secret")
-	} else {
+	if target.XianAppSecretEnv != "" {
 		secret = os.Getenv(target.XianAppSecretEnv)
+	} else {
+		secret = config.GetString("cfg.xian.app_secret")
 	}
 	if endpoint == "" || data.ShopID == "" || data.ShopName == "" || secret == "" {
 		return nil, errors.New("incomplete Xian endpoint, store identity or secret")

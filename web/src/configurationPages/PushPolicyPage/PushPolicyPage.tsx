@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DataTable, FeedbackState, PageCanvas, PageHeader, Section, StatusTag } from '../../ui'
 import { buildOrderPushPolicyDraft, buildOrderPushPolicyPayload, parseOrderPushPolicyEnvelope, parseSavedOrderPushPolicy, policyDeliveryRatio, policyEnabled, type OrderPushPolicyDraft, type OrderPushTargetOption } from '../orderPushPolicyContracts'
 import type { ConfigurationClient } from '../types'
+import { OrderPushRoutesSection } from './OrderPushRoutesSection'
 import styles from './PushPolicyPage.module.css'
 
 export function PushPolicyPage({ client, canManage, refreshVersion }: { client: ConfigurationClient; canManage: boolean; refreshVersion: number }) {
@@ -78,10 +79,24 @@ export function PushPolicyPage({ client, canManage, refreshVersion }: { client: 
 
   const pageBusy = loading || saving
   return <PageCanvas>
-    <PageHeader title="订单跳过策略" actions={canManage ? <button className={styles.primary} type="button" disabled={saving || loading || !dirty || remoteChanged} onClick={() => void save()}><Save aria-hidden="true" />{saving ? '保存中…' : remoteChanged ? '请先同步' : '保存策略'}</button> : <StatusTag tone="neutral">只读权限</StatusTag>} />
-    {notice ? <p className={styles.notice} role="status" aria-live="polite">{notice}</p> : null}
-    {error ? <FeedbackState kind="error" title="推送策略提示" description={error} action={!dirty ? <button type="button" disabled={pageBusy} onClick={() => setRetry(v => v + 1)}>重试读取</button> : undefined} /> : null}
-    <Section title="订单少推配置" description="每个循环跳过最后 N 单，0 / 0 关闭少推。保存后应用于全部目标。" actions={dirty ? <button type="button" disabled={saving || loading} onClick={() => void reloadDiscardingDraft()}>放弃修改</button> : undefined}>
+    <PageHeader title="订单推送策略" actions={!canManage && <StatusTag tone="neutral">只读权限</StatusTag>} />
+    <OrderPushRoutesSection client={client} canManage={canManage} refreshVersion={refreshVersion} policyDirty={dirty}
+      onSaved={() => {
+        setOptions([])
+        setDraft([])
+        setNotice('')
+        setLoading(true)
+        setRetry((value) => value + 1)
+      }} />
+    <Section title="订单少推配置" description="每个循环跳过最后 N 单，0 / 0 关闭少推。保存后应用于全部目标。"
+      actions={canManage && <>
+        {dirty && <button type="button" disabled={pageBusy} onClick={() => void reloadDiscardingDraft()}>放弃修改</button>}
+        <button className={styles.primary} type="button" disabled={pageBusy || !dirty || remoteChanged} onClick={() => void save()}>
+          <Save aria-hidden="true" />{saving ? '保存中…' : remoteChanged ? '请先同步' : '保存策略'}
+        </button>
+      </>}>
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
+      {error && <FeedbackState kind="error" title="推送策略提示" description={error} action={!dirty ? <button type="button" disabled={pageBusy} onClick={() => setRetry(v => v + 1)}>重试读取</button> : undefined} />}
       {loading && draft.length === 0 ? <FeedbackState kind="loading" title="正在加载推送策略" /> : options.length === 0 ? <FeedbackState kind="empty" title="暂无可配置推送目标" /> : <fieldset className={styles.policyList} disabled={!canManage || pageBusy}>
         <DataTable minWidth={650} aria-label="目标订单策略">
           <thead><tr><th scope="col">推送目标</th><th scope="col" className={styles.number}>循环总单数（单）</th><th scope="col" className={styles.number}>少推单数（单）</th><th scope="col" className={styles.number}>预计推送比例</th><th scope="col">状态</th></tr></thead>

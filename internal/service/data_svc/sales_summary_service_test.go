@@ -32,12 +32,11 @@ func (oracle *fakeSalesSummaryOracle) QuerySalesSummary(_ context.Context, query
 }
 
 func TestSalesSummaryStoreWithoutPushTargetUsesOracleAmounts(t *testing.T) {
-	t.Setenv("SHANGHAI_XINJIA_CENTER_BOJUN_STORE_CODE", "ABCN001A008")
 	store := &fakeSalesSummaryStore{orderErr: errors.New("no local orders")}
 	oracle := &fakeSalesSummaryOracle{totals: reportoracle.SalesSummaryTotals{
 		SalesAmount: 13613.70, SalesQuantity: 31, OrderCount: 31,
 	}}
-	service := &SalesSummaryService{
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{},
 		store: store, oracle: oracle,
 		mallScope: &fakeBusinessOverviewMallScope{allowed: []string{"ABCN001A002"}}, now: time.Now,
 		metricsCache: cache.NewMemoryTTL[salesSummaryCacheKey, SalesSummaryMetrics](30*time.Second, 256),
@@ -63,13 +62,12 @@ func TestSalesSummaryStoreWithoutPushTargetUsesOracleAmounts(t *testing.T) {
 }
 
 func TestSalesSummaryConfiguredTargetNeverFallsBackToOracleAmounts(t *testing.T) {
-	t.Setenv("SHANGHAI_XINJIA_CENTER_BOJUN_STORE_CODE", "ABCN001A008")
 	for _, code := range []string{"ABCN001A003", "ABCN001A008"} {
 		for _, queryErr := range []error{nil, errors.New("delivery query unavailable")} {
 			t.Run(code+"/"+fmt.Sprint(queryErr), func(t *testing.T) {
 				store := &fakeSalesSummaryStore{orderErr: queryErr, emptyOrders: true}
 				oracle := &fakeSalesSummaryOracle{totals: reportoracle.SalesSummaryTotals{SalesAmount: 13613.70}}
-				service := &SalesSummaryService{store: store, oracle: oracle,
+				service := &SalesSummaryService{routes: bojunPageTestSkipConfig{}, store: store, oracle: oracle,
 					mallScope: &fakeBusinessOverviewMallScope{allowed: []string{code}}, now: time.Now}
 				result, err := service.Query(t.Context(), 17, code, "2026-11-18", "2026-11-18")
 				if queryErr != nil {
@@ -88,10 +86,9 @@ func TestSalesSummaryConfiguredTargetNeverFallsBackToOracleAmounts(t *testing.T)
 }
 
 func TestSalesSummaryStoreWithoutPushTargetPreservesOracleFailure(t *testing.T) {
-	t.Setenv("SHANGHAI_XINJIA_CENTER_BOJUN_STORE_CODE", "ABCN001A008")
 	store := &fakeSalesSummaryStore{}
 	oracle := &fakeSalesSummaryOracle{err: errors.New("Oracle unavailable")}
-	service := &SalesSummaryService{store: store, oracle: oracle,
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{}, store: store, oracle: oracle,
 		mallScope: &fakeBusinessOverviewMallScope{allowed: []string{"ABCN001A002"}}, now: time.Now}
 	result, err := service.Query(t.Context(), 17, "ABCN001A002", "2026-11-18", "2026-11-18")
 	if !errors.Is(err, ErrSalesSummaryUnavailable) || result != nil || store.readCalls != 0 {
@@ -156,7 +153,7 @@ func (store *concurrentSalesSummaryStore) ReadPushedOrders(
 
 func TestSalesSummaryCoalescesConcurrentMetricLoads(t *testing.T) {
 	store := &concurrentSalesSummaryStore{}
-	service := &SalesSummaryService{
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{},
 		store: store, metricsCache: cache.NewMemoryTTL[salesSummaryCacheKey, SalesSummaryMetrics](30*time.Second, 256),
 	}
 	key := salesSummaryCacheKey{MallCode: "ABCN001A003", Start: 20261001, End: 20261031}
@@ -206,7 +203,7 @@ func (store *fakeSalesSummaryStore) ReadPushedOrders(
 func TestSalesSummaryCachesSuccessfulTotalsAfterAuthorization(t *testing.T) {
 	store := &fakeSalesSummaryStore{}
 	scope := &fakeBusinessOverviewMallScope{allowed: []string{"ABCN001A003"}}
-	service := &SalesSummaryService{
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{},
 		store: store, mallScope: scope, now: time.Now,
 		metricsCache: cache.NewMemoryTTL[salesSummaryCacheKey, SalesSummaryMetrics](30*time.Second, 256),
 	}
@@ -234,7 +231,7 @@ func TestSalesSummaryCachesSuccessfulTotalsAfterAuthorization(t *testing.T) {
 
 func TestSalesSummaryDoesNotCacheFailedAggregation(t *testing.T) {
 	store := &fakeSalesSummaryStore{orderErr: errors.New("database unavailable")}
-	service := &SalesSummaryService{
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{},
 		store: store, mallScope: &fakeBusinessOverviewMallScope{allowed: []string{"ABCN001A003"}}, now: time.Now,
 		metricsCache: cache.NewMemoryTTL[salesSummaryCacheKey, SalesSummaryMetrics](30*time.Second, 256),
 	}
@@ -260,7 +257,7 @@ func (store *fakeSalesSummaryStore) ReadDailyWeather(
 
 func TestSalesSummaryQueryScopesMallAndUsesTodayWeather(t *testing.T) {
 	store := &fakeSalesSummaryStore{}
-	service := &SalesSummaryService{
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{},
 		store: store, mallScope: &fakeBusinessOverviewMallScope{allowed: []string{"ABCN001A003"}},
 		now: func() time.Time { return time.Date(2026, 11, 1, 17, 0, 0, 0, time.UTC) },
 	}
@@ -283,7 +280,7 @@ func TestSalesSummaryQueryScopesMallAndUsesTodayWeather(t *testing.T) {
 
 func TestSalesSummaryRejectsUnauthorizedMallAndInvalidDate(t *testing.T) {
 	store := &fakeSalesSummaryStore{}
-	service := &SalesSummaryService{
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{},
 		store: store, mallScope: &fakeBusinessOverviewMallScope{err: auth_svc.ErrMallScopeForbidden}, now: time.Now,
 	}
 	_, err := service.Query(t.Context(), 17, "ABCN001A003", "2026-10-01", "2026-10-31")

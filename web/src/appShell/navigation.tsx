@@ -124,7 +124,7 @@ export const navGroups: NavGroup[] = [
       { key: 'methods', label: '处理方法目录', description: '配置与系统方法', icon: <Wrench aria-hidden="true" /> },
       { key: 'destinations', label: '数据推送目标', description: '目标接口配置', icon: <Send aria-hidden="true" /> },
       { key: 'tasks', label: '数据推送任务', description: '任务与目标关系', icon: <ArrowUpFromLine aria-hidden="true" /> },
-      { key: 'push_policy', label: '订单跳过策略', description: '订单少推送设置', icon: <ListChecks aria-hidden="true" /> },
+      { key: 'push_policy', label: '订单推送策略', description: '店铺推送与订单跳过策略', icon: <ListChecks aria-hidden="true" /> },
     ],
   },
   {

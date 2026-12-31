@@ -9,7 +9,6 @@ import (
 	"gin-biz-web-api/internal/dao/data_dao"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/orderpush"
-	"gin-biz-web-api/pkg/shanghaimall"
 )
 
 const orderPushSkipConfigKey = "order_push_skip_policy"
@@ -29,10 +28,11 @@ type OrderPushSkipConfigService struct {
 }
 
 func NewOrderPushSkipConfigService() *OrderPushSkipConfigService {
-	return &OrderPushSkipConfigService{
-		configDAO:      data_dao.NewRuntimeConfigDAO(),
-		destinationDAO: data_dao.NewDestinationDefinitionDAO(),
-	}
+	return NewOrderPushConfigWithStore(data_dao.NewRuntimeConfigDAO(), data_dao.NewDestinationDefinitionDAO())
+}
+
+func NewOrderPushConfigWithStore(store RuntimeConfigStore, destinations pushDestinationLister) *OrderPushSkipConfigService {
+	return &OrderPushSkipConfigService{configDAO: store, destinationDAO: destinations}
 }
 
 func (s *OrderPushSkipConfigService) Get(ctx context.Context) (orderpush.SkipConfig, error) {
@@ -41,7 +41,7 @@ func (s *OrderPushSkipConfigService) Get(ctx context.Context) (orderpush.SkipCon
 		return orderpush.SkipConfig{}, err
 	}
 	if !exists {
-		return orderpush.SkipConfig{}, nil
+		return orderpush.SkipConfig{Targets: []orderpush.TargetSkipPolicy{}}, nil
 	}
 	return orderpush.ParseSkipConfigJSON(value)
 }
@@ -62,15 +62,20 @@ func (s *OrderPushSkipConfigService) Save(ctx context.Context, config orderpush.
 }
 
 func (s *OrderPushSkipConfigService) ListTargets(ctx context.Context) ([]orderpush.TargetOption, error) {
-	targets := builtinOrderPushTargets()
-	if orderpush.QimaiTableDeliveryRequested() {
-		malls, err := orderpush.QimaiMallTargets()
-		if err != nil {
-			return nil, err
+	routes, err := s.GetRoutes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	targets := []orderpush.TargetOption{}
+	for _, r := range routes.Routes {
+		if r.Source == orderpush.SourceYouzan {
+			continue
 		}
-		for _, mall := range malls {
-			targets = appendOrderPushTarget(targets, mall.Code, mall.Name)
+		prefix := "伯俊-"
+		if r.Source == orderpush.SourceQimai {
+			prefix = "企迈-"
 		}
+		targets = appendOrderPushTarget(targets, r.Code, prefix+r.Name)
 	}
 	if s.destinationDAO == nil {
 		return targets, nil
@@ -83,21 +88,6 @@ func (s *OrderPushSkipConfigService) ListTargets(ctx context.Context) ([]orderpu
 		targets = appendOrderPushTarget(targets, destination.Code, destination.Name)
 	}
 	return targets, nil
-}
-
-func builtinOrderPushTargets() []orderpush.TargetOption {
-	targets := []orderpush.TargetOption{}
-	targets = appendOrderPushTarget(targets, orderpush.TargetQimaiHangzhouHenglong, "企迈-杭州恒隆")
-	targets = appendOrderPushTarget(targets, orderpush.TargetQimaiXian, "企迈-西岸野选")
-	targets = appendOrderPushTarget(targets, string(shanghaimall.TargetJialiCheng), "伯俊-"+shanghaimall.JialiChengName)
-	targets = appendOrderPushTarget(targets, string(shanghaimall.TargetHangzhouKerryAllblu), "伯俊-"+shanghaimall.HangzhouKerryAllbluName)
-	targets = appendOrderPushTarget(targets, "panlong", "伯俊-蟠龙")
-	targets = appendOrderPushTarget(targets, "qiantan", "伯俊-前滩")
-	targets = appendOrderPushTarget(targets, "shangsheng", "伯俊-上生新所")
-	targets = appendOrderPushTarget(targets, "xinjia_center", "伯俊-新嘉中心")
-	targets = appendOrderPushTarget(targets, "xintiandi", "伯俊-新天地")
-	targets = appendOrderPushTarget(targets, orderpush.TargetBojunHangzhouHenglong, "伯俊-杭州恒隆")
-	return targets
 }
 
 func appendOrderPushTarget(targets []orderpush.TargetOption, code, name string) []orderpush.TargetOption {

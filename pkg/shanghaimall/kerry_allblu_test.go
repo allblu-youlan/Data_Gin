@@ -14,10 +14,10 @@ func TestPushKeepsShanghaiAndHangzhouKerryStoresIsolated(t *testing.T) {
 		name, target, store, doc, orderType, amount string
 		value, qty                                  float64
 	}{
-		{"Shanghai sale", "jialicheng", "shanghai", "SH-SALE-1", "NOR", "12.34", 12.34, 1},
-		{"Hangzhou sale", "hangzhou_kerry_allblu", "hangzhou", "HZ-SALE-1", "NOR", "12.34", 12.34, 1},
-		{"Shanghai refund", "jialicheng", "shanghai", "SH-REFUND-1", "RET", "-3.21", -3.21, -1},
-		{"Hangzhou refund", "hangzhou_kerry_allblu", "hangzhou", "HZ-REFUND-1", "RET", "-3.21", -3.21, -1},
+		{"Shanghai sale", "SHANGHAI_JIALICHENG", "shanghai", "SH-SALE-1", "NOR", "12.34", 12.34, 1},
+		{"Hangzhou sale", "BOJUN_KERRY_ALLBLU", "hangzhou", "HZ-SALE-1", "NOR", "12.34", 12.34, 1},
+		{"Shanghai refund", "SHANGHAI_JIALICHENG", "shanghai", "SH-REFUND-1", "RET", "-3.21", -3.21, -1},
+		{"Hangzhou refund", "BOJUN_KERRY_ALLBLU", "hangzhou", "HZ-REFUND-1", "RET", "-3.21", -3.21, -1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
@@ -50,10 +50,10 @@ func TestPushKeepsShanghaiAndHangzhouKerryStoresIsolated(t *testing.T) {
 				}
 				return kerryProfileResponse(request, 200, `{"error":false}`), nil
 			})
-			result, err := Push(t.Context(), Target(tc.target), RetailOrder{
+			result, err := PushWithParams(t.Context(), TargetKerry, RetailOrder{
 				DocNo: tc.doc, OrderTypeCode: tc.orderType, SaleTime: "2026-12-17 11:22:33", Amount: tc.value, ListAmount: tc.value,
-			})
-			if err != nil || result == nil || !result.Success || result.Target != Target(tc.target) || calls != 2 {
+			}, map[string]string{"env_prefix": tc.target})
+			if err != nil || result == nil || !result.Success || result.Target != TargetKerry || calls != 2 {
 				t.Fatalf("result=%+v error=%v calls=%d", result, err, calls)
 			}
 			assertKerrySecretsAbsent(t, result, err)
@@ -72,7 +72,7 @@ func TestPushHangzhouKerryDoesNotBorrowShanghaiConfiguration(t *testing.T) {
 				t.Fatal("incomplete Hangzhou configuration contacted a mall")
 				return nil, nil
 			})
-			result, err := Push(t.Context(), Target("hangzhou_kerry_allblu"), kerryProfileOrder())
+			result, err := PushWithParams(t.Context(), TargetKerry, kerryProfileOrder(), map[string]string{"env_prefix": "BOJUN_KERRY_ALLBLU"})
 			if result != nil || err == nil {
 				t.Fatalf("incomplete Hangzhou result=%+v error=%v", result, err)
 			}
@@ -99,8 +99,8 @@ func TestPushHangzhouKerryPreservesLegacyFailureContracts(t *testing.T) {
 				}
 				return kerryProfileResponse(request, 200, `{"error":true,"errorCode":551511}`), nil
 			})
-			result, err := Push(t.Context(), Target("hangzhou_kerry_allblu"), kerryProfileOrder())
-			if err == nil || result == nil || result.Success || result.Target != Target("hangzhou_kerry_allblu") || result.HTTPStatus != tc.wantResultStatus || IsRetryableLoginFailure(err) != tc.wantLoginRetry {
+			result, err := PushWithParams(t.Context(), TargetKerry, kerryProfileOrder(), map[string]string{"env_prefix": "BOJUN_KERRY_ALLBLU"})
+			if err == nil || result == nil || result.Success || result.Target != TargetKerry || result.HTTPStatus != tc.wantResultStatus || IsRetryableLoginFailure(err) != tc.wantLoginRetry {
 				t.Fatalf("result=%+v error=%v login retry=%t", result, err, IsRetryableLoginFailure(err))
 			}
 			assertKerrySecretsAbsent(t, result, err)

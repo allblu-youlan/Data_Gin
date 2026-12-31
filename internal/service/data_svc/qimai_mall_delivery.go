@@ -202,7 +202,7 @@ func (s *qimaiMallDelivery) deliver(ctx context.Context, row qimaisync.DeliveryR
 	} else {
 		totals.failed++
 	}
-	message := fmt.Sprintf("企迈 %s %s %s，单号 %s，金额 %d 分，日志 %d", s.target.Name, row.Kind, attempt.Status, row.BusinessNo, row.AmountFen, id)
+	message := fmt.Sprintf("%s %s %s，单号 %s，金额 %d 分，日志 %d", s.target.Name, row.Kind, attempt.Status, row.BusinessNo, row.AmountFen, id)
 	if err := s.notify(resultCtx, s.target, message); err != nil {
 		log.Printf("企迈钉钉通知失败，推送日志 %d", id)
 	}
@@ -222,19 +222,21 @@ func retryQimaiDeliveryLog(ctx context.Context, previous *model.DeliveryLog) (*D
 	if !cfg.DeliveryEnabled {
 		return nil, errors.New("企迈表推送未启用")
 	}
-	for _, target := range cfg.DeliveryTargets {
-		if target.Code != previous.DestinationCode {
-			continue
-		}
-		store, err := qimaisync.OpenOracleStore(ctx, cfg.Oracle)
-		if err != nil {
-			return nil, err
-		}
-		defer store.Close()
-		service := qimaiMallDelivery{store: store, logs: data_dao.NewDeliveryLogDAO(), send: send.SendQimaiMallOrder, notify: send.NotifyQimaiMall, target: target, trace: uuid.NewString()}
-		return service.retry(ctx, previous)
+	routes, err := config_svc.NewOrderPushSkipConfigService().GetRoutes(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("企迈商场 %s 已移除", previous.DestinationCode)
+	target, err := routes.QimaiTableTarget(previous.DestinationCode)
+	if err != nil {
+		return nil, err
+	}
+	store, err := qimaisync.OpenOracleStore(ctx, cfg.Oracle)
+	if err != nil {
+		return nil, err
+	}
+	defer store.Close()
+	service := qimaiMallDelivery{store: store, logs: data_dao.NewDeliveryLogDAO(), send: send.SendQimaiMallOrder, notify: send.NotifyQimaiMall, target: target, trace: uuid.NewString()}
+	return service.retry(ctx, previous)
 }
 
 func (s *qimaiMallDelivery) retry(ctx context.Context, previous *model.DeliveryLog) (*DeliveryLogRetryResult, error) {

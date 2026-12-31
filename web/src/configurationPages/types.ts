@@ -80,6 +80,7 @@ export type ConfigurationClientOptions = {
   signal?: AbortSignal
   showResult?: boolean
   silentLoading?: boolean
+  acceptSafeErrorMessage?: boolean
 }
 
 export type ConfigurationClient = (path: string, options: ConfigurationClientOptions) => Promise<ClientResponse>

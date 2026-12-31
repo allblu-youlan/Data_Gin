@@ -42,7 +42,13 @@ func newDingTalkTextRequest(ctx context.Context, token, secret, message string) 
 }
 
 func SendDingTalkMessage(token, secret, message string) (string, error) {
-	req, err := newDingTalkTextRequest(context.Background(), token, secret, message)
+	return SendDingTalkMessageContext(context.Background(), token, secret, message)
+}
+
+func SendDingTalkMessageContext(ctx context.Context, token, secret, message string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, salesRequestTimeout)
+	defer cancel()
+	req, err := newDingTalkTextRequest(ctx, token, secret, message)
 	if err != nil {
 		return "", err
 	}

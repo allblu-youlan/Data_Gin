@@ -80,7 +80,7 @@ func TestSalesSummaryReadPushedOrdersFailureDiagnostics(t *testing.T) {
 
 func TestSalesSummaryQueryPreservesDatabaseCause(t *testing.T) {
 	cause := context.DeadlineExceeded
-	service := &SalesSummaryService{
+	service := &SalesSummaryService{routes: bojunPageTestSkipConfig{},
 		store:     &fakeSalesSummaryStore{orderErr: fmt.Errorf("query diagnostic: %w", cause)},
 		mallScope: &fakeBusinessOverviewMallScope{allowed: []string{"ABCN001A003"}}, now: time.Now,
 	}

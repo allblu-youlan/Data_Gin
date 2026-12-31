@@ -8,14 +8,14 @@ import (
 	"gin-biz-web-api/model"
 )
 
-func TestSafeDeliveryLogsDistinguishesKerryCitiesForHistoricalNames(t *testing.T) {
+func TestSafeDeliveryLogsPreservesSuppliedStoreNames(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		log  model.DeliveryLog
 		want string
 	}{
-		{name: "historical Shanghai", log: model.DeliveryLog{DestinationCode: "jialicheng", DestinationName: "嘉里城"}, want: "上海嘉里城"},
-		{name: "historical Hangzhou", log: model.DeliveryLog{DestinationCode: "hangzhou_kerry_allblu", DestinationName: "嘉里城"}, want: "杭州嘉里城allblu正式店"},
+		{name: "historical Shanghai", log: model.DeliveryLog{DestinationCode: "jialicheng", DestinationName: "嘉里城"}, want: "嘉里城"},
+		{name: "historical Hangzhou", log: model.DeliveryLog{DestinationCode: "hangzhou_kerry_allblu", DestinationName: "嘉里城"}, want: "嘉里城"},
 		{name: "Qimai branch retained", log: model.DeliveryLog{DestinationCode: "qimai_hangzhou_kerry_xiaoye_tea", DestinationName: "企迈-杭州嘉里城小野茶坊"}, want: "企迈-杭州嘉里城小野茶坊"},
 		{name: "custom destination retained", log: model.DeliveryLog{DestinationID: 17, DestinationCode: "jialicheng", DestinationName: "自定义商场"}, want: "自定义商场"},
 	} {

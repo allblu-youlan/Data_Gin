@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"strings"
 	"time"
 
 	send "gin-biz-web-api/Trigger/Send_Data"
 	"gin-biz-web-api/internal/dao/data_dao"
+	"gin-biz-web-api/internal/service/config_svc"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/app"
 	"gin-biz-web-api/pkg/orderpush"
@@ -24,10 +24,6 @@ import (
 const (
 	bojunOrderPushSource  = "bojun_order"
 	bojunOrderDatasetKind = "retail_order"
-
-	bojunPushTargetHangzhouHenglong = orderpush.TargetBojunHangzhouHenglong
-	bojunHangzhouHenglongStoreCode  = "416201"
-	bojunHangzhouHenglongItemCode   = "E6600000099"
 )
 
 type bojunRetailOrderSyncUpdater interface {
@@ -39,17 +35,59 @@ type deliveryLogCreator interface {
 }
 
 type BojunOrderPushService struct {
-	retailOrderDAO  bojunRetailOrderSyncUpdater
-	logDAO          deliveryLogCreator
-	pipelineRunDAO  pipelineRunRecorder
-	loginCircuits   map[string]providerhttp.ProviderCircuitBreaker
-	loginCircuitErr error
+	routes              bojunRouteGetter
+	retailOrderDAO      bojunRetailOrderSyncUpdater
+	logDAO              deliveryLogCreator
+	pipelineRunDAO      pipelineRunRecorder
+	loginCircuits       map[string]providerhttp.ProviderCircuitBreaker
+	loginCircuitErr     error
+	loginCircuitFactory func(string) (providerhttp.ProviderCircuitBreaker, error)
 }
 
-type bojunOrderPushTarget struct {
-	Code  string
-	Name  string
-	Store string
+var errBojunRoutesMissing = errors.New("请先配置店铺推送路由")
+
+type bojunOrderPushTarget = orderpush.Route
+
+type bojunRouteGetter interface {
+	GetRoutes(context.Context) (orderpush.RouteConfig, error)
+}
+
+type bojunPushConfigGetter interface {
+	bojunRouteGetter
+	orderPushSkipConfigGetter
+}
+
+// The same plan is used for all pages, including the policy lookup and the
+// outgoing request. A failed load must stop the sync before advancing a watermark.
+type bojunPushPlan struct {
+	routes   orderpush.RouteConfig
+	policies OrderPushSkipConfig
+}
+
+func loadBojunPushPlan(ctx context.Context, source bojunPushConfigGetter, write bool) (bojunPushPlan, error) {
+	if !write {
+		return bojunPushPlan{}, nil
+	}
+	if source == nil {
+		return bojunPushPlan{}, errBojunRoutesMissing
+	}
+	routes, err := source.GetRoutes(ctx)
+	if err != nil {
+		return bojunPushPlan{}, fmt.Errorf("load bojun push routes: %w", err)
+	}
+	if !routes.Configured {
+		return bojunPushPlan{}, errBojunRoutesMissing
+	}
+	policies, err := source.Get(ctx)
+	if err != nil {
+		return bojunPushPlan{}, err
+	}
+	return bojunPushPlan{routes: routes, policies: policies}, nil
+}
+
+func (p bojunPushPlan) push(ctx context.Context, sender bojunOrderPusher, order *model.BojunRetailOrder, position int) bojunOrderPushResult {
+	target, _ := p.routes.ForStore(orderpush.SourceBojun, order.StoreCode)
+	return sender.pushRoutedOrder(ctx, order, target, position, p.policies.PolicyForTarget(target.Code))
 }
 
 type bojunOrderPushResult struct {
@@ -62,6 +100,7 @@ type bojunOrderPushResult struct {
 
 func NewBojunOrderPushService() *BojunOrderPushService {
 	return &BojunOrderPushService{
+		routes:         config_svc.NewOrderPushSkipConfigService(),
 		retailOrderDAO: data_dao.NewBojunRetailOrderDAO(),
 		logDAO:         data_dao.NewDeliveryLogDAO(),
 		pipelineRunDAO: data_dao.NewPipelineRunDAO(),
@@ -73,8 +112,35 @@ func (s *BojunOrderPushService) PushNewOrder(ctx context.Context, order *model.B
 }
 
 func (s *BojunOrderPushService) PushNewOrderWithPolicy(ctx context.Context, order *model.BojunRetailOrder, position int, policy OrderPushSkipPolicy) bojunOrderPushResult {
-	target, ok := bojunTargetForStore(order.StoreCode)
-	if !ok {
+	target, err := s.resolveTarget(ctx, order.StoreCode, "")
+	if err != nil {
+		return bojunOrderPushResult{Error: err}
+	}
+	return s.pushRoutedOrder(ctx, order, target, position, policy)
+}
+
+func (s *BojunOrderPushService) resolveTarget(ctx context.Context, store, expectedCode string) (bojunOrderPushTarget, error) {
+	if s.routes == nil {
+		return bojunOrderPushTarget{}, errBojunRoutesMissing
+	}
+	routes, err := s.routes.GetRoutes(ctx)
+	if err != nil {
+		return bojunOrderPushTarget{}, err
+	}
+	if !routes.Configured {
+		return bojunOrderPushTarget{}, errBojunRoutesMissing
+	}
+	target, _ := routes.ForStore(orderpush.SourceBojun, store)
+	if expectedCode != "" && !strings.EqualFold(target.Code, expectedCode) {
+		return bojunOrderPushTarget{}, fmt.Errorf("店铺 %s 的推送目标已变更或停用，无法重推至原目标 %s", store, expectedCode)
+	}
+	return target, nil
+}
+
+func (s *BojunOrderPushService) pushRoutedOrder(
+	ctx context.Context, order *model.BojunRetailOrder, target bojunOrderPushTarget, position int, policy OrderPushSkipPolicy,
+) bojunOrderPushResult {
+	if target.Code == "" {
 		err := fmt.Errorf("bojun store %q has no configured push target", order.StoreCode)
 		return bojunOrderPushResult{Skipped: true, Error: err}
 	}
@@ -150,12 +216,12 @@ func (s *BojunOrderPushService) pushToTarget(
 	order *model.BojunRetailOrder,
 	target bojunOrderPushTarget,
 ) (bool, error) {
-	if target.Code == bojunPushTargetHangzhouHenglong {
-		return s.pushHangzhouHenglong(ctx, traceID, runID, order, target)
+	if target.Method == orderpush.MethodHenglong {
+		return s.pushHenglong(ctx, traceID, runID, order, target)
 	}
 
-	retailOrder := retailOrderForTarget(order, target.Code)
-	result, err := shanghaimall.Push(ctx, shanghaimall.Target(target.Code), retailOrder)
+	retailOrder := retailOrderForTarget(order, target.Params["use_completed_at"] == "true")
+	result, err := shanghaimall.PushWithParams(ctx, shanghaimall.Target(target.Method), retailOrder, target.Params)
 	requestBody := marshalLogJSON(resultRequestBody(result))
 	responseBody := ""
 	httpStatus := 0
@@ -179,31 +245,14 @@ func (s *BojunOrderPushService) pushToTarget(
 	return success, err
 }
 
-func (s *BojunOrderPushService) pushHangzhouHenglong(
+func (s *BojunOrderPushService) pushHenglong(
 	ctx context.Context,
 	traceID string,
 	runID uint,
 	order *model.BojunRetailOrder,
 	target bojunOrderPushTarget,
 ) (bool, error) {
-	retailOrder := shanghaimall.RetailOrderFromBojun(*order)
-	salesType := "SA"
-	storeCode := bojunHangzhouHenglongStoreCode
-	mallItemCode := bojunHangzhouHenglongItemCode
-	if retailOrder.IsRefund() {
-		salesType = "SR"
-	}
-	issuedAt := app.TimeNowInTimezone()
-
-	result, err := send.SendSalesDataWithResultContext(
-		ctx,
-		retailOrder.Amount,
-		order.DocNo,
-		&issuedAt,
-		storeCode,
-		mallItemCode,
-		salesType,
-	)
+	result, err := sendHenglongRetailOrder(ctx, target, shanghaimall.RetailOrderFromBojun(*order))
 	requestBody := ""
 	responseBody := ""
 	httpStatus := 0
@@ -213,9 +262,6 @@ func (s *BojunOrderPushService) pushHangzhouHenglong(
 		responseBody = result.ResponseBody
 		httpStatus = result.HTTPStatus
 		success = result.Success
-	}
-	if err == nil && !success {
-		err = fmt.Errorf("hangzhou henglong push failed: %s", responseBody)
 	}
 
 	s.writeDeliveryLog(ctx, deliveryLogPayload{
@@ -230,6 +276,37 @@ func (s *BojunOrderPushService) pushHangzhouHenglong(
 		DeliveryError: err,
 	})
 	return success, err
+}
+
+func sendHenglongRetailOrder(ctx context.Context, target orderpush.Route, retailOrder shanghaimall.RetailOrder) (*send.SalesDataResult, error) {
+	if strings.TrimSpace(retailOrder.DocNo) == "" {
+		return nil, fmt.Errorf("retail order docno is required")
+	}
+	salesType := "SA"
+	storeCode := target.Params["mall_store_code"]
+	mallItemCode := target.Params["mall_item_code"]
+	if retailOrder.IsRefund() {
+		salesType = "SR"
+	}
+	issuedAt := app.TimeNowInTimezone()
+
+	result, err := send.SendSalesDataWithResultContext(
+		ctx,
+		retailOrder.Amount,
+		retailOrder.DocNo,
+		&issuedAt,
+		storeCode,
+		mallItemCode,
+		salesType,
+	)
+	if err == nil && (result == nil || !result.Success) {
+		response := ""
+		if result != nil {
+			response = result.ResponseBody
+		}
+		err = fmt.Errorf("%s henglong push failed: %s", target.Name, response)
+	}
+	return result, err
 }
 
 type deliveryLogPayload struct {
@@ -293,44 +370,11 @@ func (s *BojunOrderPushService) writePolicySkippedLog(ctx context.Context, order
 	})
 }
 
-func bojunTargetForStore(storeCode string) (bojunOrderPushTarget, bool) {
-	normalizedStoreCode := strings.ToUpper(strings.TrimSpace(storeCode))
-	targets := map[string]bojunOrderPushTarget{
-		"ABCN001A001": {Code: string(shanghaimall.TargetShangsheng), Name: "上生新所", Store: "ABCN001A001"},
-		"ABCN001A004": {Code: string(shanghaimall.TargetJialiCheng), Name: shanghaimall.JialiChengName, Store: "ABCN001A004"},
-		"ABCN002A002": {Code: string(shanghaimall.TargetHangzhouKerryAllblu), Name: shanghaimall.HangzhouKerryAllbluName, Store: "ABCN002A002"},
-		"ABCN001A005": {Code: string(shanghaimall.TargetPanlong), Name: "蟠龙", Store: "ABCN001A005"},
-		"ABCN001A003": {Code: string(shanghaimall.TargetXintiandi), Name: "新天地", Store: "ABCN001A003"},
-		"ABCN001P012": {Code: string(shanghaimall.TargetQiantan), Name: "前滩", Store: "ABCN001P012"},
-		"ABCN002A001": {Code: bojunPushTargetHangzhouHenglong, Name: "杭州恒隆", Store: "ABCN002A001"},
-	}
-	if target, ok := targets[normalizedStoreCode]; ok {
-		return target, true
-	}
-	if configuredStoreCode := xinjiaCenterBojunStoreCode(); configuredStoreCode != "" && normalizedStoreCode == configuredStoreCode {
-		return bojunOrderPushTarget{
-			Code:  string(shanghaimall.TargetXinjiaCenter),
-			Name:  "新嘉中心",
-			Store: configuredStoreCode,
-		}, true
-	}
-	return bojunOrderPushTarget{}, false
-}
-
-func xinjiaCenterBojunStoreCode() string {
-	return strings.ToUpper(strings.TrimSpace(os.Getenv("SHANGHAI_XINJIA_CENTER_BOJUN_STORE_CODE")))
-}
-
-func retailOrderForTarget(order *model.BojunRetailOrder, targetCode string) shanghaimall.RetailOrder {
+func retailOrderForTarget(order *model.BojunRetailOrder, useCompletedAt bool) shanghaimall.RetailOrder {
 	retailOrder := shanghaimall.RetailOrderFromBojun(*order)
-	switch shanghaimall.Target(targetCode) {
-	case shanghaimall.TargetHangzhouKerryAllblu:
+	if useCompletedAt {
 		if completedAt := formatOpenBojunCompletedAt(order.CompletedAt); completedAt != nil {
 			retailOrder.SaleTime = *completedAt
-		}
-	case shanghaimall.TargetXinjiaCenter:
-		if order.CompletedAt != nil {
-			retailOrder.SaleTime = order.CompletedAt.Format("2006-01-02 15:04:05")
 		}
 	}
 	return retailOrder

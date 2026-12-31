@@ -19,11 +19,11 @@ type allbluPendingTestStore struct{ *fakeBojunOracleRetailStore }
 
 type allbluTestPusher func(context.Context, *model.BojunRetailOrder, int, OrderPushSkipPolicy) bojunOrderPushResult
 
-func (push allbluTestPusher) PushNewOrderWithPolicy(ctx context.Context, order *model.BojunRetailOrder, position int, policy OrderPushSkipPolicy) bojunOrderPushResult {
+func (push allbluTestPusher) pushRoutedOrder(ctx context.Context, order *model.BojunRetailOrder, _ bojunOrderPushTarget, position int, policy OrderPushSkipPolicy) bojunOrderPushResult {
 	return push(ctx, order, position, policy)
 }
 
-func (store *allbluPendingTestStore) FindPendingHangzhouKerryOrders(_ context.Context, _, _ time.Time, afterID uint, _ uint64, limit int) ([]model.BojunRetailOrder, error) {
+func (store *allbluPendingTestStore) FindPendingBojunOrders(_ context.Context, _, _ string, _, _ time.Time, afterID uint, _ uint64, limit int) ([]model.BojunRetailOrder, error) {
 	var rows []model.BojunRetailOrder
 	for _, order := range store.orders {
 		if order.ID > afterID {

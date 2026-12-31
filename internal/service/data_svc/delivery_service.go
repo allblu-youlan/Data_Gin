@@ -214,11 +214,42 @@ func (s *DeliveryService) SetDeliveryTaskEnabled(ctx context.Context, id uint, e
 }
 
 func (s *DeliveryService) ListDeliveryLogs(ctx context.Context, limit int) ([]model.DeliveryLog, error) {
-	return s.logDAO.FindRecent(ctx, limit)
+	logs, err := s.logDAO.FindRecent(ctx, limit)
+	if err == nil {
+		s.applyStoreNames(ctx, logs)
+	}
+	return logs, err
 }
 
 func (s *DeliveryService) ListDeliveryLogsPage(ctx context.Context, query data_dao.DeliveryLogListQuery) (*data_dao.DeliveryLogListPage, error) {
-	return s.logDAO.FindPage(ctx, query)
+	page, err := s.logDAO.FindPage(ctx, query)
+	if err == nil {
+		s.applyStoreNames(ctx, page.List)
+	}
+	return page, err
+}
+
+// Keep historical logs readable even if the configuration store is offline.
+func (s *DeliveryService) applyStoreNames(ctx context.Context, logs []model.DeliveryLog) {
+	getter, ok := s.skipPolicy.(bojunRouteGetter)
+	if !ok || len(logs) == 0 {
+		return
+	}
+	cfg, err := getter.GetRoutes(ctx)
+	if err != nil {
+		return
+	}
+	names := make(map[string]string)
+	for _, r := range cfg.Routes {
+		if r.Source == "bojun" {
+			names[r.Code] = r.Name
+		}
+	}
+	for i, log := range logs {
+		if name := names[log.DestinationCode]; name != "" && log.DestinationID == 0 && (log.SourceCode == "" || log.SourceCode == bojunOrderPushSource) {
+			logs[i].DestinationName = name
+		}
+	}
 }
 
 func (s *DeliveryService) RetryDeliveryLog(ctx context.Context, id uint) (*DeliveryLogRetryResult, error) {
@@ -243,11 +274,16 @@ func (s *DeliveryService) RetryDeliveryLog(ctx context.Context, id uint) (*Deliv
 	if err != nil {
 		return nil, fmt.Errorf("find bojun retail order: %w", err)
 	}
+	sender := NewBojunOrderPushService()
+	target, err := sender.resolveTarget(ctx, order.StoreCode, log.DestinationCode)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.logDAO.IncrementRetryCount(ctx, id); err != nil {
 		return nil, fmt.Errorf("increment retry count: %w", err)
 	}
 
-	pushResult := NewBojunOrderPushService().PushNewOrder(ctx, order)
+	pushResult := sender.pushRoutedOrder(ctx, order, target, 0, OrderPushSkipPolicy{})
 	result := &DeliveryLogRetryResult{
 		LogID:       id,
 		SourceCode:  log.SourceCode,

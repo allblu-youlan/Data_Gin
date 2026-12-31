@@ -49,7 +49,7 @@ func TestBojunLoginCircuitDefersWithoutHTTPRequestOrStatusWrites(t *testing.T) {
 	defer server.Close()
 	setupBojunKerryLoginTestConfig(t, server.URL)
 	store, logs, runs := &fakeBojunSyncUpdater{}, &fakeDeliveryLogCreator{}, &fakeBojunPipelineRunRecorder{}
-	service := &BojunOrderPushService{retailOrderDAO: store, logDAO: logs, pipelineRunDAO: runs,
+	service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{}, retailOrderDAO: store, logDAO: logs, pipelineRunDAO: runs,
 		loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": &fakeBojunLoginCircuit{wait: 30 * time.Second}}}
 	result := service.PushNewOrder(t.Context(), &model.BojunRetailOrder{BaseModel: model.BaseModel{ID: 1}, StoreCode: "ABCN001A004", DocNo: "COOLDOWN-1", BillDate: 20261106})
 	var deferred *bojunLoginDeferredError
@@ -100,7 +100,7 @@ func TestBojunLoginCircuitReportsOnlyRealLoginFailures(t *testing.T) {
 			defer server.Close()
 			setupBojunKerryLoginTestConfig(t, server.URL)
 			circuit := &fakeBojunLoginCircuit{allowed: true}
-			service := &BojunOrderPushService{retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{}, pipelineRunDAO: &fakeBojunPipelineRunRecorder{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": circuit}}
+			service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{}, retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{}, pipelineRunDAO: &fakeBojunPipelineRunRecorder{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": circuit}}
 			result := service.PushNewOrder(t.Context(), &model.BojunRetailOrder{BaseModel: model.BaseModel{ID: 1}, StoreCode: "ABCN001A004", DocNo: "REPORT-1", BillDate: 20261106})
 			if result.Success != test.wantPushSuccess || circuit.failures != test.wantFailure || circuit.successes != test.wantSuccess || circuit.rateLimits != test.wantRateLimit {
 				t.Fatalf("result=%+v circuit=%+v", result, circuit)
@@ -128,7 +128,7 @@ func TestBojunLoginCircuitReportErrorDoesNotReplaySuccessfulSales(t *testing.T) 
 	defer server.Close()
 	setupBojunKerryLoginTestConfig(t, server.URL)
 	circuit := &fakeBojunLoginCircuit{allowed: true, reportErr: errors.New("redis unavailable")}
-	service := &BojunOrderPushService{retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{}, pipelineRunDAO: &fakeBojunPipelineRunRecorder{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": circuit}}
+	service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{}, retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{}, pipelineRunDAO: &fakeBojunPipelineRunRecorder{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": circuit}}
 	result := service.PushNewOrder(t.Context(), &model.BojunRetailOrder{BaseModel: model.BaseModel{ID: 1}, StoreCode: "ABCN001A004", DocNo: "SUCCESS-1", BillDate: 20261106})
 	if !result.Success || result.Error != nil || !result.SyncStatusSaved || salesCalls != 1 || circuit.successes != 1 {
 		t.Fatalf("result=%+v sales=%d circuit=%+v", result, salesCalls, circuit)
@@ -137,7 +137,7 @@ func TestBojunLoginCircuitReportErrorDoesNotReplaySuccessfulSales(t *testing.T) 
 
 func TestBojunLoginCircuitRedisFailureIsNotDeferral(t *testing.T) {
 	cause := errors.New("redis unavailable")
-	service := &BojunOrderPushService{retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{}, pipelineRunDAO: &fakeBojunPipelineRunRecorder{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": &fakeBojunLoginCircuit{allowErr: cause}}}
+	service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{}, retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{}, pipelineRunDAO: &fakeBojunPipelineRunRecorder{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": &fakeBojunLoginCircuit{allowErr: cause}}}
 	result := service.PushNewOrder(t.Context(), &model.BojunRetailOrder{BaseModel: model.BaseModel{ID: 1}, StoreCode: "ABCN001A004", DocNo: "REDIS-1", BillDate: 20261106})
 	var deferred *bojunLoginDeferredError
 	if !errors.Is(result.Error, cause) || errors.As(result.Error, &deferred) {
@@ -152,7 +152,7 @@ func TestBojunLoginCircuitPreservesFailedCooldownWrite(t *testing.T) {
 	defer server.Close()
 	setupBojunKerryLoginTestConfig(t, server.URL)
 	cause := errors.New("redis cooldown write failed")
-	service := &BojunOrderPushService{retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{},
+	service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{}, retailOrderDAO: &fakeBojunSyncUpdater{}, logDAO: &fakeDeliveryLogCreator{},
 		pipelineRunDAO: &fakeBojunPipelineRunRecorder{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{"jialicheng": &fakeBojunLoginCircuit{allowed: true, reportErr: cause}}}
 	result := service.PushNewOrder(t.Context(), &model.BojunRetailOrder{BaseModel: model.BaseModel{ID: 1}, StoreCode: "ABCN001A004", DocNo: "FAILED-STATE-1", BillDate: 20261106})
 	if result.Success || !errors.Is(result.Error, cause) || shanghaimall.IsRetryableLoginFailure(result.Error) {
@@ -173,6 +173,7 @@ func TestBojunAPIPushKeepsExistingBehaviorWithoutRedis(t *testing.T) {
 	defer server.Close()
 	setupBojunKerryLoginTestConfig(t, server.URL)
 	service := NewBojunOrderPushService()
+	service.routes = bojunPageTestSkipConfig{}
 	service.retailOrderDAO, service.logDAO, service.pipelineRunDAO = &fakeBojunSyncUpdater{}, &fakeDeliveryLogCreator{}, &fakeBojunPipelineRunRecorder{}
 	result := service.PushNewOrder(t.Context(), &model.BojunRetailOrder{BaseModel: model.BaseModel{ID: 1}, StoreCode: "ABCN001A004", DocNo: "API-1", BillDate: 20261106})
 	if !result.Success || result.Error != nil || salesCalls != 1 {
@@ -184,7 +185,7 @@ func TestBojunLoginFailureClassificationRejectsJoinedNonLoginError(t *testing.T)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
 	defer server.Close()
 	setupBojunKerryLoginTestConfig(t, server.URL)
-	_, err := shanghaimall.PushJialiCheng(t.Context(), shanghaimall.RetailOrder{DocNo: "CLASSIFY-1", SaleTime: "2026-11-06 18:23:00"})
+	_, err := shanghaimall.PushWithParams(t.Context(), shanghaimall.TargetKerry, shanghaimall.RetailOrder{DocNo: "CLASSIFY-1", SaleTime: "2026-11-06 18:23:00"}, map[string]string{"env_prefix": "SHANGHAI_JIALICHENG"})
 	if !shanghaimall.IsRetryableLoginFailure(err) {
 		t.Fatalf("real login failure not classified: %v", err)
 	}

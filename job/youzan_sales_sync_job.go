@@ -10,6 +10,7 @@ import (
 	"gin-biz-web-api/Trigger"
 	send "gin-biz-web-api/Trigger/Send_Data"
 	"gin-biz-web-api/internal/dao/data_dao"
+	"gin-biz-web-api/internal/service/config_svc"
 
 	"gin-biz-web-api/pkg/config"
 	"gin-biz-web-api/pkg/logger"
@@ -89,8 +90,11 @@ func SyncYouzanSalesData(ctx context.Context, nodeKdtID int64) error {
 		return fmt.Errorf("获取access_token失败: %w", err)
 	}
 
-	storecode := config.GetString("cfg.henglong.refund_store_code", "416201")
-	mallitemcode := config.GetString("cfg.henglong.refund_mall_item_code", "E6600000099")
+	route, err := config_svc.NewOrderPushSkipConfigService().YouzanPushRoute(ctx, nodeKdtID)
+	if err != nil {
+		return err
+	}
+	storecode, mallitemcode := route.Params["mall_store_code"], route.Params["mall_item_code"]
 	salestype := "SA"
 
 	dingtalkToken := config.GetString("cfg.dingtalk.default.token")
@@ -123,7 +127,7 @@ func SyncYouzanSalesData(ctx context.Context, nodeKdtID int64) error {
 		if send.Contains(response, "responsecode>0<") || send.Contains(response, "上传成功") {
 			log.Printf("销售数据上传成功, tid=%s, amount=%.2f", order.TID, payAmount)
 
-			message := fmt.Sprintf("上传杭州恒隆销售数据\n订单号: %s\n金额: %.2f\n上传时间: %s",
+			message := fmt.Sprintf("上传%s销售数据\n订单号: %s\n金额: %.2f\n上传时间: %s", route.Name,
 				order.TID, payAmount, uploadTime)
 			dingResp, err := send.SendDingTalkMessage(dingtalkToken, dingtalkSecret, message)
 			if err != nil {
@@ -138,7 +142,7 @@ func SyncYouzanSalesData(ctx context.Context, nodeKdtID int64) error {
 		} else {
 			log.Printf("销售数据上传失败, tid=%s, response=%s", order.TID, response)
 
-			message := fmt.Sprintf("上传杭州恒隆销售数据失败\n订单号: %s\n金额: %.2f\n上传时间: %s\n响应: %s",
+			message := fmt.Sprintf("上传%s销售数据失败\n订单号: %s\n金额: %.2f\n上传时间: %s\n响应: %s", route.Name,
 				order.TID, payAmount, uploadTime, response)
 			send.SendDingTalkMessage(dingtalkToken, dingtalkSecret, message)
 		}

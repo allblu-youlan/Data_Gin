@@ -16,6 +16,7 @@ import (
 	"gin-biz-web-api/internal/service/config_svc"
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/config"
+	"gin-biz-web-api/pkg/orderpush"
 	"gin-biz-web-api/pkg/shanghaimall"
 
 	"github.com/google/uuid"
@@ -71,7 +72,7 @@ type bojunOracleRetailOrderStore interface {
 	SupplementOracleFieldsIfMissing(context.Context, uint, *model.BojunRetailOrder) (bool, error)
 	UpdateSyncStatus(context.Context, uint, int) error
 	UpdateOracleBusinessFields(context.Context, *model.BojunRetailOrder) error
-	FindPendingHangzhouKerryOrders(context.Context, time.Time, time.Time, uint, uint64, int) ([]model.BojunRetailOrder, error)
+	FindPendingBojunOrders(context.Context, string, string, time.Time, time.Time, uint, uint64, int) ([]model.BojunRetailOrder, error)
 }
 
 type bojunOraclePageOrderStore struct {
@@ -101,7 +102,7 @@ type BojunOracleOrderService struct {
 	retailOrderDAO          bojunOracleRetailOrderStore
 	pushService             bojunOrderPusher
 	incrementalPushService  bojunOrderPusher
-	skipPolicy              orderPushSkipConfigGetter
+	skipPolicy              bojunPushConfigGetter
 	now                     func() time.Time
 	newLeaseToken           func() string
 	batchSize               int
@@ -220,7 +221,7 @@ func (service *BojunOracleOrderService) SyncIncremental(ctx context.Context) (re
 		return result, err
 	}
 	result.SourceHead = sourceHead
-	pushSkipConfig, err := service.bojunPushSkipConfig(ctx, true)
+	plan, err := loadBojunPushPlan(ctx, service.skipPolicy, true)
 	if err != nil {
 		return result, err
 	}
@@ -240,7 +241,16 @@ func (service *BojunOracleOrderService) SyncIncremental(ctx context.Context) (re
 		}
 		return nil
 	}
-	recoveryErr := service.recoverPendingHangzhouKerry(ctx, connection, *datasource, watermark, leaseRefreshedAt, result, pushSkipConfig, renewLease)
+	var recoveryErr error
+	for _, route := range plan.routes.Routes {
+		if !route.Enabled || route.Source != orderpush.SourceBojun || route.Params["recover_pending"] != "true" {
+			continue
+		}
+		recoveryErr = errors.Join(recoveryErr, service.recoverPendingOrders(ctx, connection, *datasource, watermark, leaseRefreshedAt, result, plan, route, renewLease))
+		if leaseErr != nil || ctx.Err() != nil {
+			break
+		}
+	}
 	if leaseErr != nil || ctx.Err() != nil {
 		return result, recoveryErr
 	}
@@ -271,7 +281,7 @@ func (service *BojunOracleOrderService) SyncIncremental(ctx context.Context) (re
 				return result, errors.Join(append(pendingErrors, err)...)
 			}
 			if err := pageService.processRow(
-				ctx, connection, row, page, true, bojunOracleExistingOrderSync, result, pushSkipConfig,
+				ctx, connection, row, page, true, bojunOracleExistingOrderSync, result, plan,
 			); err != nil {
 				switch err.(type) {
 				case *bojunRetryablePushError, *bojunLoginDeferredError:
@@ -368,7 +378,7 @@ func (service *BojunOracleOrderService) runByStatusTime(
 		}
 	}()
 
-	pushSkipConfig, err := service.bojunPushSkipConfig(ctx, confirmWrite)
+	plan, err := loadBojunPushPlan(ctx, service.skipPolicy, confirmWrite)
 	if err != nil {
 		return result, err
 	}
@@ -393,7 +403,7 @@ func (service *BojunOracleOrderService) runByStatusTime(
 		for _, row := range rows {
 			if err := pageService.processRow(
 				ctx, connection, row, page, confirmWrite, bojunOracleExistingOrderBackfillDetails,
-				result, pushSkipConfig,
+				result, plan,
 			); err != nil {
 				return result, err
 			}
@@ -448,7 +458,7 @@ func (service *BojunOracleOrderService) processRow(
 	confirmWrite bool,
 	existingMode bojunOracleExistingOrderMode,
 	result *BojunOrderSyncResult,
-	pushSkipConfig OrderPushSkipConfig,
+	plan bojunPushPlan,
 ) error {
 	result.TotalCount++
 	order, err := buildBojunRetailOrderFromOracle(row)
@@ -478,7 +488,7 @@ func (service *BojunOracleOrderService) processRow(
 			addBojunOrderSample(result, sample)
 			return nil
 		}
-		return service.processExistingRow(ctx, connection, row, order, existing, result, pushSkipConfig, sample)
+		return service.processExistingRow(ctx, connection, row, order, existing, result, plan, sample)
 	}
 	result.WritableCount++
 	if !confirmWrite {
@@ -519,7 +529,7 @@ func (service *BojunOracleOrderService) processRow(
 	if order.IsToShop != "Y" || row.PushStatus == 1 || service.pushService == nil {
 		return nil
 	}
-	return service.pushAndWriteBack(ctx, connection, row, order, result, pushSkipConfig)
+	return service.pushAndWriteBack(ctx, connection, row, order, result, plan)
 }
 
 func (service *BojunOracleOrderService) processExistingDetailBackfill(
@@ -560,7 +570,7 @@ func (service *BojunOracleOrderService) processExistingRow(
 	incoming *model.BojunRetailOrder,
 	existing *model.BojunRetailOrder,
 	result *BojunOrderSyncResult,
-	pushSkipConfig OrderPushSkipConfig,
+	plan bojunPushPlan,
 	sample BojunOrderPreviewItem,
 ) error {
 	if existing == nil || incoming == nil {
@@ -628,7 +638,7 @@ func (service *BojunOracleOrderService) processExistingRow(
 		result.SkippedCount++
 		return nil
 	}
-	return service.pushAndWriteBack(ctx, connection, row, existing, result, pushSkipConfig)
+	return service.pushAndWriteBack(ctx, connection, row, existing, result, plan)
 }
 
 func preserveMissingBojunOracleFields(incoming, existing *model.BojunRetailOrder) {
@@ -714,13 +724,9 @@ func (service *BojunOracleOrderService) pushAndWriteBack(
 	row reportoracle.BojunRetailRow,
 	order *model.BojunRetailOrder,
 	result *BojunOrderSyncResult,
-	pushSkipConfig OrderPushSkipConfig,
+	plan bojunPushPlan,
 ) error {
-	policy := OrderPushSkipPolicy{}
-	if target, ok := bojunTargetForStore(order.StoreCode); ok {
-		policy = pushSkipConfig.PolicyForTarget(target.Code)
-	}
-	pushResult := service.pushService.PushNewOrderWithPolicy(ctx, order, result.nextPushPosition(), policy)
+	pushResult := plan.push(ctx, service.pushService, order, result.nextPushPosition())
 	if _, deferred := pushResult.Error.(*bojunLoginDeferredError); deferred {
 		return pushResult.Error
 	}
@@ -776,13 +782,6 @@ func (service *BojunOracleOrderService) writeBackSuccessfulPush(
 
 func bojunOraclePushDate(value time.Time) int {
 	return value.Year()*10000 + int(value.Month())*100 + value.Day()
-}
-
-func (service *BojunOracleOrderService) bojunPushSkipConfig(ctx context.Context, confirmWrite bool) (OrderPushSkipConfig, error) {
-	if !confirmWrite || service.skipPolicy == nil {
-		return OrderPushSkipConfig{}, nil
-	}
-	return service.skipPolicy.Get(ctx)
 }
 
 func buildBojunRetailOrderFromOracle(row reportoracle.BojunRetailRow) (*model.BojunRetailOrder, error) {

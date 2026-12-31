@@ -14,7 +14,6 @@ import (
 type QimaiSyncConfig struct {
 	Enabled         bool
 	DeliveryEnabled bool
-	DeliveryTargets []QimaiMallTarget
 	SQLServer       QimaiSQLServerConfig
 	Oracle          reportoracle.Config
 	BatchSize       int
@@ -138,10 +137,7 @@ func withQimaiDelivery(cfg QimaiSyncConfig) (QimaiSyncConfig, error) {
 	if !cfg.Enabled {
 		return cfg, &QimaiDeliveryConfigError{fmt.Errorf("QIMAI_DELIVERY_ENABLED requires QIMAI_SYNC_ENABLED")}
 	}
-	targets, err := QimaiMallTargets()
-	if err != nil {
-		return cfg, &QimaiDeliveryConfigError{err}
-	}
-	cfg.DeliveryEnabled, cfg.DeliveryTargets = true, targets
+	// Stores are resolved from the runtime configuration on each dispatch and delivery.
+	cfg.DeliveryEnabled = true
 	return cfg, nil
 }

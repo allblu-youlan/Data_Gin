@@ -7,7 +7,6 @@ import (
 
 	"gin-biz-web-api/model"
 	"gin-biz-web-api/pkg/providerhttp"
-	"gin-biz-web-api/pkg/shanghaimall"
 )
 
 func TestBojunHangzhouKerryUsesCompletedTime(t *testing.T) {
@@ -15,11 +14,11 @@ func TestBojunHangzhouKerryUsesCompletedTime(t *testing.T) {
 	for _, orderType := range []string{"CMR", "RET"} {
 		t.Run(orderType, func(t *testing.T) {
 			order := &model.BojunRetailOrder{DocNo: "ALLBLU-TIME", BillDate: 20261217, CompletedAt: &completedAt, OrderTypeCode: orderType}
-			got := retailOrderForTarget(order, string(shanghaimall.TargetHangzhouKerryAllblu))
+			got := retailOrderForTarget(order, true)
 			if got.SaleTime != "2026-12-17 14:23:45" {
 				t.Fatalf("Hangzhou ledger time = %q, want original completion time in Shanghai", got.SaleTime)
 			}
-			legacy := retailOrderForTarget(order, string(shanghaimall.TargetJialiCheng))
+			legacy := retailOrderForTarget(order, false)
 			if legacy.SaleTime != "2026-12-17 00:00:00" {
 				t.Fatalf("Shanghai legacy time changed: %q", legacy.SaleTime)
 			}
@@ -30,7 +29,7 @@ func TestBojunHangzhouKerryUsesCompletedTime(t *testing.T) {
 func TestBojunHangzhouKerryWithoutCompletedTimeKeepsBillDate(t *testing.T) {
 	for _, completedAt := range []*time.Time{nil, new(time.Time)} {
 		order := &model.BojunRetailOrder{BillDate: 20261217, CompletedAt: completedAt}
-		got := retailOrderForTarget(order, string(shanghaimall.TargetHangzhouKerryAllblu))
+		got := retailOrderForTarget(order, true)
 		if got.SaleTime != "2026-12-17 00:00:00" {
 			t.Fatalf("missing completion time produced invalid sale time: %q", got.SaleTime)
 		}
@@ -43,7 +42,7 @@ func TestBojunKerryStoresResolveIndependentTargets(t *testing.T) {
 		{store: " abcn002a002 ", code: "hangzhou_kerry_allblu", name: "杭州嘉里城allblu正式店"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
-			target, ok := bojunTargetForStore(tc.store)
+			target, ok := bojunTestRoutes().ForStore("bojun", tc.store)
 			if !ok || target.Code != tc.code || target.Name != tc.name {
 				t.Fatalf("store %q resolved=%t target=%+v", tc.store, ok, target)
 			}
@@ -56,7 +55,7 @@ func TestBojunKerryLoginCircuitsDeferOnlyMatchingStore(t *testing.T) {
 		t.Run(closed, func(t *testing.T) {
 			shanghai := &fakeBojunLoginCircuit{allowed: closed != "jialicheng", wait: 30 * time.Second}
 			hangzhou := &fakeBojunLoginCircuit{allowed: closed != "hangzhou_kerry_allblu", wait: 30 * time.Second}
-			service := &BojunOrderPushService{loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{
+			service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{}, loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{
 				"jialicheng": shanghai, "hangzhou_kerry_allblu": hangzhou,
 			}}
 			for _, code := range []string{"jialicheng", "hangzhou_kerry_allblu"} {
@@ -82,7 +81,7 @@ func TestBojunKerryLoginCircuitsDeferOnlyMatchingStore(t *testing.T) {
 
 func TestBojunHangzhouKerryCooldownDoesNotWriteOrderStatus(t *testing.T) {
 	store, logs, runs := &fakeBojunSyncUpdater{}, &fakeDeliveryLogCreator{}, &fakeBojunPipelineRunRecorder{}
-	service := &BojunOrderPushService{
+	service := &BojunOrderPushService{routes: bojunPageTestSkipConfig{},
 		retailOrderDAO: store, logDAO: logs, pipelineRunDAO: runs,
 		loginCircuits: map[string]providerhttp.ProviderCircuitBreaker{
 			"hangzhou_kerry_allblu": &fakeBojunLoginCircuit{wait: 30 * time.Second},
