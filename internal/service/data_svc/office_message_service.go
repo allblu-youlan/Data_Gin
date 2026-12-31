@@ -384,17 +384,7 @@ func (service *OfficeMessageService) CreateRun(ctx context.Context, actorID, tar
 			Status: model.OfficePushRunStatusQueued, TriggerType: model.OfficePushTriggerManual,
 			RequestedBy: actorID, ParametersJSON: parameters, SnapshotJSON: snapshot,
 		}
-		if err := tx.Create(&created).Error; err != nil {
-			return fmt.Errorf("office message: create push run: %w", err)
-		}
-		outbox, err := newOfficePushOutbox(created.ID, created.RunUUID, service.now().UTC())
-		if err != nil {
-			return err
-		}
-		if err := data_dao.NewAsyncJobOutboxDAO(tx).Create(ctx, &outbox); err != nil {
-			return fmt.Errorf("office message: create push outbox: %w", err)
-		}
-		return nil
+		return createOfficeRunWithOutbox(ctx, tx, &created, service.now().UTC())
 	})
 	if err != nil {
 		var existing model.OfficePushRun
@@ -407,6 +397,21 @@ func (service *OfficeMessageService) CreateRun(ctx context.Context, actorID, tar
 		return nil, err
 	}
 	return &created, nil
+}
+
+// createOfficeRunWithOutbox participates in the caller's transaction.
+func createOfficeRunWithOutbox(ctx context.Context, tx *gorm.DB, run *model.OfficePushRun, now time.Time) error {
+	if err := tx.Create(run).Error; err != nil {
+		return fmt.Errorf("office message: create push run: %w", err)
+	}
+	outbox, err := newOfficePushOutbox(run.ID, run.RunUUID, now)
+	if err != nil {
+		return err
+	}
+	if err := data_dao.NewAsyncJobOutboxDAO(tx).Create(ctx, &outbox); err != nil {
+		return fmt.Errorf("office message: create push outbox: %w", err)
+	}
+	return nil
 }
 
 func validateOfficeRunReplay(existing model.OfficePushRun, actorID, targetID uint, input map[string]string) error {

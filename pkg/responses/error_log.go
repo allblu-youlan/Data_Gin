@@ -2,6 +2,8 @@ package responses
 
 import (
 	"fmt"
+	"net/http"
+	"strings"
 
 	"gin-biz-web-api/constant"
 	"gin-biz-web-api/pkg/logger"
@@ -14,6 +16,11 @@ import (
 
 const requestErrorLoggedKey = "responses.error_logged"
 
+// IsNoticeRequest covers rejected requests before routing and authentication.
+func IsNoticeRequest(r *http.Request) bool {
+	return r != nil && r.URL != nil && (strings.HasPrefix(r.URL.Path, "/api/open/notice-events") || strings.HasPrefix(r.URL.Path, "/api/v1/notice/"))
+}
+
 // MarkRequestErrorLogged prevents response and access logging from repeating a recovered panic.
 func MarkRequestErrorLogged(c *gin.Context) {
 	c.Set(requestErrorLoggedKey, true)
@@ -21,7 +28,7 @@ func MarkRequestErrorLogged(c *gin.Context) {
 
 // LogRequestFailure records one request failure with safe request metadata and its severity.
 func LogRequestFailure(c *gin.Context, level zapcore.Level, message string, fields ...zap.Field) {
-	if logger.Logger == nil || c.GetBool(requestErrorLoggedKey) {
+	if IsNoticeRequest(c.Request) || logger.Logger == nil || c.GetBool(requestErrorLoggedKey) {
 		return
 	}
 	MarkRequestErrorLogged(c)

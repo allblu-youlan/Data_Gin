@@ -78,7 +78,7 @@ export function parseOfficeRuns(payload: unknown): OfficePushRun[] {
       id: positiveInteger(value.id), runUuid: text(value.runUuid), targetId: positiveInteger(value.targetId), messageId: positiveInteger(value.messageId),
       status: enumValue(value.status, ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'UNKNOWN'] as const) as OfficePushRunStatus,
       attemptCount: nonNegativeInteger(value.attemptCount), rowCount: nonNegativeInteger(value.rowCount), errorMessage: text(value.errorMessage),
-      triggerType: enumValue(value.triggerType, ['MANUAL', 'SCHEDULE'] as const), scheduleId: optionalNonNegativeInteger(value.scheduleId),
+      triggerType: enumValue(value.triggerType, ['MANUAL', 'SCHEDULE', 'DEVICE_EVENT'] as const), scheduleId: optionalNonNegativeInteger(value.scheduleId),
       scheduledFor: text(value.scheduledFor),
       createdAt: text(value.createdAt), finishedAt: text(value.finishedAt),
     }

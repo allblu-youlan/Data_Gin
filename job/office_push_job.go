@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	TypeNoticeMaintenance          = "office:notice:maintenance"
 	TypeOfficePush                 = "office:push"
 	TypeOfficePushSchedule         = "office:push:schedule"
 	OfficePushQueueName            = "delivery"

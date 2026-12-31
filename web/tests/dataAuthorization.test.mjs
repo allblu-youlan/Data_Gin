@@ -202,3 +202,14 @@ test('preserves each tmall grant and its expiry state independently', () => {
     assert.deepEqual(parsed.accounts[0].permissions.map((grant) => grant.status), permissions.map(() => status))
   }
 })
+
+test('standalone device reporting excludes every open read grant in both directions', () => {
+  const report = { code: 'notice.report', name: '专机上报', description: '仅上报', children: [] }
+  assert.deepEqual(parseDataPermissionGroups({ data: { groups: [report] } }), [report])
+  const canGrant = dataAuthorization.canGrantDataPermission
+  assert.equal(canGrant('notice.report', []), true)
+  assert.equal(canGrant('notice.report', ['notice.report']), true)
+  assert.equal(canGrant('notice.report', ['monitoring.hourly.read']), false)
+  assert.equal(canGrant('monitoring.api.read', ['notice.report']), false)
+  assert.equal(canGrant('monitoring.api.read', ['weather.read']), true)
+})

@@ -279,3 +279,9 @@ export function newAuthorizationIdempotencyKey(scope: string) {
   const random = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
   return `${scope}:${random}`
 }
+
+export function canGrantDataPermission(permission: string, activeCodes: readonly string[]) {
+  return permission === 'notice.report'
+    ? activeCodes.every(code => code === 'notice.report')
+    : !activeCodes.includes('notice.report')
+}

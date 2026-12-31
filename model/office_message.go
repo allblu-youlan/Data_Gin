@@ -16,8 +16,9 @@ const (
 	OfficePushRunStatusFailed    = "FAILED"
 	OfficePushRunStatusUnknown   = "UNKNOWN"
 
-	OfficePushTriggerManual   = "MANUAL"
-	OfficePushTriggerSchedule = "SCHEDULE"
+	OfficePushTriggerDeviceEvent = "DEVICE_EVENT"
+	OfficePushTriggerManual      = "MANUAL"
+	OfficePushTriggerSchedule    = "SCHEDULE"
 
 	OfficeScheduleParameterLiteral       = "LITERAL"
 	OfficeScheduleParameterScheduledDate = "SCHEDULED_DATE"

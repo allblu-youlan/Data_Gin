@@ -39,8 +39,8 @@ func TestReportCenterMigrationModelsAreUnique(t *testing.T) {
 	}
 }
 
-func TestSchemaMigrationVersionIncludesFeishuMention(t *testing.T) {
-	if schemaMigrationVersion != "2026-11-02-open-api-integration-v28" {
+func TestSchemaMigrationVersionIncludesNotice(t *testing.T) {
+	if schemaMigrationVersion != "2026-12-31-company-notice-v29" {
 		t.Fatalf("schemaMigrationVersion = %q", schemaMigrationVersion)
 	}
 	if feishuMentionMigrationVersion != "2026-10-13-feishu-mention-v23" {
@@ -85,6 +85,12 @@ func TestOfficeMessagePreferredMigrationBaseline(t *testing.T) {
 		wantVersion     string
 		wantApplied     bool
 	}{
+		{
+			name:            "v28 takes precedence over v27",
+			appliedVersions: []string{"2026-10-28-kaiyu-passenger-v27", "2026-11-02-open-api-integration-v28"},
+			wantVersion:     "2026-11-02-open-api-integration-v28",
+			wantApplied:     true,
+		},
 		{
 			name:            "v23 direct upgrade",
 			appliedVersions: []string{"2026-10-13-feishu-mention-v23"},
@@ -195,6 +201,7 @@ func TestIncrementalSchemaMigrationIncludesReportCategoryAccessTables(t *testing
 		reflect.TypeOf(&model.ReportVersion{}),
 		reflect.TypeOf(&model.ReportColumn{}),
 		reflect.TypeOf(&model.ReportRun{}),
+		reflect.TypeOf(&model.NoticeDevice{}), reflect.TypeOf(&model.NoticeRule{}), reflect.TypeOf(&model.NoticeEvent{}),
 		reflect.TypeOf(&model.ReportCategoryAccess{}),
 		reflect.TypeOf(&model.ReportCategoryGrant{}),
 		reflect.TypeOf(&model.TableEmailRule{}),
@@ -337,8 +344,12 @@ func TestRunPendingSchemaMigrationUsesFullPathWithoutPreviousVersion(t *testing.
 	}
 }
 
-func TestSchemaMigrationSupportsDeployedKaiyuAndEmailVersions(t *testing.T) {
-	for _, version := range []string{"2026-10-28-kaiyu-passenger-v27", "2026-10-28-table-email-notification-v26"} {
+func TestSchemaMigrationSupportsDeployedOpenAPIKaiyuAndEmailVersions(t *testing.T) {
+	for _, version := range []string{
+		"2026-11-02-open-api-integration-v28",
+		"2026-10-28-kaiyu-passenger-v27",
+		"2026-10-28-table-email-notification-v26",
+	} {
 		t.Run(version, func(t *testing.T) {
 			if schemaMigrationVersion == version {
 				t.Fatal("new permission seeds require a new migration version")

@@ -27,7 +27,8 @@ import (
 	"go.uber.org/zap"
 )
 
-const schemaMigrationVersion = "2026-11-02-open-api-integration-v28"
+const schemaMigrationVersion = "2026-12-31-company-notice-v29"
+const openAPIIntegrationMigrationVersion = "2026-11-02-open-api-integration-v28"
 const kaiyuMigrationVersion = "2026-10-28-kaiyu-passenger-v27"
 const kaiyuPreviousMigrationVersion = "2026-10-28-table-email-notification-v26"
 const bojunCustomReportMigrationVersion = "2026-10-20-bojun-custom-report-v25"
@@ -113,11 +114,16 @@ func ApplySchemaMigrations() (resultErr error) {
 	}
 	if currentApplied {
 		console.Info("database schema is current: %s", schemaMigrationVersion)
-		if err := applyQimaiOrderUTF8MB4Migration(db); err != nil {
-			return err
-		}
-		return applySupplementalSchemaMigrations(db)
+	} else if err := applyPendingSchemaMigration(db); err != nil {
+		return err
 	}
+	if err := applyQimaiOrderUTF8MB4Migration(db); err != nil {
+		return err
+	}
+	return applySupplementalSchemaMigrations(db)
+}
+
+func applyPendingSchemaMigration(db *gorm.DB) error {
 	baselineVersion, baselineApplied, err := appliedSchemaMigrationBaseline(
 		db,
 		schemaIncrementalMigrationBaselines(),
@@ -127,6 +133,16 @@ func ApplySchemaMigrations() (resultErr error) {
 	}
 	if baselineApplied {
 		console.Info("applying incremental database schema migration: %s -> %s", baselineVersion, schemaMigrationVersion)
+	}
+	// Only v28 already includes the Open API and account backfills. Older
+	// installations still need the complete incremental migration below.
+	if baselineVersion == openAPIIntegrationMigrationVersion {
+		if err := db.AutoMigrate(noticeMigrationModels()...); err != nil {
+			return fmt.Errorf("migrate notice tables: %w", err)
+		}
+		return applyPermissionMigration(db, schemaMigrationVersion, func(_ context.Context, tx *gorm.DB) error {
+			return auth_svc.SyncNoticePermissions(tx)
+		})
 	}
 	if err := runPendingSchemaMigration(
 		baselineApplied,
@@ -151,10 +167,7 @@ func ApplySchemaMigrations() (resultErr error) {
 	if err := db.Create(&marker).Error; err != nil {
 		return fmt.Errorf("write schema migration marker: %w", err)
 	}
-	if err := applyQimaiOrderUTF8MB4Migration(db); err != nil {
-		return err
-	}
-	return applySupplementalSchemaMigrations(db)
+	return nil
 }
 
 // The caller holds the schema migration lock. Later additions can upgrade
@@ -237,6 +250,7 @@ func bojunOracleMigrationModels() []interface{} {
 
 func schemaIncrementalMigrationBaselines() []string {
 	return []string{
+		openAPIIntegrationMigrationVersion,
 		kaiyuMigrationVersion,
 		kaiyuPreviousMigrationVersion,
 		bojunCustomReportMigrationVersion,
@@ -266,9 +280,14 @@ func feishuMentionMigrationModels() []interface{} {
 	}
 }
 
+func noticeMigrationModels() []interface{} {
+	return []interface{}{&model.NoticeDevice{}, &model.NoticeRule{}, &model.NoticeEvent{}}
+}
+
 func incrementalSchemaMigrationModels() []interface{} {
 	models := append([]interface{}{}, officeMessageMigrationModels()...)
 	models = append(models, &model.ReportBojunCatalog{}, &model.ReportBojunTable{}, &model.ReportBojunColumn{}, &model.ReportBojunTableConfig{}, &model.ReportBojunSyncRun{}, &model.ReportBojunSyncStaging{}, &model.ReportVersion{}, &model.ReportColumn{}, &model.ReportRun{})
+	models = append(models, noticeMigrationModels()...)
 	return append(models,
 		&model.ReportCategoryAccess{},
 		&model.ReportCategoryGrant{},
@@ -521,6 +540,7 @@ func autoMigrateTables() error {
 		// 有赞分销订单表
 		&model.YouzanDistributionOrder{},
 	}
+	models = append(models, noticeMigrationModels()...)
 	models = append(models, mallWeatherMigrationModels()...)
 	models = append(models, reportCenterMigrationModels()...)
 	models = append(models, officeMessageMigrationModels()...)

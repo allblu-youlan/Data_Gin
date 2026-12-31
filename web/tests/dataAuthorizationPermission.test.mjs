@@ -20,10 +20,10 @@ const permission = {
   directGranted: false, directPermanent: false, directExpiresAt: null,
 }
 
-function renderPermission(overrides = {}) {
+function renderPermission(overrides = {}, activeGrants = []) {
   return renderToStaticMarkup(createElement(ChildPermissionRow, {
     permission: { ...permission, ...overrides }, description: '查询有赞订单主表数据',
-    inheritedLabel: '有赞', onGrant: () => {}, onRevoke: () => {},
+    inheritedLabel: '有赞', activeGrants, onGrant: () => {}, onRevoke: () => {},
   }))
 }
 
@@ -91,4 +91,11 @@ test('permanent independent leaf shows its own duration and can be renewed or re
   assert.match(markup, /独立授权永久有效/)
   assert.match(markup, /<button[^>]*>续期<\/button>/)
   assert.match(markup, /撤销独立授权/)
+})
+
+test('device reporting blocks independent read grants without hiding the permission details', () => {
+  const markup = renderPermission({}, ['notice.report'])
+  assert.match(markup, /<button[^>]*disabled[^>]*>授权<\/button>/)
+  assert.match(markup, /有赞订单查询/)
+  assert.doesNotMatch(renderPermission({}, ['weather.read']), /<button[^>]*disabled/)
 })

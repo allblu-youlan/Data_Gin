@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-func TestOpenAPIPermissionGroupsAreIsolatedAndReadOnly(t *testing.T) {
+func TestOpenAPIPermissionGroupsAreIsolated(t *testing.T) {
 	groups := OpenAPIPermissionGroups()
-	if len(groups) != 7 || groups[0].Code != PermissionTmallRead || len(groups[0].Children) != 5 {
+	if len(groups) != 8 || groups[7].Code != PermissionNoticeReport || len(groups[7].Children) != 0 || groups[0].Code != PermissionTmallRead || len(groups[0].Children) != 5 {
 		t.Fatalf("permission groups = %+v", groups)
 	}
 	for _, code := range []string{PermissionWeatherRefresh, PermissionWeatherConfigManage, PermissionMallWrite, PermissionSystemAccountManage} {

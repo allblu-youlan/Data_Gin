@@ -40,6 +40,7 @@ const ETLMonitorPage = lazy(() => import('../monitoringPages/ETLMonitorPage/ETLM
 const StepRunsPage = lazy(() => import('../monitoringPages/StepRunsPage/StepRunsPage').then((module) => ({ default: module.StepRunsPage })))
 const OfficeMentionPage = lazy(() => import('../officeMention/OfficeMentionPage').then((module) => ({ default: module.OfficeMentionPage })))
 const MessageManagementPage = lazy(() => import('../officeMessage/MessageManagementPage').then((module) => ({ default: module.MessageManagementPage })))
+const NoticePage = lazy(() => import('../notice/NoticePage').then((module) => ({ default: module.NoticePage })))
 const PushManagementPage = lazy(() => import('../officeMessage/PushManagementPage').then((module) => ({ default: module.PushManagementPage })))
 const TableEmailNotificationsPage = lazy(() => import('../tableEmailNotifications/TableEmailNotificationsPage').then((module) => ({ default: module.TableEmailNotificationsPage })))
 const TableBoardPage = lazy(() => import('../tableBoard/TableBoardPage').then((module) => ({ default: module.TableBoardPage })))
@@ -135,6 +136,7 @@ function WorkspacePage(props: WorkspaceRouterProps) {
   if (activeNav === 'mall_weather') return <MallWeatherPage refreshVersion={refreshVersion} actorID={actorID} client={client} downloadFile={downloadFile} />
   if (activeNav === 'passenger_flow') return <PassengerFlowPage refreshVersion={refreshVersion} client={client} canManage={permissions.includes('data.manage')} />
   if (activeNav === 'office_messages') return <MessageManagementPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
+  if (activeNav === 'company_notice') return <NoticePage client={client} permissions={permissions} refreshVersion={refreshVersion} />
   if (activeNav === 'office_push') return <PushManagementPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
   if (activeNav === 'table_email_notifications') return <TableEmailNotificationsPage refreshVersion={refreshVersion} client={client} permissions={permissions} />
   const mentionSections: Partial<Record<NavKey, MentionSection>> = { mention_chats: 'chats', mention_recipients: 'recipients', mention_reports: 'reports', mention_jobs: 'jobs', mention_status: 'status' }

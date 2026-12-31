@@ -1,0 +1,29 @@
+消息与提醒 / 专机通知　验收与回退
+
+接入前
+1. 确认 DB_HOST、DB_PORT、DB_DATABASE 和配置目录指向指定的隔离测试库，检查 app_schema_versions。使用独立空库、v27 副本和 2026-11-02-open-api-integration-v28 副本各执行两次
+   go run main.go migrate schema -c <隔离配置目录>/
+   复跑应报告 2026-12-31-company-notice-v29 已生效，且该标记只有一条。核对 notice_devices、notice_rules、notice_events 三表，账号唯一、设备与可空来源编号联合唯一。核对 notice.read、notice.manage、notice.report 三项权限，确认原有业务授权不变，未向现有账号自动授予 notice.report。确认可配置开放接口、表格看板等补充迁移均已执行。
+2. 先更新兼容 DEVICE_EVENT 的管理台、接口、发件箱执行器、delivery 消费端和调度端。确认投递及定期维护任务已启用，再给专用开放账号单独授予 notice.report。禁止与查询授权混用。查看和预览需要 notice.read，配置还需 notice.manage 和 office_message.push。
+3. 直连要求 TLS。由代理终止 TLS 时，服务端 NOTICE_TRUSTED_PROXY_CIDRS 仅填写直接相连的可信代理网段，多个网段用逗号分隔。代理覆盖 X-Forwarded-Proto 为 https，关闭该路径的访问日志、错误详情和自动重试，限制请求体为 1 KiB。未配置可信代理时拒绝明文连接。
+
+本地模拟验收
+1. 在「消息与提醒 → 消息内容」中准备自编辑固定文本“公司专机有新通知，请授权值班人员在设备上查看。”在「消息与提醒 → 消息推送」中准备两个启用的飞书目标 A、B，测试接收器只允许本机模拟服务。
+2. 打开「消息与提醒 → 专机通知 → 设备管理」，绑定专用账号，默认仅允许 NOTICE_RECEIVED。在通知规则中把该设备的通用事件指向 A。预览应命中 A，且事件、任务和外发次数不变。
+3. 使用合成请求 POST /api/open/notice-events，凭证只通过 token 请求头传入。使用 application/json，禁止查询参数。最小报文如下
+   {"eventType":"NOTICE_RECEIVED"}
+   HTTP 200 表示已受理。到通知记录按设备、事件类型、时间、匹配和投递结果筛选，查看事件编号、规则版本、目标别名、尝试次数及结果。保持设备配置不变，只把规则目标改为 B，再上报一次。旧任务仍投 A，新任务只投 B，各收到一条固定提醒。
+4. 依次检查专机同类、全局同类、专机兜底和全局兜底。同层按优先级数值和规则 ID 升序选首条。无规则时保留 UNMATCHED，命中目标不可用时保留 TARGET_UNAVAILABLE，两者均不入队。FINANCE_NOTICE、LOGISTICS_NOTICE 仅供已有可信分类且明确获准的设备使用，通用事件不能区分业务。
+5. 可选 sourceEventId 仅接受上游生成的随机 UUID v4，同一事件重试复用原编号。记录保留期间，同设备同编号返回原事件，改变事件类型返回冲突。没有稳定编号时每次单独受理，网络重传可能重复提醒。禁止用原文或号码生成编号。
+6. 模拟发布失败再恢复、429 后成功、明确拒绝、发送后丢失响应及租约过期。可重试失败沿用原任务和快照，最多重试 3 次。结果不确定时标记“待核实”，人工核对后再决定如何处理。每 5 分钟检查过期执行租约，并按 FeishuMention.RetentionDays（默认 90 天）每批清理最多 1000 条已过期且无任务或任务已终结的事件。清理后不再依据该记录去重。
+
+复验命令
+   go test ./...
+   go test -race -tags=integration ./internal/service/data_svc ./routers ./internal/controller/data_ctrl ./internal/middleware ./internal/service/auth_svc ./bootstrap -run Notice -count=1 -v
+   npm --prefix web test
+   npm --prefix web run build
+集成测试需分别设置 NOTICE_MANAGEMENT_TEST_DSN、NOTICE_INGEST_TEST_DSN、NOTICE_DELIVERY_TEST_DSN 和 NOTICE_HTTP_TEST_DSN，指向 127.0.0.1 上的专用空库 notice_management_test、notice_ingest_test、notice_delivery_test 和 notice_http_test。缺少对应变量时该测试会跳过。浏览器另查管理、只读及无权访问、三页筛选和详情、加载、空态、出错重试及窄屏布局。
+
+范围与回退
+本地测试使用合成事件、模拟发布端和本机飞书接收器。安卓系统实际收件、SmsForwarder 后台触发、HTTPS 请求头及字段白名单、断网重试的编号稳定性仍需单独用合成事件核实。不能确认仅发送固定字段时保持真机停用。服务端只显示最后上报时间，无法统计未上报消息或推断离线。
+回退时先停用设备与规则并撤销上报授权。停用不会撤回在途任务，先查发件箱和排队、执行中、待核实的任务，保留兼容的执行与查询能力。保留三表、迁移标记及历史记录，勿重写快照或批量补发。

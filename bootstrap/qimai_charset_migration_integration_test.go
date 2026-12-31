@@ -21,7 +21,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-func TestQimaiCharsetMigrationMySQLExistingV28PreservesValuesAndTypes(t *testing.T) {
+func TestQimaiCharsetMigrationMySQLCurrentSchemaPreservesValuesAndTypes(t *testing.T) {
 	db := qimaiCharsetIntegrationDB(t)
 	if err := db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci").AutoMigrate(&model.QIMAI_ORDER_DATA{}); err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestQimaiCharsetMigrationMySQLExistingV28PreservesValuesAndTypes(t *testing
 	}
 	emoji.ID = 0
 	if err := db.Create(&emoji).Error; err != nil {
-		t.Fatalf("emoji insert after current-v28 migration: %v", err)
+		t.Fatalf("emoji insert after current schema migration: %v", err)
 	}
 	var reloaded model.QIMAI_ORDER_DATA
 	if err := db.First(&reloaded, emoji.ID).Error; err != nil {
@@ -220,7 +220,9 @@ func qimaiCharsetIntegrationDBWithInterpolation(t *testing.T, interpolate bool) 
 	if err := db.Raw("SELECT VERSION()").Scan(&version).Error; err != nil || !strings.HasPrefix(version, "8.") {
 		t.Fatalf("MySQL 8 required: version=%s error=%v", version, err)
 	}
-	if err := db.AutoMigrate(&schemaMigrationRecord{}); err != nil {
+	// The current schema still runs supplemental migrations after the Qimai
+	// upgrade. Provide the baseline tables they extend in this isolated DB.
+	if err := db.AutoMigrate(&schemaMigrationRecord{}, &model.TableEmailDelivery{}, &model.Permission{}, &model.Role{}, &model.RolePermission{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, version := range []string{schemaMigrationVersion, openMonitoringPermissionMigrationVersion} {

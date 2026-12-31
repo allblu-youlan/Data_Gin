@@ -502,3 +502,19 @@ test('uses exact catalog literals for displayed JSON, copied cURL and Markdown',
   assert.ok(markdown.includes(req))
   assert.ok(markdown.includes(res))
 })
+
+test('standalone notice reporting is discoverable without a duplicate permission level or free-form input', () => {
+  const report = catalog.operations.find(item => item.id === 'notice-events')
+  assert.equal(report.permission, 'notice.report')
+  assert.deepEqual(report.requestFields.filter(field => field.location !== 'header').map(field => field.name), ['eventType', 'sourceEventId'])
+  assert.deepEqual(report.requestExample, { eventType: 'NOTICE_RECEIVED' })
+  const standalone = { code: report.permission, name: '专机事件上报' }
+  const groups = [{ ...standalone, children: [{ ...standalone, operations: [report] }] }]
+  const query = new URLSearchParams(buildApiDocsLink(report.permission)).get('permission')
+  assert.deepEqual(filterApiGroups(groups, query), groups)
+  const markdown = buildApiMarkdown({ ...document, groups }, 'https://api.example.com', report.id)
+  assert.match(markdown, /^## 专机事件上报$/m)
+  assert.doesNotMatch(markdown, /^### 专机事件上报$/m)
+  assert.ok(markdown.includes('POST /api/open/notice-events'))
+  assert.ok(markdown.includes('data.eventId'))
+})

@@ -285,6 +285,9 @@ func (service *DataAuthorizationService) Grant(ctx context.Context, actorUserID,
 		if err := lockOpenAccount(ctx, tx, targetUserID); err != nil {
 			return err
 		}
+		if err := checkNoticeGrant(tx, targetUserID, permission, service.now()); err != nil {
+			return err
+		}
 		var existing model.MallWeatherUserPermission
 		findErr := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("user_id = ? AND permission = ?", targetUserID, permission).First(&existing).Error
 		if findErr != nil && !errors.Is(findErr, gorm.ErrRecordNotFound) {
@@ -541,6 +544,9 @@ func (service *DataAuthorizationService) normalizeCreate(request auth_request.Da
 		}
 		normalizedInputs = append(normalizedInputs, normalizedInput)
 	}
+	if _, ok := seen[model.PermissionNoticeReport]; ok && len(seen) > 1 {
+		return normalizedDataAuthorizationCreate{}, nil, ErrDataAuthorizationInvalidInput
+	}
 	return normalizedDataAuthorizationCreate{account, nickname, normalizedInputs, reason}, grants, nil
 }
 
@@ -661,6 +667,10 @@ func permissionDTOsFromGrants(grants []normalizedDataGrant, now time.Time) []Dat
 }
 func permissionDTO(permission string, expiresAt *time.Time, granted bool, now time.Time) DataAuthorizationPermissionDTO {
 	label := model.OpenAPIPermissionName(permission)
+	scope := "全模块数据"
+	if permission == model.PermissionNoticeReport {
+		scope = "仅上报"
+	}
 	status := "NOT_GRANTED"
 	if granted {
 		status = "ACTIVE"
@@ -670,7 +680,7 @@ func permissionDTO(permission string, expiresAt *time.Time, granted bool, now ti
 	}
 	return DataAuthorizationPermissionDTO{
 		ParentCode: model.OpenAPIPermissionParent(permission), Level: model.OpenAPIPermissionLevel(permission),
-		Permission: permission, Label: label, Scope: "全模块数据", Status: status,
+		Permission: permission, Label: label, Scope: scope, Status: status,
 		Permanent: granted && expiresAt == nil, ExpiresAt: expiresAt,
 		DirectGranted: granted, DirectPermanent: granted && expiresAt == nil, DirectExpiresAt: expiresAt,
 	}

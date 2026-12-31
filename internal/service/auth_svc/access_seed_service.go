@@ -72,6 +72,8 @@ var accessPermissionSeeds = []permissionSeed{
 	{model.PermissionReportExecute, "运行报表", "报表中心", "使用已发布契约执行报表存储过程", "MEDIUM", false, 720},
 	{model.PermissionReportExport, "导出报表", "报表中心", "生成并下载已授权报表 Excel", "HIGH", false, 730},
 	{model.PermissionTableBoardUse, "使用表格看板", "报表中心", "直接读取已启用 Oracle 连接中的表数据，配置个人看板并导出", "HIGH", false, 740},
+	{model.PermissionNoticeRead, "查看专机通知", "专机通知", "查看设备、规则与通知记录，预览匹配结果", "MEDIUM", false, 860},
+	{model.PermissionNoticeManage, "管理专机通知", "专机通知", "与办公推送权限一起维护设备和规则", "HIGH", false, 870},
 	{model.PermissionOfficeMessageRead, "查看办公消息", "办公消息推送", "查看消息、推送目标和推送记录", "LOW", false, 800},
 	{model.PermissionOfficeMessageManage, "管理办公消息", "办公消息推送", "维护编辑消息、Oracle 过程和飞书推送目标", "HIGH", false, 810},
 	{model.PermissionOfficeMessagePush, "执行办公消息推送", "办公消息推送", "触发 Oracle 导出并通过飞书自建机器人发送", "HIGH", false, 820},
@@ -193,6 +195,12 @@ func isOfficeMentionPermission(code string) bool {
 }
 
 func defaultRoleIncludesPermission(roleCode string, permission model.Permission) bool {
+	if permission.Code == model.PermissionNoticeReport {
+		return false
+	}
+	if permission.Code == model.PermissionNoticeRead || permission.Code == model.PermissionNoticeManage {
+		return roleCode == model.RoleCodeSuperAdmin || roleCode == model.RoleCodeAdmin
+	}
 	switch roleCode {
 	case model.RoleCodeSuperAdmin, model.RoleCodeAdmin:
 		return true

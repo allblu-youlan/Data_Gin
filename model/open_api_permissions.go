@@ -14,6 +14,7 @@ const (
 	PermissionFeishuAttendancePunchRead = "feishu_attendance.punch.read"
 	PermissionFeishuAttendanceItemRead  = "feishu_attendance.item.read"
 	PermissionYouzanRead                = "youzan.read"
+	PermissionNoticeReport              = "notice.report"
 )
 
 type PermissionDefinition struct {
@@ -29,7 +30,7 @@ type PermissionGroup struct {
 	Children    []PermissionDefinition `json:"children"`
 }
 
-// Only public API read permissions belong here. Administrative capabilities
+// Public queries and the standalone, exclusive device grant belong here. Administrative capabilities
 // must be granted separately and never inherit access from an API module.
 var openAPIPermissionGroups = []PermissionGroup{
 	{
@@ -85,6 +86,7 @@ var openAPIPermissionGroups = []PermissionGroup{
 			{Code: PermissionFeishuAttendanceItemRead, Name: "考勤指标明细查询", Description: "查询飞书统计指标、原始展示值和分单位时长"},
 		},
 	},
+	{Code: PermissionNoticeReport, Name: "专机事件上报", Description: "仅上报绑定设备的预定义通知，与数据查询权限互斥"},
 }
 
 // OpenAPIPermissionGroups is the shared catalog for authorization and API docs.
@@ -93,7 +95,7 @@ func OpenAPIPermissionGroups() []PermissionGroup {
 	groups := make([]PermissionGroup, len(openAPIPermissionGroups))
 	copy(groups, openAPIPermissionGroups)
 	for i := range groups {
-		groups[i].Children = append([]PermissionDefinition(nil), groups[i].Children...)
+		groups[i].Children = append([]PermissionDefinition{}, groups[i].Children...)
 	}
 	return groups
 }

@@ -188,6 +188,9 @@ func (processor *OfficePushProcessor) Process(ctx context.Context, runID uint, r
 		return processor.fail(ctx, run.ID, leaseToken, false, "DELIVERY_CHANNEL_INVALID", "推送方式不受支持", ErrOfficePushProcessNonRetryable)
 	}
 	if err != nil {
+		if run.TriggerType == model.OfficePushTriggerDeviceEvent && noticeDeliveryUncertain(err) {
+			return processor.fail(ctx, run.ID, leaseToken, false, "DELIVERY_UNKNOWN", "飞书投递结果待核实", err)
+		}
 		code, safeMessage := "FEISHU_MESSAGE_FAILED", "飞书消息发送失败"
 		if effectiveOfficePushChannel(target.Channel) == model.OfficePushChannelWebDAV {
 			code, safeMessage = "WEBDAV_UPLOAD_FAILED", "WebDAV 文件上传失败"
@@ -234,9 +237,13 @@ func (processor *OfficePushProcessor) claim(ctx context.Context, runID uint, lea
 		if !officePushClaimable(claim.run, now) {
 			return nil
 		}
+		// An abandoned device send may already have reached the recipient.
+		if claim.run.TriggerType == model.OfficePushTriggerDeviceEvent && claim.run.Status == model.OfficePushRunStatusRunning {
+			return tx.Model(&claim.run).Updates(unknownNoticeDelivery(now)).Error
+		}
 		snapshot, snapshotErr := decodeOfficePushSnapshot(claim.run.SnapshotJSON)
 		if snapshotErr != nil {
-			if strings.TrimSpace(string(claim.run.SnapshotJSON)) != "" {
+			if claim.run.TriggerType == model.OfficePushTriggerDeviceEvent || strings.TrimSpace(string(claim.run.SnapshotJSON)) != "" {
 				return processor.markInvalidSnapshot(tx, &claim.run, now)
 			}
 			var target model.OfficePushTarget
@@ -291,7 +298,9 @@ func (processor *OfficePushProcessor) markInvalidSnapshot(tx *gorm.DB, run *mode
 func (processor *OfficePushProcessor) fail(ctx context.Context, runID uint, leaseToken string, retryAllowed bool, code, safeMessage string, cause error) error {
 	now := processor.now().UTC()
 	status := model.OfficePushRunStatusFailed
-	if retryAllowed && officePushRetryable(cause) {
+	if code == "DELIVERY_UNKNOWN" {
+		status = model.OfficePushRunStatusUnknown
+	} else if retryAllowed && officePushRetryable(cause) {
 		status = model.OfficePushRunStatusQueued
 	}
 	finishedAt := interface{}(now)

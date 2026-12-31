@@ -49,6 +49,7 @@ func RegisterAPIRoutes(r *gin.Engine) {
 	registerOpenFeishuAttendanceRoutes(api, data_ctrl.NewOpenFeishuAttendanceController())
 	registerOpenYouzanRoutes(api, data_ctrl.NewOpenYouzanController())
 	registerOpenMonitoringRoutes(api, data_ctrl.NewOpenMonitoringController())
+	registerOpenNoticeRoutes(api)
 	// 开放接口账号与数据授权，仅可信管理员可用
 	registerDataAuthorizationRoutes(api)
 	registerDataAssets(api)

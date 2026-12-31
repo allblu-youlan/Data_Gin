@@ -56,6 +56,7 @@ func setupScheduler() {
 	registerMallWeatherScheduledTasks(scheduler)
 
 	registerOfficePushScheduledTasks(scheduler)
+	registerNoticeMaintenance(scheduler)
 	registerFeishuMentionScheduledTasks(scheduler)
 	registerTableEmailScheduledTasks(scheduler)
 	qimaiConfig := qimaiSyncConfig()

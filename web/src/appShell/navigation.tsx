@@ -17,6 +17,7 @@ import {
   Search,
   ScrollText,
   Send,
+  Smartphone,
   Settings2,
   Upload,
   Users,
@@ -67,6 +68,7 @@ export type NavKey =
   | 'table_board'
   | 'office_messages'
   | 'office_push'
+  | 'company_notice'
   | 'table_email_notifications'
   | 'mention_chats'
   | 'mention_recipients'
@@ -142,6 +144,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { key: 'office_messages', label: '消息内容', description: '文本与 Oracle Excel 来源', icon: <FileSpreadsheet aria-hidden="true" /> },
       { key: 'office_push', label: '消息推送', description: '飞书与 WebDAV 推送记录', icon: <Send aria-hidden="true" /> },
+      { key: 'company_notice', label: '专机通知', description: '设备、通知规则与投递记录', icon: <Smartphone aria-hidden="true" /> },
       { key: 'table_email_notifications', label: '数据邮件提醒', description: 'Oracle 新增记录邮件通知', icon: <Mail aria-hidden="true" /> },
       { key: 'mention_chats', label: '飞书群监控', description: '来源群白名单与启停', icon: <Users aria-hidden="true" /> },
       { key: 'mention_recipients', label: '群提及记录', description: '群原文与本人确认记录', icon: <Inbox aria-hidden="true" /> },

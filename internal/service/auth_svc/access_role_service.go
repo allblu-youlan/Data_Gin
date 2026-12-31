@@ -79,7 +79,7 @@ func (s *AccessRoleService) PermissionCatalog(ctx context.Context, actorID uint)
 		return nil, err
 	}
 	var items []model.Permission
-	if err := s.db.WithContext(ctx).Order("sort ASC, code ASC").Find(&items).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("code <> ?", model.PermissionNoticeReport).Order("sort ASC, code ASC").Find(&items).Error; err != nil {
 		return nil, err
 	}
 	for i := range items {
@@ -468,7 +468,7 @@ func normalizePermissionCodes(codes []string) ([]string, error) {
 	set := map[string]struct{}{}
 	for _, c := range codes {
 		c = strings.TrimSpace(c)
-		if c == "" || len([]byte(c)) > 64 {
+		if c == "" || c == model.PermissionNoticeReport || len([]byte(c)) > 64 {
 			return nil, ErrAccessRoleInvalidInput
 		}
 		set[c] = struct{}{}

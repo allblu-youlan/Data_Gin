@@ -96,13 +96,17 @@ func Build(registered map[string]bool) (Document, error) {
 	}
 	for _, definition := range model.OpenAPIPermissionGroups() {
 		group := Group{Code: definition.Code, Name: definition.Name, Description: definition.Description, Children: []Category{}}
-		for _, permission := range definition.Children {
+		permissions := definition.Children
+		if len(permissions) == 0 {
+			permissions = []model.PermissionDefinition{{Code: definition.Code, Name: definition.Name}}
+		}
+		for _, permission := range permissions {
 			category := Category{Code: permission.Code, Name: permission.Name, Operations: []Operation{}}
 			for _, operation := range source.Operations {
 				if operation.Permission != permission.Code || !registered[operation.Method+" "+operation.Path] {
 					continue
 				}
-				operation.ParentPermission = definition.Code
+				operation.ParentPermission = model.OpenAPIPermissionParent(permission.Code)
 				operation.RequestExampleText = exactExampleText(operation.RequestExample)
 				operation.ResponseExampleText = exactExampleText(operation.ResponseExample)
 				category.Operations = append(category.Operations, operation)

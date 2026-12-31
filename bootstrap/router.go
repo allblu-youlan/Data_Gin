@@ -34,6 +34,7 @@ func setupRouter(router *gin.Engine) {
 // registerGlobalMiddleWare 注册全局中间件
 func registerGlobalMiddleWare(router *gin.Engine) {
 	router.Use(
+		middleware.NoticePrivacy(),
 		middleware.ConsoleAccessLog(), // 控制台访问日志统一脱敏
 		middleware.AccessLog(),        // 请求日志中间件
 		middleware.Cors(),             // 跨域中间件

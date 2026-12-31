@@ -1,6 +1,6 @@
 {
   "title": "allblu开放接口文档",
-  "version": "3.2",
+  "version": "3.3",
   "operations": [
     {
       "description": "查询账号商场范围内已启用天气、状态有效、坐标已确认且有效的商场，按mallId升序。",
@@ -28104,6 +28104,137 @@
         {
           "title": "限流与重试",
           "body": "有赞模块鉴权前同 IP 默认共用 300 次/分钟额度；鉴权后同用户与路由模板默认 30 次/分钟。相同用户更换 token 不会获得新额度，网关和全局 /api 限制仍可能生效。收到 429 遵循 Retry-After；暂时性 500/503 采用有限次数退避。401、403、422 应先纠正凭证、权限或参数。"
+        }
+      ]
+    },
+    {
+      "id": "notice-events",
+      "method": "POST",
+      "path": "/api/open/notice-events",
+      "title": "专机通知事件上报",
+      "description": "仅接受已绑定专机通过 HTTPS 上报的预定义事件。只允许下列请求体字段，禁止查询参数，最大 1024 字节。",
+      "permission": "notice.report",
+      "authentication": "独立开放账号，仅使用 token 请求头",
+      "requestFields": [
+        {
+          "name": "token",
+          "type": "string",
+          "required": true,
+          "description": "使用专机独立账号凭证，只放在请求头中。",
+          "location": "header"
+        },
+        {
+          "name": "Content-Type",
+          "type": "string",
+          "required": true,
+          "description": "application/json",
+          "location": "header"
+        },
+        {
+          "name": "eventType",
+          "type": "string",
+          "required": true,
+          "description": "默认 NOTICE_RECEIVED。FINANCE_NOTICE 和 LOGISTICS_NOTICE 需要上游已有分类并在设备上单独授权。",
+          "location": "body"
+        },
+        {
+          "name": "sourceEventId",
+          "type": "string",
+          "required": false,
+          "description": "同一事件重试须复用稳定的随机 UUID v4。没有稳定编号时省略。",
+          "location": "body"
+        }
+      ],
+      "responseFields": [
+        {
+          "name": "code",
+          "type": "integer",
+          "required": true,
+          "description": "业务码，成功为 0。"
+        },
+        {
+          "name": "msg",
+          "type": "string",
+          "required": true,
+          "description": "结果说明。"
+        },
+        {
+          "name": "data",
+          "type": "object",
+          "required": true,
+          "description": "受理结果。",
+          "children": [
+            {
+              "name": "eventId",
+              "type": "string",
+              "required": true,
+              "description": "服务端事件编号。"
+            },
+            {
+              "name": "accepted",
+              "type": "boolean",
+              "required": true,
+              "description": "已持久化，投递结果请查通知记录。"
+            }
+          ]
+        }
+      ],
+      "requestExample": {
+        "eventType": "NOTICE_RECEIVED"
+      },
+      "responseExample": {
+        "code": 0,
+        "msg": "请求成功",
+        "data": {
+          "eventId": "165e9a7e-797a-4f3c-b80d-568e17da8129",
+          "accepted": true
+        }
+      },
+      "errors": [
+        {
+          "status": 400,
+          "code": "100400",
+          "description": "检查字段和来源编号。"
+        },
+        {
+          "status": 401,
+          "code": "100401",
+          "description": "凭证无效。"
+        },
+        {
+          "status": 403,
+          "code": "100403",
+          "description": "检查 HTTPS、独立授权、设备绑定与允许类别。"
+        },
+        {
+          "status": 409,
+          "code": "100409",
+          "description": "来源编号已用于其他事件类型。"
+        },
+        {
+          "status": 415,
+          "code": "100415",
+          "description": "仅接受 JSON。"
+        },
+        {
+          "status": 429,
+          "code": "100429",
+          "description": "请求过于频繁，请等待后重试。"
+        },
+        {
+          "status": 503,
+          "code": "100503",
+          "description": "暂时不可用。请使用相同来源编号有限次重试。"
+        }
+      ],
+      "notes": [
+        {
+          "title": "设备端数据边界",
+          "body": "请将短信内容、号码和认证信息留在设备上，不得据此生成来源编号。无稳定编号时每次请求均分别受理，网络重传可能重复提醒。"
+        },
+        {
+          "title": "授权与限流",
+          "body": "上报授权与查询权限互斥。同 IP 每分钟 300 次，单账号每分钟 30 次。受理成功后请在办公消息的专机通知页面查看匹配和投递状态。"
         }
       ]
     }

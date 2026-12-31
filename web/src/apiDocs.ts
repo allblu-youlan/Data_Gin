@@ -211,7 +211,7 @@ export function buildApiMarkdown(document: ApiDocument, baseURL: string, operati
     sections.push(`## ${markdownCell(group.name)}`)
     if (group.description?.trim()) sections.push(group.description.trim())
     for (const child of group.children) {
-      sections.push(`### ${markdownCell(child.name)}`)
+      if (child.code !== group.code) sections.push(`### ${markdownCell(child.name)}`)
       for (const operation of child.operations) {
         const source = getApiSourceFields(operation)
         const hasRequestBody = operation.method.toUpperCase() !== 'GET' && operation.requestExample !== undefined && operation.requestExample !== null

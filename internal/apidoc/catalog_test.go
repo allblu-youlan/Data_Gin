@@ -19,14 +19,14 @@ func TestCatalogIncludesCompleteReferenceFields(t *testing.T) {
 	if err := json.Unmarshal(catalogJSON, &source); err != nil {
 		t.Fatal(err)
 	}
-	if source.Title != "allblu开放接口文档" || len(source.Operations) != 44 {
+	if source.Title != "allblu开放接口文档" || len(source.Operations) != 45 {
 		t.Fatalf("unexpected reference: %s, %d operations", source.Title, len(source.Operations))
 	}
 	seen := map[string]bool{}
 	counts := map[string]int{"tmall-orders-realtime": 27, "tmall-sycm": 35, "tmall-sycm-hourly": 46, "tmall-sycm-overview-hourly": 60, "tmall-qztg": 90, "tmall-qztg-hourly": 102, "tmall-rqtg": 91, "tmall-rqtg-hourly": 119, "tmall-tot": 31}
 	for _, operation := range source.Operations {
 		t.Run(operation.ID, func(t *testing.T) {
-			if seen[operation.ID] || model.OpenAPIPermissionParent(operation.Permission) == "" {
+			if seen[operation.ID] || model.OpenAPIPermissionLevel(operation.Permission) == 0 {
 				t.Fatalf("duplicate ID or unknown permission: %s", operation.ID)
 			}
 			seen[operation.ID] = true
@@ -362,5 +362,16 @@ func exampleMatchesType(value any, want string) bool {
 		return want == "string"
 	default:
 		return false
+	}
+}
+
+func TestNoticeDocsUseStandalonePermission(t *testing.T) {
+	doc, err := Build(map[string]bool{"POST /api/open/notice-events": true})
+	if err != nil || len(doc.Groups) != 1 || doc.Groups[0].Code != "notice.report" || len(doc.Groups[0].Children) != 1 {
+		t.Fatal("notice docs missing")
+	}
+	op := doc.Groups[0].Children[0].Operations[0]
+	if op.Permission != "notice.report" || op.ParentPermission != "" || !strings.Contains(string(op.RequestExample), "NOTICE_RECEIVED") {
+		t.Fatal("incorrect standalone operation")
 	}
 }
