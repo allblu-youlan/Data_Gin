@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gin-biz-web-api/global"
 	"gin-biz-web-api/internal/middleware"
@@ -63,6 +64,20 @@ func TestOpenNoticeHTTPAccountsAndIsolation(t *testing.T) {
 	if err := db.AutoMigrate(&model.User{}, &model.Role{}, &model.UserRole{}, &model.RolePermission{}, &model.APIIdempotencyRecord{}, &model.AuthAudit{}, &model.DataAuthorizationAudit{}, &model.MallWeatherUserPermission{}, &model.OpenAPICredential{}, &model.NoticeDevice{}, &model.NoticeRule{}, &model.NoticeEvent{}, &model.OfficeMessage{}, &model.OfficePushTarget{}, &model.OfficePushRun{}, &model.AsyncJobOutbox{}); err != nil {
 		t.Fatal(err)
 	}
+	// A second administrator can commit while this transaction is checking
+	// the first administrator's permissions under REPEATABLE READ.
+	shared := model.User{Account: uuid.NewString(), AccountType: model.AccountTypeOpenAPI}
+	if err := db.Create(&shared).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer db.Delete(&shared)
+	defer db.Where("user_id = ?", shared.ID).Delete(&model.MallWeatherUserPermission{})
+	credentialRow := model.OpenAPICredential{UserID: shared.ID, Status: model.OpenAPICredentialStatusActive, TokenHash: uuid.NewString(), IssuedAt: time.Now()}
+	if err := db.Create(&credentialRow).Error; err != nil {
+		t.Fatal(err)
+	}
+	defer db.Delete(&credentialRow)
+
 	tx := db.Begin()
 	defer tx.Rollback()
 	priorDB, priorCfg, priorLog := database.DB, global.Credentials, logger.Logger
@@ -101,6 +116,18 @@ func TestOpenNoticeHTTPAccountsAndIsolation(t *testing.T) {
 	create(&model.UserRole{UserID: admin.ID, RoleID: role.ID})
 	session := jwt.NewJWT().GenerateVersionedToken(admin.GetStringID(), "r", admin.AuthVersion)
 	access := auth_svc.NewDataAuthorizationService()
+	var before int64
+	if err := tx.Model(&model.MallWeatherUserPermission{}).Where("user_id = ?", shared.ID).Count(&before).Error; err != nil || before != 0 {
+		t.Fatal("unexpected initial grant")
+	}
+	if err := db.Create(&model.MallWeatherUserPermission{UserID: shared.ID, Permission: model.PermissionNoticeReport}).Error; err != nil {
+		t.Fatal(err)
+	}
+	_, err = access.Grant(t.Context(), admin.ID, shared.ID, uuid.NewString(), auth_request.DataAuthorizationGrantRequest{
+		Permission: model.PermissionTmallRead, Permanent: true, Reason: "并发隔离验证"})
+	if !errors.Is(err, auth_svc.ErrDataAuthorizationConflict) {
+		t.Fatalf("concurrent report grant must block a read grant: %v", err)
+	}
 	account := func(permission string) *auth_svc.DataAuthorizationAccountCreateResult {
 		t.Helper()
 		result, err := access.CreateAccount(t.Context(), admin.ID, uuid.NewString(), auth_request.DataAuthorizationAccountCreateRequest{

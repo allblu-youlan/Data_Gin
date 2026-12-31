@@ -1,10 +1,12 @@
 package auth_svc
 
 import (
+	"time"
+
 	"gin-biz-web-api/model"
+
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
-	"time"
 )
 
 // NoticeAccounts limits binding to active, dedicated accounts, including
@@ -18,14 +20,17 @@ func NoticeAccounts(db *gorm.DB) *gorm.DB {
 		Where("NOT EXISTS (SELECT 1 FROM mall_weather_user_permissions p WHERE p.user_id = users.id AND p.permission <> ? AND (p.expires_at IS NULL OR p.expires_at > ?))", model.PermissionNoticeReport, now)
 }
 
-// The caller holds the user lock shared with grant changes.
+// Grant changes and binding hold the same user lock. Use locking reads here
+// because the administrator check may already have opened an older snapshot
+// before that lock was acquired under MySQL REPEATABLE READ.
 func checkNoticeGrant(tx *gorm.DB, userID uint, permission string, now time.Time) error {
 	var count int64
-	active := tx.Model(&model.MallWeatherUserPermission{}).Where("user_id = ? AND (expires_at IS NULL OR expires_at > ?)", userID, now.UTC())
+	current := clause.Locking{Strength: "UPDATE"}
+	active := tx.Clauses(current).Model(&model.MallWeatherUserPermission{}).Where("user_id = ? AND (expires_at IS NULL OR expires_at > ?)", userID, now.UTC())
 	if permission == model.PermissionNoticeReport {
 		active = active.Where("permission <> ?", model.PermissionNoticeReport)
 	} else {
-		if err := tx.Model(&model.NoticeDevice{}).Where("account_id = ?", userID).Count(&count).Error; err != nil {
+		if err := tx.Clauses(current).Model(&model.NoticeDevice{}).Where("account_id = ?", userID).Count(&count).Error; err != nil {
 			return err
 		}
 		if count > 0 {
