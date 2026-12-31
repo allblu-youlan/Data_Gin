@@ -229,7 +229,13 @@ function Authorization({ document, onNavigate }: { document: ApiDocument; onNavi
     <section className={styles.section}><h2>获取凭证</h2><p>联系管理员创建开放接口账号，获取以 <code>dg_open_</code> 开头的完整凭证，并开通所需接口权限与数据范围。</p></section>
     <section className={styles.section}><h2>添加请求头</h2><p>将凭证放入 <code>token</code> 请求头，不加 <code>Bearer</code> 前缀。</p><div className={styles.codeBlock}><div className={styles.codeHeading}><h3>通用请求头</h3><CopyButton text={headers} label="复制请求头" /></div><CodeText text={headers} label="通用请求头" /></div></section>
     <section className={styles.section}><h2>接口权限</h2><p>一级权限覆盖所属二级接口；商场、店铺等数据范围仍按账号配置生效。</p>
-      {document.groups.map(group => <div key={group.code} className={styles.permissionGroup}><h3>{group.name}<code>{group.code}</code></h3>{group.children.filter(child => child.operations.length).map(child => <div key={child.code} className={styles.permissionRow}><span>{child.name}</span><code>{child.code}</code><a href={operationLink(child.operations[0].id)} onClick={onNavigate}>查看接口<ArrowRight size={14} aria-hidden="true" /></a></div>)}</div>)}
+      {document.groups.map(group => <div key={group.code} className={styles.permissionGroup}>
+        {group.children.some(child => child.code !== group.code) && <h3>{group.name}<code>{group.code}</code></h3>}
+        {group.children.filter(child => child.operations.length).map(child => <div key={child.code} className={styles.permissionRow}>
+          <span>{child.name}</span><code>{child.code}</code>
+          <a href={operationLink(child.operations[0].id)} onClick={onNavigate}>查看接口<ArrowRight size={14} aria-hidden="true" /></a>
+        </div>)}
+      </div>)}
     </section>
     <section className={styles.section}><h2>授权失败</h2><p><code>401</code>：检查凭证是否完整、有效。<br /><code>403</code>：检查接口权限及账号数据范围。</p></section>
   </article>

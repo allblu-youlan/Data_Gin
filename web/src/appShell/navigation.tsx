@@ -17,6 +17,7 @@ import {
   Search,
   ScrollText,
   Send,
+  Smartphone,
   Settings2,
   Upload,
   Users,
@@ -60,6 +61,7 @@ export type NavKey =
   | 'report_exports'
   | 'office_messages'
   | 'office_push'
+  | 'company_notice'
   | 'table_email_notifications'
   | 'mention_chats'
   | 'mention_recipients'
@@ -119,6 +121,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { key: 'office_messages', label: '消息管理', description: '文本与 Oracle Excel 来源', icon: <FileSpreadsheet aria-hidden="true" /> },
       { key: 'office_push', label: '推送管理', description: '飞书与 WebDAV 推送记录', icon: <Send aria-hidden="true" /> },
+      { key: 'company_notice', label: '专机通知', description: '设备、通知规则与投递记录', icon: <Smartphone aria-hidden="true" /> },
       { key: 'table_email_notifications', label: '数据邮件提醒', description: 'Oracle 新增记录邮件通知', icon: <Mail aria-hidden="true" /> },
     ],
   },
@@ -170,7 +173,7 @@ const compactWorkspaceKeys = new Set<NavKey>([
   'methods', 'destinations', 'tasks', 'push_policy', 'overview', 'etl_monitor', 'runs', 'delivery_logs', 'step_runs', 'business_overview', 'sales_summary', 'store_info',
   'mall_weather', 'report_catalog', 'report_configuration', 'report_query', 'report_exports', 'excel_jobs',
   'excel_schemes', 'excel_write', 'excel_export', 'excel_oracle_import', 'excel_procedure', 'excel_workflow',
-  'office_messages', 'office_push', 'table_email_notifications',
+  'office_messages', 'office_push', 'company_notice', 'table_email_notifications',
   'mention_chats', 'mention_recipients', 'mention_reports', 'mention_jobs', 'mention_status',
 ])
 
