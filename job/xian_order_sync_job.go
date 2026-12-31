@@ -47,10 +47,10 @@ func HandleXianOrderSyncTask(ctx context.Context, t *asynq.Task) error {
 	)
 
 	trigger := Trigger.NewXianOrderTrigger()
-	err := trigger.Trigger(ctx)
+	err := trigger.TriggerWithParams(ctx, payload.ShopCode, payload.Status)
 	if err != nil {
 		logger.Error(
-			"西岸野选订单同步任务执行失败",
+			"企迈西岸订单同步任务执行失败",
 			zap.Error(err),
 			zap.String("ShopCode", payload.ShopCode),
 		)
@@ -58,7 +58,7 @@ func HandleXianOrderSyncTask(ctx context.Context, t *asynq.Task) error {
 	}
 
 	logger.Info(
-		"西岸野选订单同步任务执行成功",
+		"企迈西岸订单同步任务执行成功",
 		zap.String("ShopCode", payload.ShopCode),
 	)
 
